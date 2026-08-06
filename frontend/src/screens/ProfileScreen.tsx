@@ -99,22 +99,22 @@ export default function ProfileScreen() {
             />
             <View style={styles.statusRow}>
               <TouchableOpacity 
-                style={[styles.statusBtn, newBookStatus === 'reading' && styles.statusActive]}
+                style={[styles.statusBtn, newBookStatus === 'reading' ? styles.statusActive : null]}
                 onPress={() => setNewBookStatus('reading')}
               >
-                <Text style={styles.statusText}>Leyendo</Text>
+                <Text style={[styles.statusText, newBookStatus === 'reading' ? styles.statusTextActive : null]}>Leyendo</Text>
               </TouchableOpacity>
               <TouchableOpacity 
-                style={[styles.statusBtn, newBookStatus === 'favorite' && styles.statusActive]}
+                style={[styles.statusBtn, newBookStatus === 'favorite' ? styles.statusActive : null]}
                 onPress={() => setNewBookStatus('favorite')}
               >
-                <Text style={styles.statusText}>Favorito</Text>
+                <Text style={[styles.statusText, newBookStatus === 'favorite' ? styles.statusTextActive : null]}>Favorito</Text>
               </TouchableOpacity>
               <TouchableOpacity 
-                style={[styles.statusBtn, newBookStatus === 'read' && styles.statusActive]}
+                style={[styles.statusBtn, newBookStatus === 'read' ? styles.statusActive : null]}
                 onPress={() => setNewBookStatus('read')}
               >
-                <Text style={styles.statusText}>Leído</Text>
+                <Text style={[styles.statusText, newBookStatus === 'read' ? styles.statusTextActive : null]}>Leído</Text>
               </TouchableOpacity>
             </View>
             
@@ -159,6 +159,7 @@ const styles = StyleSheet.create({
   statusBtn: { padding: 10, borderRadius: 20, backgroundColor: '#eee' },
   statusActive: { backgroundColor: '#1c2e4a' },
   statusText: { fontWeight: 'bold', color: '#333' },
+  statusTextActive: { color: '#ffffff' },
   modalActions: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 10 },
   cancelBtn: { padding: 10, marginRight: 10 },
   saveBtn: { padding: 10, backgroundColor: '#1c2e4a', borderRadius: 8 }

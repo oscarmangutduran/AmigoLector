@@ -9,7 +9,7 @@ export const getUserProfile = async (req: AuthRequest, res: Response): Promise<v
   try {
     const userId = req.user!.id;
     const user = await User.findByPk(userId, {
-      attributes: ['id', 'name', 'email', 'nickname', 'profilePicture']
+      attributes: ['id', 'name', 'email', 'nickname', 'profilePicture', 'pin']
     });
 
     if (!user) {

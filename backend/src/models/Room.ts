@@ -6,6 +6,8 @@ class Room extends Model {
   public id!: number;
   public name!: string;
   public bookTitle!: string;
+  public bookAuthor!: string | null;
+  public bookCoverUrl!: string | null;
   public isPrivate!: boolean;
   public creatorId!: number;
   
@@ -27,6 +29,14 @@ Room.init(
     bookTitle: {
       type: DataTypes.STRING,
       allowNull: false,
+    },
+    bookAuthor: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
+    bookCoverUrl: {
+      type: DataTypes.STRING(1000),
+      allowNull: true,
     },
     isPrivate: {
       type: DataTypes.BOOLEAN,

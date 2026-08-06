@@ -1,14 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert, Modal, TextInput } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert, Modal, TextInput, Image } from 'react-native';
 import { profileService, ProfileData, UserBook } from '../services/profileService';
 import { useAuthStore } from '../hooks/useAuthStore';
+import BookSearchInput from '../components/BookSearchInput';
+import { GoogleBook } from '../services/googleBooksService';
 
 export default function ProfileScreen() {
   const { user, logout } = useAuthStore();
   const [profileData, setProfileData] = useState<ProfileData | null>(null);
   const [isModalVisible, setModalVisible] = useState(false);
   const [newBookTitle, setNewBookTitle] = useState('');
+  const [newBookAuthor, setNewBookAuthor] = useState<string | null>(null);
+  const [newBookCoverUrl, setNewBookCoverUrl] = useState<string | null>(null);
   const [newBookStatus, setNewBookStatus] = useState<'reading' | 'favorite' | 'read'>('reading');
+
+  const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
     loadProfile();
@@ -26,9 +32,11 @@ export default function ProfileScreen() {
   const handleAddBook = async () => {
     if (!newBookTitle.trim()) return;
     try {
-      await profileService.addBook(newBookTitle, newBookStatus);
+      await profileService.addBook(newBookTitle, newBookStatus, newBookAuthor, newBookCoverUrl);
       setModalVisible(false);
       setNewBookTitle('');
+      setNewBookAuthor(null);
+      setNewBookCoverUrl(null);
       loadProfile();
     } catch (e) {
       Alert.alert('Error', 'No se pudo añadir el libro');
@@ -47,6 +55,20 @@ export default function ProfileScreen() {
   if (!profileData) {
     return <View style={styles.container}><Text>Cargando...</Text></View>;
   }
+
+  // Filter books by title or author locally
+  const filteredBooks = profileData.books.filter(book => {
+    const q = searchQuery.toLowerCase();
+    const titleMatch = book.bookTitle.toLowerCase().includes(q);
+    const authorMatch = book.bookAuthor ? book.bookAuthor.toLowerCase().includes(q) : false;
+    return titleMatch || authorMatch;
+  });
+
+  const statusMap: Record<string, string> = {
+    reading: 'Leyendo',
+    favorite: 'Favorito',
+    read: 'Leído'
+  };
 
   return (
     <View style={styles.container}>
@@ -70,14 +92,31 @@ export default function ProfileScreen() {
         </TouchableOpacity>
       </View>
 
+      <TextInput
+        style={styles.localSearchInput}
+        placeholder="Buscar en mis libros (título o autor)..."
+        value={searchQuery}
+        onChangeText={setSearchQuery}
+      />
+
       <FlatList
-        data={profileData.books}
+        data={filteredBooks}
         keyExtractor={item => item.id.toString()}
         renderItem={({ item }) => (
           <View style={styles.bookCard}>
-            <View>
-              <Text style={styles.bookTitle}>{item.bookTitle}</Text>
-              <Text style={styles.bookStatus}>Estado: {item.status}</Text>
+            {item.bookCoverUrl ? (
+              <Image source={{ uri: item.bookCoverUrl }} style={styles.bookCover} />
+            ) : (
+              <View style={[styles.bookCover, styles.placeholderCover]}>
+                <Text style={styles.placeholderText}>?</Text>
+              </View>
+            )}
+            <View style={styles.bookInfo}>
+              <Text style={styles.bookTitle} numberOfLines={2}>{item.bookTitle}</Text>
+              {item.bookAuthor && (
+                <Text style={styles.bookAuthor} numberOfLines={1}>{item.bookAuthor}</Text>
+              )}
+              <Text style={styles.bookStatus}>Estado: {statusMap[item.status] || item.status}</Text>
             </View>
             <TouchableOpacity onPress={() => handleRemoveBook(item.id)}>
               <Text style={styles.deleteText}>Eliminar</Text>
@@ -91,12 +130,21 @@ export default function ProfileScreen() {
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Añadir Libro</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Título del libro"
-              value={newBookTitle}
-              onChangeText={setNewBookTitle}
+            
+            <BookSearchInput 
+              onSelectBook={(book: GoogleBook | null) => {
+                if (book) {
+                  setNewBookTitle(book.title);
+                  setNewBookAuthor(book.authors ? book.authors.join(', ') : null);
+                  setNewBookCoverUrl(book.thumbnail || null);
+                } else {
+                  setNewBookTitle('');
+                  setNewBookAuthor(null);
+                  setNewBookCoverUrl(null);
+                }
+              }}
             />
+
             <View style={styles.statusRow}>
               <TouchableOpacity 
                 style={[styles.statusBtn, newBookStatus === 'reading' ? styles.statusActive : null]}
@@ -142,13 +190,19 @@ const styles = StyleSheet.create({
   friendsCount: { color: '#1c2e4a', fontWeight: 'bold', marginTop: 10 },
   logoutBtn: { marginTop: 15, padding: 10, backgroundColor: '#ffcccc', borderRadius: 8 },
   logoutBtnText: { color: '#cc0000', fontWeight: 'bold' },
-  listHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 },
+  listHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
   sectionTitle: { fontSize: 20, fontWeight: 'bold' },
   addBtnText: { color: '#1c2e4a', fontWeight: 'bold', fontSize: 16 },
+  localSearchInput: { backgroundColor: '#fff', padding: 10, borderRadius: 8, marginBottom: 15, borderWidth: 1, borderColor: '#edf2f4', fontSize: 14 },
   bookCard: { backgroundColor: '#fff', padding: 15, borderRadius: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+  bookCover: { width: 50, height: 75, borderRadius: 4, marginRight: 15 },
+  placeholderCover: { backgroundColor: '#e2e8f0', justifyContent: 'center', alignItems: 'center' },
+  placeholderText: { color: '#8d99ae', fontWeight: 'bold' },
+  bookInfo: { flex: 1, justifyContent: 'center' },
   bookTitle: { fontSize: 16, fontWeight: 'bold' },
-  bookStatus: { color: '#666', marginTop: 5 },
-  deleteText: { color: 'red' },
+  bookAuthor: { fontSize: 14, color: '#666', marginTop: 2 },
+  bookStatus: { color: '#666', marginTop: 5, fontSize: 12 },
+  deleteText: { color: 'red', marginLeft: 10 },
   emptyText: { textAlign: 'center', color: '#999', marginTop: 20 },
   
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center' },

@@ -9,17 +9,21 @@ import { z } from 'zod';
 const createRoomSchema = z.object({
   name: z.string().min(3),
   bookTitle: z.string().min(1),
+  bookAuthor: z.string().optional().nullable(),
+  bookCoverUrl: z.string().optional().nullable(),
   isPrivate: z.boolean().default(false),
 });
 
 export const createRoom = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const creatorId = req.user!.id;
-    const { name, bookTitle, isPrivate } = createRoomSchema.parse(req.body);
+    const { name, bookTitle, bookAuthor, bookCoverUrl, isPrivate } = createRoomSchema.parse(req.body);
 
     const room = await Room.create({
       name,
       bookTitle,
+      bookAuthor,
+      bookCoverUrl,
       isPrivate,
       creatorId,
     });

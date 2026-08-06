@@ -4,6 +4,8 @@ export interface RoomData {
   id: number;
   name: string;
   bookTitle: string;
+  bookAuthor?: string | null;
+  bookCoverUrl?: string | null;
   isPrivate: boolean;
   creatorId: number;
   createdAt: string;
@@ -27,8 +29,8 @@ export const roomService = {
     return response.data;
   },
 
-  createRoom: async (name: string, bookTitle: string, isPrivate: boolean): Promise<RoomData> => {
-    const response = await api.post('/rooms', { name, bookTitle, isPrivate });
+  createRoom: async (name: string, bookTitle: string, isPrivate: boolean, bookAuthor?: string | null, bookCoverUrl?: string | null): Promise<RoomData> => {
+    const response = await api.post('/rooms', { name, bookTitle, isPrivate, bookAuthor, bookCoverUrl });
     return response.data.room;
   },
 

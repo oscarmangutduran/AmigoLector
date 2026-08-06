@@ -5,6 +5,8 @@ class UserBook extends Model {
   declare id: number;
   declare userId: number;
   declare bookTitle: string;
+  declare bookAuthor: string | null;
+  declare bookCoverUrl: string | null;
   declare status: 'reading' | 'favorite' | 'read';
   
   // timestamps
@@ -26,6 +28,14 @@ UserBook.init(
     bookTitle: {
       type: DataTypes.STRING,
       allowNull: false,
+    },
+    bookAuthor: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
+    bookCoverUrl: {
+      type: DataTypes.STRING(1000), // Usamos 1000 por si las URLs son muy largas
+      allowNull: true,
     },
     status: {
       type: DataTypes.ENUM('reading', 'favorite', 'read'),

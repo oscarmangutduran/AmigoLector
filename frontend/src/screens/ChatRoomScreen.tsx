@@ -1,9 +1,16 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, FlatList, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, FlatList, KeyboardAvoidingView, Platform, ActivityIndicator, ImageBackground } from 'react-native';
 import { useRoute, useNavigation } from '@react-navigation/native';
 import { socketService } from '../services/socket';
 import { roomService, MessageData } from '../services/roomService';
 import { useAuthStore } from '../hooks/useAuthStore';
+import { Ionicons } from '@expo/vector-icons';
+
+// Helper to format date
+const formatTime = (dateString: string) => {
+  const date = new Date(dateString);
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+};
 
 export default function ChatRoomScreen() {
   const route = useRoute<any>();
@@ -54,11 +61,23 @@ export default function ChatRoomScreen() {
 
   const renderMessage = ({ item }: { item: MessageData }) => {
     const isMe = item.senderId === user?.id;
+    const time = item.createdAt ? formatTime(item.createdAt) : '';
+    const senderName = item.sender?.name || `User ${item.senderId}`;
+    const initial = senderName.charAt(0).toUpperCase();
+
     return (
-      <View style={[styles.msgWrapper, isMe ? styles.msgWrapperRight : styles.msgWrapperLeft]}>
-        {!isMe && <Text style={styles.senderName}>{item.sender?.name || `User ${item.senderId}`}</Text>}
-        <View style={[styles.msgBubble, isMe ? styles.msgBubbleRight : styles.msgBubbleLeft]}>
-          <Text style={[styles.msgText, isMe ? styles.msgTextRight : styles.msgTextLeft]}>{item.content}</Text>
+      <View style={[styles.msgContainer, isMe ? styles.msgContainerRight : styles.msgContainerLeft]}>
+        {!isMe && (
+          <View style={styles.avatarCircle}>
+            <Text style={styles.avatarText}>{initial}</Text>
+          </View>
+        )}
+        <View style={[styles.msgWrapper, isMe ? styles.msgWrapperRight : styles.msgWrapperLeft]}>
+          {!isMe && <Text style={styles.senderName}>{senderName}</Text>}
+          <View style={[styles.msgBubble, isMe ? styles.msgBubbleRight : styles.msgBubbleLeft]}>
+            <Text style={[styles.msgText, isMe ? styles.msgTextRight : styles.msgTextLeft]}>{item.content}</Text>
+            <Text style={[styles.msgTime, isMe ? styles.msgTimeRight : styles.msgTimeLeft]}>{time}</Text>
+          </View>
         </View>
       </View>
     );
@@ -70,11 +89,13 @@ export default function ChatRoomScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <View style={styles.header}>
-            <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-              <Text style={styles.backBtnText}>← Volver</Text>
-            </TouchableOpacity>
-            <Text style={styles.headerTitle}>{roomName}</Text>
-          </View>
+        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+          <Ionicons name="arrow-back" size={24} color="#1c2e4a" />
+        </TouchableOpacity>
+        <View style={styles.headerTitleContainer}>
+          <Text style={styles.headerTitle} numberOfLines={1}>{roomName}</Text>
+        </View>
+      </View>
 
           {isLoading ? (
             <ActivityIndicator style={{ flex: 1 }} size="large" color="#1c2e4a" />
@@ -97,8 +118,12 @@ export default function ChatRoomScreen() {
               onChangeText={setInputMsg}
               onSubmitEditing={handleSend}
             />
-            <TouchableOpacity style={styles.sendBtn} onPress={handleSend}>
-              <Text style={styles.sendBtnText}>Enviar</Text>
+            <TouchableOpacity 
+              style={[styles.sendBtn, !inputMsg.trim() && styles.sendBtnDisabled]} 
+              onPress={handleSend}
+              disabled={!inputMsg.trim()}
+            >
+              <Ionicons name="send" size={20} color="#fff" style={{ marginLeft: 3 }} />
             </TouchableOpacity>
           </View>
     </KeyboardAvoidingView>
@@ -108,65 +133,102 @@ export default function ChatRoomScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#efeae2', // WhatsApp-like wallpaper color
   },
   header: {
     paddingTop: 60,
-    paddingHorizontal: 20,
-    paddingBottom: 20,
+    paddingHorizontal: 15,
+    paddingBottom: 15,
     backgroundColor: '#ffffff',
     borderBottomWidth: 1,
     borderBottomColor: '#edf2f4',
     flexDirection: 'row',
     alignItems: 'center',
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+    zIndex: 10,
   },
-  backBtn: { marginRight: 15 },
-  backBtnText: { color: '#1c2e4a', fontWeight: 'bold', fontSize: 16 },
+  backBtn: { marginRight: 15, padding: 5 },
+  headerTitleContainer: { flex: 1 },
   headerTitle: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: 'bold',
     color: '#1c2e4a',
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    textAlign: 'center',
-    zIndex: -1,
   },
   
-  chatList: { padding: 15 },
-  msgWrapper: { marginBottom: 15, maxWidth: '80%' },
-  msgWrapperLeft: { alignSelf: 'flex-start' },
-  msgWrapperRight: { alignSelf: 'flex-end' },
-  senderName: { fontSize: 12, color: '#8d99ae', marginBottom: 4, marginLeft: 4 },
+  chatList: { padding: 15, paddingBottom: 30 },
+  msgContainer: { flexDirection: 'row', marginBottom: 15, maxWidth: '85%' },
+  msgContainerLeft: { alignSelf: 'flex-start' },
+  msgContainerRight: { alignSelf: 'flex-end', justifyContent: 'flex-end' },
   
-  msgBubble: { padding: 12, borderRadius: 16 },
-  msgBubbleRight: { backgroundColor: '#1c2e4a', borderBottomRightRadius: 4 },
-  msgBubbleLeft: { backgroundColor: 'rgba(255,255,255,0.9)', borderBottomLeftRadius: 4, borderWidth: 1, borderColor: '#edf2f4' },
-  msgText: { fontSize: 15 },
-  msgTextLeft: { color: '#2b2d42' },
-  msgTextRight: { color: '#ffffff' },
+  avatarCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#8d99ae',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 8,
+    alignSelf: 'flex-end',
+  },
+  avatarText: { color: '#ffffff', fontWeight: 'bold', fontSize: 14 },
+  
+  msgWrapper: { flexShrink: 1 },
+  msgWrapperLeft: { alignItems: 'flex-start' },
+  msgWrapperRight: { alignItems: 'flex-end' },
+  
+  senderName: { fontSize: 13, color: '#3f729b', marginBottom: 2, fontWeight: 'bold', marginLeft: 4 },
+  
+  msgBubble: { 
+    paddingHorizontal: 12, 
+    paddingVertical: 8, 
+    borderRadius: 16, 
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    flexWrap: 'wrap',
+  },
+  msgBubbleRight: { backgroundColor: '#dcf8c6', borderBottomRightRadius: 0, elevation: 1 },
+  msgBubbleLeft: { backgroundColor: '#ffffff', borderBottomLeftRadius: 0, elevation: 1 },
+  
+  msgText: { fontSize: 15, lineHeight: 20 },
+  msgTextLeft: { color: '#111' },
+  msgTextRight: { color: '#111' },
+  
+  msgTime: { fontSize: 10, marginLeft: 8, marginBottom: -2 },
+  msgTimeLeft: { color: '#999' },
+  msgTimeRight: { color: '#7a8c6b' },
 
   inputContainer: {
     flexDirection: 'row',
-    padding: 15,
-    backgroundColor: '#ffffff',
-    borderTopWidth: 1,
-    borderTopColor: '#edf2f4',
+    padding: 10,
+    backgroundColor: 'transparent',
+    alignItems: 'flex-end',
+    marginBottom: Platform.OS === 'ios' ? 20 : 10,
   },
   input: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
-    borderRadius: 20,
-    paddingHorizontal: 15,
-    paddingVertical: 10,
-    fontSize: 15,
+    backgroundColor: '#ffffff',
+    borderRadius: 24,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    fontSize: 16,
     marginRight: 10,
+    maxHeight: 120,
+    elevation: 1,
   },
   sendBtn: {
-    backgroundColor: '#2b2d42',
+    backgroundColor: '#128C7E',
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     justifyContent: 'center',
-    paddingHorizontal: 20,
-    borderRadius: 20,
+    alignItems: 'center',
+    elevation: 2,
   },
-  sendBtnText: { color: '#fff', fontWeight: 'bold' }
+  sendBtnDisabled: {
+    backgroundColor: '#8d99ae',
+  },
 });

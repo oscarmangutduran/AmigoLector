@@ -1,0 +1,47 @@
+import { Model, DataTypes } from 'sequelize';
+import sequelize from '../config/database';
+
+class UserBook extends Model {
+  declare id: number;
+  declare userId: number;
+  declare bookTitle: string;
+  declare status: 'reading' | 'favorite' | 'read';
+  
+  // timestamps
+  declare readonly createdAt: Date;
+  declare readonly updatedAt: Date;
+}
+
+UserBook.init(
+  {
+    id: {
+      type: DataTypes.INTEGER.UNSIGNED,
+      autoIncrement: true,
+      primaryKey: true,
+    },
+    userId: {
+      type: DataTypes.INTEGER.UNSIGNED,
+      allowNull: false,
+    },
+    bookTitle: {
+      type: DataTypes.STRING,
+      allowNull: false,
+    },
+    status: {
+      type: DataTypes.ENUM('reading', 'favorite', 'read'),
+      allowNull: false,
+      defaultValue: 'reading',
+    }
+  },
+  {
+    sequelize,
+    tableName: 'user_books',
+  }
+);
+
+import User from './User';
+
+User.hasMany(UserBook, { foreignKey: 'userId', as: 'books' });
+UserBook.belongsTo(User, { foreignKey: 'userId', as: 'user' });
+
+export default UserBook;

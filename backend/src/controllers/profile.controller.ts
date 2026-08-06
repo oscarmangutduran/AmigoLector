@@ -1,0 +1,87 @@
+import { Response } from 'express';
+import { AuthRequest } from '../middlewares/auth.middleware';
+import User from '../models/User';
+import UserBook from '../models/UserBook';
+import Friendship from '../models/Friendship';
+import { z } from 'zod';
+
+export const getUserProfile = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const userId = req.user!.id;
+    const user = await User.findByPk(userId, {
+      attributes: ['id', 'name', 'email', 'nickname', 'profilePicture']
+    });
+
+    if (!user) {
+      res.status(404).json({ message: 'User not found' });
+      return;
+    }
+
+    const books = await UserBook.findAll({ where: { userId } });
+    
+    // Contar amigos (donde el usuario es sender o receiver y status es accepted)
+    const { Op } = require('sequelize');
+    const friendsCount = await Friendship.count({
+      where: {
+        [Op.or]: [{ senderId: userId }, { receiverId: userId }],
+        status: 'accepted'
+      }
+    });
+
+    res.json({
+      user,
+      books,
+      friendsCount
+    });
+  } catch (error) {
+    res.status(500).json({ message: 'Error fetching profile', error });
+  }
+};
+
+const bookSchema = z.object({
+  bookTitle: z.string().min(1),
+  status: z.enum(['reading', 'favorite', 'read']),
+});
+
+export const addBook = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const userId = req.user!.id;
+    const { bookTitle, status } = bookSchema.parse(req.body);
+
+    // Si ya lo tiene, actualizar estado
+    const existing = await UserBook.findOne({ where: { userId, bookTitle } });
+    if (existing) {
+      existing.status = status;
+      await existing.save();
+      res.json({ message: 'Book updated', book: existing });
+      return;
+    }
+
+    const newBook = await UserBook.create({ userId, bookTitle, status });
+    res.status(201).json({ message: 'Book added', book: newBook });
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      res.status(400).json({ message: 'Validation error', errors: error.errors });
+    } else {
+      res.status(500).json({ message: 'Error adding book', error });
+    }
+  }
+};
+
+export const removeBook = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const userId = req.user!.id;
+    const bookId = Number(req.params.id);
+
+    const book = await UserBook.findOne({ where: { id: bookId, userId } });
+    if (!book) {
+      res.status(404).json({ message: 'Book not found' });
+      return;
+    }
+
+    await book.destroy();
+    res.json({ message: 'Book removed' });
+  } catch (error) {
+    res.status(500).json({ message: 'Error removing book', error });
+  }
+};

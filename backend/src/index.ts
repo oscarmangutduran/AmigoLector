@@ -9,7 +9,9 @@ import authRoutes from './routes/auth.routes';
 import friendRoutes from './routes/friend.routes';
 import roomRoutes from './routes/room.routes';
 import profileRoutes from './routes/profile.routes';
+import directMessageRoutes from './routes/directMessage.routes';
 import sequelize from './config/database';
+import './models/DirectMessage'; // Ensure model is loaded for sync
 
 dotenv.config();
 
@@ -23,6 +25,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/friends', friendRoutes);
 app.use('/api/rooms', roomRoutes);
 app.use('/api/profile', profileRoutes);
+app.use('/api/direct-messages', directMessageRoutes);
 
 app.get('/health', (req: Request, res: Response) => {
   res.json({ status: 'OK', message: 'AmigoLector API is running' });

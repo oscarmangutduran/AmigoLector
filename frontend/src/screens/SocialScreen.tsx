@@ -1,8 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, FlatList, Alert, ActivityIndicator, Modal } from 'react-native';
-import { friendService, UserData, FriendsListResponse } from '../services/friendService';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, FlatList, Alert, ActivityIndicator, Modal, Image } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import { friendService, FriendsListResponse } from '../services/friendService';
+import { UserData } from '../services/authService';
 
 export default function SocialScreen() {
+  const navigation = useNavigation<any>();
   const [activeTab, setActiveTab] = useState<'friends' | 'search'>('friends');
   
   const [searchQuery, setSearchQuery] = useState('');
@@ -16,6 +19,7 @@ export default function SocialScreen() {
   const [selectedFriend, setSelectedFriend] = useState<UserData | null>(null);
   const [recBookTitle, setRecBookTitle] = useState('');
   const [recMessage, setRecMessage] = useState('');
+  const [isChatModalVisible, setChatModalVisible] = useState(false);
 
   useEffect(() => {
     if (activeTab === 'friends') {
@@ -134,7 +138,11 @@ export default function SocialScreen() {
               data={friendsData.friends}
               keyExtractor={item => item.id.toString()}
               renderItem={({ item }) => (
-                <View style={styles.userCard}>
+                <TouchableOpacity 
+                  style={styles.userCard}
+                  activeOpacity={0.7}
+                  onPress={() => navigation.navigate('DirectChat', { friendId: item.id, friendName: item.name })}
+                >
                   <View>
                     <Text style={styles.userName}>{item.name}</Text>
                     <Text style={styles.userEmail}>{item.email}</Text>
@@ -148,7 +156,7 @@ export default function SocialScreen() {
                   >
                     <Text style={styles.actionBtnText}>Recomendar</Text>
                   </TouchableOpacity>
-                </View>
+                </TouchableOpacity>
               )}
               ListEmptyComponent={<Text style={styles.emptyText}>Aún no tienes amigos en tu lista.</Text>}
             />
@@ -225,6 +233,47 @@ export default function SocialScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* Modal Nuevo Chat */}
+      <Modal visible={isChatModalVisible} animationType="slide" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Selecciona un amigo</Text>
+            <FlatList
+              data={friendsData.friends}
+              keyExtractor={item => item.id.toString()}
+              renderItem={({ item }) => (
+                <TouchableOpacity 
+                  style={[styles.userCard, { marginBottom: 5, padding: 10 }]}
+                  onPress={() => {
+                    setChatModalVisible(false);
+                    navigation.navigate('DirectChat', { friendId: item.id, friendName: item.name });
+                  }}
+                >
+                  <Text style={styles.userName}>{item.name}</Text>
+                </TouchableOpacity>
+              )}
+              ListEmptyComponent={<Text style={styles.emptyText}>No tienes amigos disponibles.</Text>}
+              style={{ maxHeight: 300 }}
+            />
+            <View style={styles.modalActions}>
+              <TouchableOpacity onPress={() => setChatModalVisible(false)} style={styles.cancelBtn}>
+                <Text>Cancelar</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Floating Button for New Chat */}
+      {activeTab === 'friends' && (
+        <TouchableOpacity 
+          style={styles.fab}
+          onPress={() => setChatModalVisible(true)}
+        >
+          <Text style={styles.fabIcon}>+</Text>
+        </TouchableOpacity>
+      )}
     </View>
   );
 }
@@ -388,5 +437,26 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     color: '#8d99ae',
     marginTop: 20,
+  },
+  fab: {
+    position: 'absolute',
+    width: 60,
+    height: 60,
+    alignItems: 'center',
+    justifyContent: 'center',
+    right: 20,
+    bottom: 20,
+    backgroundColor: '#1c2e4a',
+    borderRadius: 30,
+    elevation: 5,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 3,
+  },
+  fabIcon: {
+    fontSize: 30,
+    color: 'white',
+    marginTop: -2,
   }
 });

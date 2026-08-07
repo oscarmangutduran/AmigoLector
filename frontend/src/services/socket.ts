@@ -56,6 +56,24 @@ class SocketService {
       this.socket.off('receiveMessage');
     }
   }
+
+  public sendDirectMessage(receiverId: number, content: string) {
+    if (this.socket) {
+      this.socket.emit('sendDirectMessage', { receiverId, content });
+    }
+  }
+
+  public onReceiveDirectMessage(callback: (message: any) => void) {
+    if (this.socket) {
+      this.socket.on('receiveDirectMessage', callback);
+    }
+  }
+
+  public offReceiveDirectMessage() {
+    if (this.socket) {
+      this.socket.off('receiveDirectMessage');
+    }
+  }
 }
 
 export const socketService = new SocketService();

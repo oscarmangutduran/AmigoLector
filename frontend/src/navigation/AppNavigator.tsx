@@ -11,6 +11,7 @@ import SocialScreen from '../screens/SocialScreen';
 import RoomsScreen from '../screens/RoomsScreen';
 import ChatRoomScreen from '../screens/ChatRoomScreen';
 import ProfileScreen from '../screens/ProfileScreen';
+import DirectChatScreen from '../screens/DirectChatScreen';
 import { useAuthStore } from '../hooks/useAuthStore';
 import { Platform } from 'react-native';
 import WebSidebar from '../components/WebSidebar';
@@ -27,6 +28,7 @@ export type MainTabParamList = {
   Rooms: undefined;
   Social: undefined;
   Profile: undefined;
+  DirectChat: { userId: string, userName: string };
 };
 
 export type RootStackParamList = {
@@ -54,6 +56,7 @@ function TabNavigator() {
       <MainTab.Screen name="Rooms" component={RoomsScreen} options={{ tabBarLabel: 'Salas' }} />
       <MainTab.Screen name="Social" component={SocialScreen} options={{ tabBarLabel: 'Amigos' }} />
       <MainTab.Screen name="Profile" component={ProfileScreen} options={{ tabBarLabel: 'Perfil' }} />
+      <MainTab.Screen name="DirectChat" component={DirectChatScreen} options={{ tabBarLabel: 'Chat' }} />
     </MainTab.Navigator>
   );
 }

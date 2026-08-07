@@ -1,5 +1,5 @@
 import api from './api';
-import { User } from '../hooks/useAuthStore';
+import { UserData } from './authService';
 
 export interface UserBook {
   id: number;
@@ -12,7 +12,7 @@ export interface UserBook {
 }
 
 export interface ProfileData {
-  user: User;
+  user: UserData;
   books: UserBook[];
   friendsCount: number;
 }

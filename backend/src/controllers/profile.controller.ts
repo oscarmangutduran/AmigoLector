@@ -43,12 +43,13 @@ const bookSchema = z.object({
   bookAuthor: z.string().optional().nullable(),
   bookCoverUrl: z.string().optional().nullable(),
   status: z.enum(['reading', 'favorite', 'read']),
+  isFavorite: z.boolean().optional(),
 });
 
 export const addBook = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const userId = req.user!.id;
-    const { bookTitle, bookAuthor, bookCoverUrl, status } = bookSchema.parse(req.body);
+    const { bookTitle, bookAuthor, bookCoverUrl, status, isFavorite } = bookSchema.parse(req.body);
 
     // Si ya lo tiene, actualizar estado
     const existing = await UserBook.findOne({ where: { userId, bookTitle } });
@@ -56,12 +57,13 @@ export const addBook = async (req: AuthRequest, res: Response): Promise<void> =>
       existing.status = status;
       if (bookAuthor !== undefined) existing.bookAuthor = bookAuthor;
       if (bookCoverUrl !== undefined) existing.bookCoverUrl = bookCoverUrl;
+      if (isFavorite !== undefined) existing.isFavorite = isFavorite;
       await existing.save();
       res.json({ message: 'Book updated', book: existing });
       return;
     }
 
-    const newBook = await UserBook.create({ userId, bookTitle, bookAuthor, bookCoverUrl, status });
+    const newBook = await UserBook.create({ userId, bookTitle, bookAuthor, bookCoverUrl, status, isFavorite: isFavorite || false });
     res.status(201).json({ message: 'Book added', book: newBook });
   } catch (error) {
     if (error instanceof z.ZodError) {

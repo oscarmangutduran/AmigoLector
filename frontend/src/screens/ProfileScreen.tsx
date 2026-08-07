@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert, Modal, TextInput, Image } from 'react-native';
+import { FontAwesome } from '@expo/vector-icons';
 import { profileService, ProfileData, UserBook } from '../services/profileService';
 import { useAuthStore } from '../hooks/useAuthStore';
 import BookSearchInput from '../components/BookSearchInput';
@@ -12,7 +13,10 @@ export default function ProfileScreen() {
   const [newBookTitle, setNewBookTitle] = useState('');
   const [newBookAuthor, setNewBookAuthor] = useState<string | null>(null);
   const [newBookCoverUrl, setNewBookCoverUrl] = useState<string | null>(null);
-  const [newBookStatus, setNewBookStatus] = useState<'reading' | 'favorite' | 'read'>('reading');
+  const [newBookStatus, setNewBookStatus] = useState<'reading' | 'read'>('reading');
+  const [newBookIsFavorite, setNewBookIsFavorite] = useState(false);
+
+  const [editingBook, setEditingBook] = useState<UserBook | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -32,14 +36,27 @@ export default function ProfileScreen() {
   const handleAddBook = async () => {
     if (!newBookTitle.trim()) return;
     try {
-      await profileService.addBook(newBookTitle, newBookStatus, newBookAuthor, newBookCoverUrl);
+      await profileService.addBook(newBookTitle, newBookStatus, newBookIsFavorite, newBookAuthor, newBookCoverUrl);
       setModalVisible(false);
       setNewBookTitle('');
       setNewBookAuthor(null);
       setNewBookCoverUrl(null);
+      setNewBookIsFavorite(false);
+      setNewBookStatus('reading');
       loadProfile();
     } catch (e) {
       Alert.alert('Error', 'No se pudo añadir el libro');
+    }
+  };
+
+  const handleUpdateBookStatus = async (status: 'reading' | 'read', isFavorite: boolean) => {
+    if (!editingBook) return;
+    try {
+      await profileService.addBook(editingBook.bookTitle, status, isFavorite, editingBook.bookAuthor, editingBook.bookCoverUrl);
+      setEditingBook(null);
+      loadProfile();
+    } catch (e) {
+      Alert.alert('Error', 'No se pudo actualizar el libro');
     }
   };
 
@@ -66,7 +83,6 @@ export default function ProfileScreen() {
 
   const statusMap: Record<string, string> = {
     reading: 'Leyendo',
-    favorite: 'Favorito',
     read: 'Leído'
   };
 
@@ -103,7 +119,11 @@ export default function ProfileScreen() {
         data={filteredBooks}
         keyExtractor={item => item.id.toString()}
         renderItem={({ item }) => (
-          <View style={styles.bookCard}>
+          <TouchableOpacity 
+            style={styles.bookCard}
+            onPress={() => setEditingBook(item)}
+            activeOpacity={0.7}
+          >
             {item.bookCoverUrl ? (
               <Image source={{ uri: item.bookCoverUrl }} style={styles.bookCover} />
             ) : (
@@ -112,16 +132,21 @@ export default function ProfileScreen() {
               </View>
             )}
             <View style={styles.bookInfo}>
-              <Text style={styles.bookTitle} numberOfLines={2}>{item.bookTitle}</Text>
+              <View style={styles.titleRow}>
+                <Text style={styles.bookTitle} numberOfLines={2}>{item.bookTitle}</Text>
+                {item.isFavorite && (
+                  <FontAwesome name="star" size={16} color="#ffd700" style={{ marginLeft: 5, marginTop: 2 }} />
+                )}
+              </View>
               {item.bookAuthor && (
                 <Text style={styles.bookAuthor} numberOfLines={1}>{item.bookAuthor}</Text>
               )}
               <Text style={styles.bookStatus}>Estado: {statusMap[item.status] || item.status}</Text>
             </View>
-            <TouchableOpacity onPress={() => handleRemoveBook(item.id)}>
+            <TouchableOpacity onPress={() => handleRemoveBook(item.id)} style={styles.deleteBtn}>
               <Text style={styles.deleteText}>Eliminar</Text>
             </TouchableOpacity>
-          </View>
+          </TouchableOpacity>
         )}
         ListEmptyComponent={<Text style={styles.emptyText}>No tienes libros registrados.</Text>}
       />
@@ -131,19 +156,39 @@ export default function ProfileScreen() {
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Añadir Libro</Text>
             
-            <BookSearchInput 
-              onSelectBook={(book: GoogleBook | null) => {
-                if (book) {
-                  setNewBookTitle(book.title);
-                  setNewBookAuthor(book.authors ? book.authors.join(', ') : null);
-                  setNewBookCoverUrl(book.thumbnail || null);
-                } else {
-                  setNewBookTitle('');
-                  setNewBookAuthor(null);
-                  setNewBookCoverUrl(null);
-                }
-              }}
-            />
+            <View style={{ zIndex: 999, elevation: 999 }}>
+              <BookSearchInput 
+                onSelectBook={(book: GoogleBook | null) => {
+                  if (book) {
+                    setNewBookTitle(book.title);
+                    setNewBookAuthor(book.authors ? book.authors.join(', ') : null);
+                    setNewBookCoverUrl(book.thumbnail || null);
+                  } else {
+                    setNewBookTitle('');
+                    setNewBookAuthor(null);
+                    setNewBookCoverUrl(null);
+                  }
+                }}
+              />
+            </View>
+
+            {newBookTitle ? (
+              <View style={styles.selectedBookPreview}>
+                {newBookCoverUrl ? (
+                  <Image source={{ uri: newBookCoverUrl }} style={styles.previewCover} />
+                ) : (
+                  <View style={[styles.previewCover, styles.placeholderCover]}>
+                    <Text style={styles.placeholderText}>?</Text>
+                  </View>
+                )}
+                <View style={styles.previewInfo}>
+                  <Text style={styles.previewTitle} numberOfLines={2}>{newBookTitle}</Text>
+                  {newBookAuthor && (
+                    <Text style={styles.previewAuthor} numberOfLines={1}>{newBookAuthor}</Text>
+                  )}
+                </View>
+              </View>
+            ) : null}
 
             <View style={styles.statusRow}>
               <TouchableOpacity 
@@ -153,16 +198,20 @@ export default function ProfileScreen() {
                 <Text style={[styles.statusText, newBookStatus === 'reading' ? styles.statusTextActive : null]}>Leyendo</Text>
               </TouchableOpacity>
               <TouchableOpacity 
-                style={[styles.statusBtn, newBookStatus === 'favorite' ? styles.statusActive : null]}
-                onPress={() => setNewBookStatus('favorite')}
-              >
-                <Text style={[styles.statusText, newBookStatus === 'favorite' ? styles.statusTextActive : null]}>Favorito</Text>
-              </TouchableOpacity>
-              <TouchableOpacity 
                 style={[styles.statusBtn, newBookStatus === 'read' ? styles.statusActive : null]}
                 onPress={() => setNewBookStatus('read')}
               >
                 <Text style={[styles.statusText, newBookStatus === 'read' ? styles.statusTextActive : null]}>Leído</Text>
+              </TouchableOpacity>
+              <TouchableOpacity 
+                style={styles.starToggleBtn}
+                onPress={() => setNewBookIsFavorite(!newBookIsFavorite)}
+              >
+                <FontAwesome 
+                  name={newBookIsFavorite ? "star" : "star-o"} 
+                  size={24} 
+                  color={newBookIsFavorite ? "#ffd700" : "#ccc"} 
+                />
               </TouchableOpacity>
             </View>
             
@@ -172,6 +221,50 @@ export default function ProfileScreen() {
               </TouchableOpacity>
               <TouchableOpacity onPress={handleAddBook} style={styles.saveBtn}>
                 <Text style={{color: 'white'}}>Guardar</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={!!editingBook} animationType="fade" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Actualizar Estado</Text>
+            {editingBook && (
+              <Text style={styles.editingBookTitle} numberOfLines={2}>
+                {editingBook.bookTitle}
+              </Text>
+            )}
+            
+            <View style={styles.statusRow}>
+              <TouchableOpacity 
+                style={[styles.statusBtn, editingBook?.status === 'reading' ? styles.statusActive : null]}
+                onPress={() => handleUpdateBookStatus('reading', editingBook?.isFavorite || false)}
+              >
+                <Text style={[styles.statusText, editingBook?.status === 'reading' ? styles.statusTextActive : null]}>Leyendo</Text>
+              </TouchableOpacity>
+              <TouchableOpacity 
+                style={[styles.statusBtn, editingBook?.status === 'read' ? styles.statusActive : null]}
+                onPress={() => handleUpdateBookStatus('read', editingBook?.isFavorite || false)}
+              >
+                <Text style={[styles.statusText, editingBook?.status === 'read' ? styles.statusTextActive : null]}>Leído</Text>
+              </TouchableOpacity>
+              <TouchableOpacity 
+                style={styles.starToggleBtn}
+                onPress={() => handleUpdateBookStatus(editingBook?.status as 'reading' | 'read', !editingBook?.isFavorite)}
+              >
+                <FontAwesome 
+                  name={editingBook?.isFavorite ? "star" : "star-o"} 
+                  size={24} 
+                  color={editingBook?.isFavorite ? "#ffd700" : "#ccc"} 
+                />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.modalActions}>
+              <TouchableOpacity onPress={() => setEditingBook(null)} style={styles.cancelBtn}>
+                <Text>Cancelar</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -216,5 +309,14 @@ const styles = StyleSheet.create({
   statusTextActive: { color: '#ffffff' },
   modalActions: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 10 },
   cancelBtn: { padding: 10, marginRight: 10 },
-  saveBtn: { padding: 10, backgroundColor: '#1c2e4a', borderRadius: 8 }
+  saveBtn: { padding: 10, backgroundColor: '#1c2e4a', borderRadius: 8 },
+  selectedBookPreview: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f8f9fa', padding: 10, borderRadius: 8, marginBottom: 20, borderWidth: 1, borderColor: '#edf2f4' },
+  previewCover: { width: 40, height: 60, borderRadius: 4, marginRight: 15 },
+  previewInfo: { flex: 1, justifyContent: 'center' },
+  previewTitle: { fontSize: 16, fontWeight: 'bold', color: '#2b2d42' },
+  previewAuthor: { fontSize: 14, color: '#8d99ae', marginTop: 2 },
+  editingBookTitle: { fontSize: 16, color: '#666', marginBottom: 20, textAlign: 'center' },
+  deleteBtn: { padding: 10 },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-start' },
+  starToggleBtn: { padding: 10, justifyContent: 'center', alignItems: 'center' }
 });

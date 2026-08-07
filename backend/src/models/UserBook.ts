@@ -8,6 +8,7 @@ class UserBook extends Model {
   declare bookAuthor: string | null;
   declare bookCoverUrl: string | null;
   declare status: 'reading' | 'favorite' | 'read';
+  declare isFavorite: boolean;
   
   // timestamps
   declare readonly createdAt: Date;
@@ -41,6 +42,11 @@ UserBook.init(
       type: DataTypes.ENUM('reading', 'favorite', 'read'),
       allowNull: false,
       defaultValue: 'reading',
+    },
+    isFavorite: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
     }
   },
   {

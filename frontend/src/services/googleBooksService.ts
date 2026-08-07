@@ -7,6 +7,8 @@ export interface GoogleBook {
   thumbnail?: string;
 }
 
+const API_KEY = 'AIzaSyD2SHs2DpmhAkCPJ8lRQhreB8h0G6qcKXc';
+
 export const googleBooksService = {
   searchBooks: async (query: string): Promise<GoogleBook[]> => {
     if (!query.trim()) return [];
@@ -15,6 +17,7 @@ export const googleBooksService = {
         params: {
           q: query,
           maxResults: 5,
+          key: API_KEY,
         },
       });
 

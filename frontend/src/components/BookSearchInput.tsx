@@ -45,9 +45,6 @@ export default function BookSearchInput({ onSelectBook, placeholder = 'Buscar li
     setQuery(text);
     if (!text.trim()) {
       onSelectBook(null);
-    } else if (text !== query) { // solo notificamos null si escriben manualmente, para obligar a seleccionar de nuevo?
-      // actually, if they type custom text, we can just treat it as a custom book title.
-      onSelectBook({ id: 'custom', title: text });
     }
   };
 
@@ -127,8 +124,8 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 4,
-    elevation: 3,
-    zIndex: 20,
+    elevation: 1000,
+    zIndex: 1000,
   },
   resultItem: {
     flexDirection: 'row',

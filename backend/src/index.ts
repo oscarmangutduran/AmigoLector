@@ -30,7 +30,7 @@ app.get('/health', (req: Request, res: Response) => {
 
 
 
-sequelize.sync().then(() => {
+sequelize.sync({ alter: true }).then(() => {
   console.log('✅ Database connected and synced');
   
   const httpServer = createServer(app);

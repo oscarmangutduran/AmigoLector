@@ -7,7 +7,8 @@ export interface UserBook {
   bookTitle: string;
   bookAuthor?: string | null;
   bookCoverUrl?: string | null;
-  status: 'reading' | 'favorite' | 'read';
+  status: 'reading' | 'read';
+  isFavorite: boolean;
 }
 
 export interface ProfileData {
@@ -22,8 +23,8 @@ export const profileService = {
     return response.data;
   },
 
-  addBook: async (bookTitle: string, status: 'reading' | 'favorite' | 'read', bookAuthor?: string | null, bookCoverUrl?: string | null) => {
-    const response = await api.post('/profile/books', { bookTitle, status, bookAuthor, bookCoverUrl });
+  addBook: async (bookTitle: string, status: 'reading' | 'read', isFavorite: boolean, bookAuthor?: string | null, bookCoverUrl?: string | null) => {
+    const response = await api.post('/profile/books', { bookTitle, status, isFavorite, bookAuthor, bookCoverUrl });
     return response.data;
   },
 

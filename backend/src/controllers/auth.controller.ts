@@ -5,6 +5,9 @@ import { z } from 'zod';
 import User from '../models/User';
 import crypto from 'crypto';
 import { sendResetEmail } from '../utils/email';
+import { OAuth2Client } from 'google-auth-library';
+
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 const JWT_SECRET = process.env.JWT_SECRET || 'super_secret_key_123';
 
@@ -28,7 +31,13 @@ export const register = async (req: Request, res: Response): Promise<void> => {
 
     const existingUser = await User.findOne({ where: { email } });
     if (existingUser) {
-      res.status(400).json({ message: 'User already exists' });
+      res.status(400).json({ message: 'El correo electrónico ya está registrado.' });
+      return;
+    }
+
+    const existingNickname = await User.findOne({ where: { nickname } });
+    if (existingNickname) {
+      res.status(400).json({ message: 'El nick de lector ya está en uso. Por favor, elige otro.' });
       return;
     }
 
@@ -65,9 +74,15 @@ export const register = async (req: Request, res: Response): Promise<void> => {
     });
   } catch (error) {
     if (error instanceof z.ZodError) {
-      res.status(400).json({ message: 'Validation error', errors: error.errors });
+      const errorsList = error.issues || error.errors || [];
+      const errorMsg = Array.isArray(errorsList) ? errorsList.map((e: any) => `${e.path?.join('.') || 'Campo'}: ${e.message}`).join(', ') : 'Error de validación';
+      res.status(400).json({ message: `Campos inválidos: ${errorMsg}` });
     } else {
-      res.status(500).json({ message: 'Server error', error });
+      console.error('FULL REGISTER ERROR:', error);
+      res.status(500).json({ 
+        message: 'Server error', 
+        error: error instanceof Error ? error.message : JSON.stringify(error)
+      });
     }
   }
 };
@@ -101,8 +116,9 @@ export const login = async (req: Request, res: Response): Promise<void> => {
   } catch (error) {
     console.error('FULL LOGIN ERROR:', error);
     if (error instanceof z.ZodError) {
-      console.log('ZOD LOGIN ERROR:', error.errors);
-      res.status(400).json({ message: 'Validation error', errors: error.errors });
+      const errorsList = error.issues || error.errors || [];
+      const errorMsg = Array.isArray(errorsList) ? errorsList.map((e: any) => `${e.path?.join('.') || 'Campo'}: ${e.message}`).join(', ') : 'Error de validación';
+      res.status(400).json({ message: `Campos inválidos: ${errorMsg}` });
     } else {
       res.status(500).json({ message: 'Server error', error });
     }
@@ -115,20 +131,67 @@ export const login = async (req: Request, res: Response): Promise<void> => {
 
 export const googleLogin = async (req: Request, res: Response): Promise<void> => {
   try {
-    // In a real flow, you'd verify the Google token here.
-    // For now, we mock the user payload from the frontend.
-    const { email, name, googleId } = req.body;
+    const { idToken } = req.body;
 
-    if (!email || !googleId) {
-      res.status(400).json({ message: 'Missing Google user data' });
+    if (!idToken) {
+      res.status(400).json({ message: 'No Google ID Token provided' });
       return;
     }
+
+    let payload;
+    try {
+      const ticket = await googleClient.verifyIdToken({
+        idToken,
+        audience: process.env.GOOGLE_CLIENT_ID,
+      });
+      payload = ticket.getPayload();
+    } catch (e) {
+      console.error('Google token verification failed:', e);
+      res.status(401).json({ message: 'Invalid Google Token' });
+      return;
+    }
+
+    if (!payload || !payload.email) {
+      res.status(400).json({ message: 'Invalid payload from Google' });
+      return;
+    }
+
+    const { email, name, sub: googleId, picture } = payload;
 
     let user = await User.findOne({ where: { email } });
     
     if (!user) {
+      // Generate a default nickname
+      const baseNickname = email.split('@')[0];
+      let nickname = baseNickname;
+      let counter = 1;
+      let existingNickname = await User.findOne({ where: { nickname } });
+      while (existingNickname) {
+        nickname = `${baseNickname}${counter}`;
+        counter++;
+        existingNickname = await User.findOne({ where: { nickname } });
+      }
+
+      // Generate pin
+      let pinAssigned = false;
+      let pin = '';
+      while (!pinAssigned) {
+        pin = '#' + crypto.randomBytes(3).toString('hex').toUpperCase();
+        const existingPin = await User.findOne({ where: { pin } });
+        if (!existingPin) {
+          pinAssigned = true;
+        }
+      }
+
       // Create user without password
-      user = await User.create({ email, name: name || 'Google User', googleId });
+      user = await User.create({ 
+        email, 
+        name: name || 'Google User', 
+        nickname,
+        googleId,
+        profilePicture: picture,
+        pin
+      });
     } else {
       // Link Google ID if not linked
       if (!user.googleId) {
@@ -142,10 +205,11 @@ export const googleLogin = async (req: Request, res: Response): Promise<void> =>
     res.json({
       message: 'Google login successful',
       token,
-      user: { id: user.id, email: user.email, name: user.name },
+      user: { id: user.id, email: user.email, name: user.name, nickname: user.nickname, profilePicture: user.profilePicture, pin: user.pin },
     });
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error });
+    console.error('Google login error:', error);
+    res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : JSON.stringify(error) });
   }
 };
 

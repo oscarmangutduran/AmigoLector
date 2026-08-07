@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   View, Text, TextInput, TouchableOpacity, StyleSheet, 
   ImageBackground, ActivityIndicator, KeyboardAvoidingView, Platform, Alert
@@ -8,6 +8,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useAuthStore } from '../hooks/useAuthStore';
 import { authService } from '../services/authService';
+import * as WebBrowser from 'expo-web-browser';
+import * as Google from 'expo-auth-session/providers/google';
+
+WebBrowser.maybeCompleteAuthSession();
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -18,6 +22,38 @@ export default function LoginScreen() {
   const navigation = useNavigation<any>();
   const { login } = useAuthStore();
 
+  const [request, response, promptAsync] = Google.useAuthRequest({
+    responseType: 'id_token',
+    webClientId: process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID || 'dummy-client-id.apps.googleusercontent.com',
+  });
+
+  useEffect(() => {
+    if (response?.type === 'success') {
+      console.log('Google Auth Response:', response);
+      const idToken = response.authentication?.idToken || response.params?.id_token;
+      if (!idToken) {
+        Alert.alert('Error', 'No se recibió el ID Token de Google.');
+        return;
+      }
+      handleGoogleLoginCallback(idToken);
+    } else if (response?.type === 'error') {
+      Alert.alert('Error', response.error?.message || 'Error en Google Auth');
+    }
+  }, [response]);
+
+  const handleGoogleLoginCallback = async (idToken: string) => {
+    try {
+      setIsLoading(true);
+      const data = await authService.googleLogin(idToken);
+      await login(data.user, data.token);
+    } catch (error: any) {
+      const message = error.response?.data?.message || 'Error en inicio de sesión con Google';
+      Alert.alert('Error', message);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const handleLogin = async () => {
     if (!email || !password) {
       Alert.alert('Error', 'Por favor ingresa correo y contraseña');
@@ -26,7 +62,7 @@ export default function LoginScreen() {
     
     try {
       setIsLoading(true);
-      const data = await authService.login({ email, password });
+      const data = await authService.login(email, password);
       await login(data.user, data.token);
     } catch (error: any) {
       const errorMsg = error.response?.data?.message || 'Error al iniciar sesión';
@@ -36,31 +72,8 @@ export default function LoginScreen() {
     }
   };
 
-  const handleGoogleLogin = async () => {
-    try {
-      setIsLoading(true);
-      // Mock OAuth Flow
-      const data = await authService.googleLogin('google_user@example.com', 'Usuario Google', 'g-123456789');
-      await login(data.user, data.token);
-    } catch (error: any) {
-      Alert.alert('Error', 'Error en Google Login');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleGoodreadsLogin = async () => {
-    try {
-      setIsLoading(true);
-      // Mock OAuth Flow
-      const data = await authService.goodreadsLogin('goodreads_user@example.com', 'Lector Goodreads', 'gr-987654321');
-      await login(data.user, data.token);
-    } catch (error: any) {
-      Alert.alert('Error', 'Error en Goodreads Login');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  // Social logins removed due to missing OAuth credentials and Goodreads API deprecation
+  // Google login re-added via real OAuth flow
 
   return (
     <ImageBackground 
@@ -145,6 +158,9 @@ export default function LoginScreen() {
             )}
           </TouchableOpacity>
 
+
+
+          {/* Registro */}
           {/* Separador */}
           <View style={styles.dividerRow}>
             <View style={styles.dividerLine} />
@@ -154,16 +170,15 @@ export default function LoginScreen() {
 
           {/* Social Logins */}
           <View style={styles.socialRow}>
-            <TouchableOpacity style={[styles.socialBtn, { backgroundColor: '#db4437' }]} onPress={handleGoogleLogin} disabled={isLoading}>
+            <TouchableOpacity 
+              style={[styles.socialBtn, { backgroundColor: '#db4437' }]} 
+              onPress={() => promptAsync()} 
+              disabled={isLoading || !request}
+            >
               <Ionicons name="logo-google" size={20} color="#fff" />
-            </TouchableOpacity>
-            
-            <TouchableOpacity style={[styles.socialBtn, { backgroundColor: '#382110' }]} onPress={handleGoodreadsLogin} disabled={isLoading}>
-              <Ionicons name="book" size={20} color="#fff" />
             </TouchableOpacity>
           </View>
 
-          {/* Registro */}
           <View style={styles.footerRow}>
             <Text style={styles.footerText}>¿No tienes una cuenta? </Text>
             <TouchableOpacity onPress={() => navigation.navigate('Register')}>

@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   View, Text, TextInput, TouchableOpacity, StyleSheet, 
-  ImageBackground, ActivityIndicator, KeyboardAvoidingView, Platform, Alert, ScrollView, Image
+  ImageBackground, ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, Alert, Image
 } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,6 +10,10 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { AuthStackParamList } from '../navigation/AppNavigator';
 import { authService } from '../services/authService';
 import { useAuthStore } from '../hooks/useAuthStore';
+import * as WebBrowser from 'expo-web-browser';
+import * as Google from 'expo-auth-session/providers/google';
+
+WebBrowser.maybeCompleteAuthSession();
 
 type RegisterScreenNavigationProp = NativeStackNavigationProp<AuthStackParamList, 'Register'>;
 
@@ -24,10 +28,43 @@ export default function RegisterScreen({ navigation }: Props) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [profilePicture, setProfilePicture] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const { login } = useAuthStore();
+
+  const [request, response, promptAsync] = Google.useAuthRequest({
+    responseType: 'id_token',
+    webClientId: process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID || 'dummy-client-id.apps.googleusercontent.com',
+  });
+
+  useEffect(() => {
+    if (response?.type === 'success') {
+      console.log('Google Auth Response:', response);
+      const idToken = response.authentication?.idToken || response.params?.id_token;
+      if (!idToken) {
+        setErrorMessage('No se recibió el ID Token de Google.');
+        return;
+      }
+      handleGoogleLoginCallback(idToken);
+    } else if (response?.type === 'error') {
+      setErrorMessage(response.error?.message || 'Error en Google Auth');
+    }
+  }, [response]);
+
+  const handleGoogleLoginCallback = async (idToken: string) => {
+    try {
+      setIsLoading(true);
+      const data = await authService.googleLogin(idToken);
+      await login(data.user, data.token);
+    } catch (error: any) {
+      const message = error.response?.data?.message || 'Error en inicio de sesión con Google';
+      setErrorMessage(message);
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const pickImage = async () => {
     let result = await ImagePicker.launchImageLibraryAsync({
@@ -43,8 +80,9 @@ export default function RegisterScreen({ navigation }: Props) {
   };
 
   const handleRegister = async () => {
+    setErrorMessage(null);
     if (!name || !lastName || !nickname || !email || !password) {
-      Alert.alert('Error', 'Por favor completa todos los campos obligatorios');
+      setErrorMessage('Por favor completa todos los campos obligatorios');
       return;
     }
 
@@ -54,35 +92,14 @@ export default function RegisterScreen({ navigation }: Props) {
       await login(response.user, response.token);
     } catch (error: any) {
       const message = error.response?.data?.message || 'Error al crear la cuenta';
-      Alert.alert('Error', message);
+      const details = error.response?.data?.error ? `\nDetalle: ${error.response.data.error}` : '';
+      setErrorMessage(`${message}${details}`);
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleGoogleLogin = async () => {
-    try {
-      setIsLoading(true);
-      const data = await authService.googleLogin('google_user@example.com', 'Usuario Google', 'g-123456789');
-      await login(data.user, data.token);
-    } catch (error: any) {
-      Alert.alert('Error', 'Error en Google Login');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleGoodreadsLogin = async () => {
-    try {
-      setIsLoading(true);
-      const data = await authService.goodreadsLogin('goodreads_user@example.com', 'Lector Goodreads', 'gr-987654321');
-      await login(data.user, data.token);
-    } catch (error: any) {
-      Alert.alert('Error', 'Error en Goodreads Login');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  // Social logins removed due to missing OAuth credentials and Goodreads API deprecation
 
   return (
     <ImageBackground 
@@ -197,6 +214,11 @@ export default function RegisterScreen({ navigation }: Props) {
               <View style={styles.inputLine} />
             </View>
 
+            {/* Error Message */}
+            {errorMessage ? (
+              <Text style={styles.errorText}>{errorMessage}</Text>
+            ) : null}
+
             {/* Botón Register */}
             <TouchableOpacity 
               style={styles.loginBtn} 
@@ -210,6 +232,8 @@ export default function RegisterScreen({ navigation }: Props) {
               )}
             </TouchableOpacity>
 
+
+
             {/* Separador */}
             <View style={styles.dividerRow}>
               <View style={styles.dividerLine} />
@@ -219,12 +243,12 @@ export default function RegisterScreen({ navigation }: Props) {
 
             {/* Social Logins */}
             <View style={styles.socialRow}>
-              <TouchableOpacity style={[styles.socialBtn, { backgroundColor: '#db4437' }]} onPress={handleGoogleLogin} disabled={isLoading}>
+              <TouchableOpacity 
+                style={[styles.socialBtn, { backgroundColor: '#db4437' }]} 
+                onPress={() => promptAsync()} 
+                disabled={isLoading || !request}
+              >
                 <Ionicons name="logo-google" size={20} color="#fff" />
-              </TouchableOpacity>
-              
-              <TouchableOpacity style={[styles.socialBtn, { backgroundColor: '#382110' }]} onPress={handleGoodreadsLogin} disabled={isLoading}>
-                <Ionicons name="book" size={20} color="#fff" />
               </TouchableOpacity>
             </View>
 
@@ -336,6 +360,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 20,
     marginTop: 10,
+  },
+  errorText: {
+    color: '#ff4d4f',
+    textAlign: 'center',
+    marginBottom: 10,
+    fontSize: 14,
   },
   loginBtnText: {
     color: '#ffffff',

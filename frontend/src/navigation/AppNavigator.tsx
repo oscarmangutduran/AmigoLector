@@ -44,11 +44,12 @@ function TabNavigator() {
   return (
     <MainTab.Navigator 
       id={undefined}
+      sceneContainerStyle={{ backgroundColor: 'transparent' }}
       screenOptions={{ 
         headerShown: false,
         tabBarActiveTintColor: '#1c2e4a',
         tabBarInactiveTintColor: '#8d99ae',
-        tabBarStyle: Platform.OS === 'web' ? { display: 'none' } : { paddingBottom: 5, paddingTop: 5 }
+        tabBarStyle: Platform.OS === 'web' ? { display: 'none' } : { paddingBottom: 5, paddingTop: 5, backgroundColor: 'rgba(255, 255, 255, 0.9)' }
       }}
       tabBar={(props) => (Platform.OS === 'web' ? <WebSidebar {...props} /> : undefined)}
     >
@@ -77,12 +78,12 @@ export default function AppNavigator() {
   }
 
   return token ? (
-    <RootStack.Navigator id={undefined} screenOptions={{ headerShown: false }}>
+    <RootStack.Navigator id={undefined} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: 'transparent' } }}>
       <RootStack.Screen name="Tabs" component={TabNavigator} />
       <RootStack.Screen name="ChatRoom" component={ChatRoomScreen} />
     </RootStack.Navigator>
   ) : (
-    <AuthStack.Navigator id={undefined} screenOptions={{ headerShown: false }}>
+    <AuthStack.Navigator id={undefined} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: 'transparent' } }}>
       <AuthStack.Screen name="Login" component={LoginScreen} />
       <AuthStack.Screen name="Register" component={RegisterScreen} />
       <AuthStack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />

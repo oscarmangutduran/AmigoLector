@@ -275,7 +275,7 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f8f9fa', padding: 20, paddingTop: 50 },
+  container: { flex: 1, backgroundColor: 'transparent', padding: 20, paddingTop: 50 },
   header: { alignItems: 'center', marginBottom: 30 },
   name: { fontSize: 24, fontWeight: 'bold' },
   email: { color: '#666', marginTop: 5 },
@@ -310,7 +310,7 @@ const styles = StyleSheet.create({
   modalActions: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 10 },
   cancelBtn: { padding: 10, marginRight: 10 },
   saveBtn: { padding: 10, backgroundColor: '#1c2e4a', borderRadius: 8 },
-  selectedBookPreview: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f8f9fa', padding: 10, borderRadius: 8, marginBottom: 20, borderWidth: 1, borderColor: '#edf2f4' },
+  selectedBookPreview: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'transparent', padding: 10, borderRadius: 8, marginBottom: 20, borderWidth: 1, borderColor: '#edf2f4' },
   previewCover: { width: 40, height: 60, borderRadius: 4, marginRight: 15 },
   previewInfo: { flex: 1, justifyContent: 'center' },
   previewTitle: { fontSize: 16, fontWeight: 'bold', color: '#2b2d42' },

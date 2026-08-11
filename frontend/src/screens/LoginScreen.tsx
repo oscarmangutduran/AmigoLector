@@ -77,7 +77,7 @@ export default function LoginScreen() {
 
   return (
     <ImageBackground 
-      source={require('../../assets/login_bg.png')} 
+      source={require('../images/background.png')} 
       style={styles.background}
       resizeMode="cover"
     >

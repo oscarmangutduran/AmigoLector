@@ -142,7 +142,7 @@ export default function RoomsScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f8f9fa' },
+  container: { flex: 1, backgroundColor: 'transparent' },
   header: {
     paddingTop: 60,
     paddingHorizontal: 20,
@@ -193,7 +193,7 @@ const styles = StyleSheet.create({
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 },
   modalContent: { backgroundColor: '#fff', padding: 20, borderRadius: 12 },
   modalTitle: { fontSize: 20, fontWeight: 'bold', marginBottom: 20, color: '#2b2d42' },
-  input: { backgroundColor: '#f8f9fa', padding: 15, borderRadius: 8, borderWidth: 1, borderColor: '#edf2f4', marginBottom: 15 },
+  input: { backgroundColor: 'transparent', padding: 15, borderRadius: 8, borderWidth: 1, borderColor: '#edf2f4', marginBottom: 15 },
   modalActions: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 10 },
   cancelBtn: { padding: 15, marginRight: 10 },
   cancelBtnText: { color: '#8d99ae', fontWeight: 'bold' },

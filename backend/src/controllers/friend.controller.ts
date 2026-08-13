@@ -76,7 +76,7 @@ export const sendFriendRequest = async (req: AuthRequest, res: Response): Promis
     res.status(201).json({ message: 'Solicitud enviada con éxito', friendship });
   } catch (error) {
     if (error instanceof z.ZodError) {
-      res.status(400).json({ message: 'Validation error', errors: error.errors });
+      res.status(400).json({ message: 'Validation error', errors: (error as any).errors });
     } else {
       res.status(500).json({ message: 'Error sending request', error });
     }
@@ -178,7 +178,7 @@ export const sendRecommendation = async (req: AuthRequest, res: Response): Promi
     res.status(201).json({ message: 'Recomendación enviada', recommendation });
   } catch (error) {
     if (error instanceof z.ZodError) {
-      res.status(400).json({ message: 'Validation error', errors: error.errors });
+      res.status(400).json({ message: 'Validation error', errors: (error as any).errors });
     } else {
       res.status(500).json({ message: 'Error sending recommendation', error });
     }
@@ -217,7 +217,7 @@ export const getFriendsAndRequests = async (req: AuthRequest, res: Response): Pr
     });
 
     const friends = friendships.map(f => {
-      return f.senderId === userId ? f.receiver : f.sender;
+      return f.senderId === userId ? (f as any).receiver : (f as any).sender;
     });
 
     // Obtener solicitudes pendientes que he recibido
@@ -226,7 +226,7 @@ export const getFriendsAndRequests = async (req: AuthRequest, res: Response): Pr
       include: [{ model: User, as: 'sender', attributes: ['id', 'name', 'email'] }]
     });
 
-    res.json({ friends, pendingRequests: pendingRequests.map(r => ({ friendshipId: r.id, sender: r.sender })) });
+    res.json({ friends, pendingRequests: pendingRequests.map(r => ({ friendshipId: r.id, sender: (r as any).sender })) });
   } catch (error) {
     res.status(500).json({ message: 'Error fetching friends', error });
   }

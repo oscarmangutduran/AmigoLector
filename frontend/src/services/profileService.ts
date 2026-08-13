@@ -31,5 +31,10 @@ export const profileService = {
   removeBook: async (bookId: number) => {
     const response = await api.delete(`/profile/books/${bookId}`);
     return response.data;
+  },
+
+  deleteAccount: async () => {
+    const response = await api.delete('/profile');
+    return response.data;
   }
 };

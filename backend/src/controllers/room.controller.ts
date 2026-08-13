@@ -36,7 +36,7 @@ export const createRoom = async (req: AuthRequest, res: Response): Promise<void>
     res.status(201).json({ message: 'Sala creada con éxito', room });
   } catch (error) {
     if (error instanceof z.ZodError) {
-      res.status(400).json({ message: 'Validation error', errors: error.errors });
+      res.status(400).json({ message: 'Validation error', errors: (error as any).errors });
     } else {
       res.status(500).json({ message: 'Error creating room', error });
     }
@@ -68,7 +68,7 @@ export const getMyRooms = async (req: AuthRequest, res: Response): Promise<void>
       }]
     });
     
-    const rooms = memberships.map(m => m.room);
+    const rooms = memberships.map(m => (m as any).room);
     res.json(rooms);
   } catch (error) {
     res.status(500).json({ message: 'Error fetching my rooms', error });

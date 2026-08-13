@@ -4,6 +4,7 @@ import User from '../models/User';
 import UserBook from '../models/UserBook';
 import Friendship from '../models/Friendship';
 import { z } from 'zod';
+import { sendDeleteAccountEmail } from '../utils/email';
 
 export const getUserProfile = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -67,7 +68,7 @@ export const addBook = async (req: AuthRequest, res: Response): Promise<void> =>
     res.status(201).json({ message: 'Book added', book: newBook });
   } catch (error) {
     if (error instanceof z.ZodError) {
-      res.status(400).json({ message: 'Validation error', errors: error.errors });
+      res.status(400).json({ message: 'Validation error', errors: (error as any).errors });
     } else {
       res.status(500).json({ message: 'Error adding book', error });
     }
@@ -89,5 +90,32 @@ export const removeBook = async (req: AuthRequest, res: Response): Promise<void>
     res.json({ message: 'Book removed' });
   } catch (error) {
     res.status(500).json({ message: 'Error removing book', error });
+  }
+};
+
+export const deleteAccount = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const userId = req.user!.id;
+
+    const user = await User.findByPk(userId);
+    if (!user) {
+      res.status(404).json({ message: 'User not found' });
+      return;
+    }
+
+    const { email, name } = user;
+
+    // Delete user from database
+    await user.destroy();
+
+    // Send confirmation email asynchronously
+    sendDeleteAccountEmail(email, name).catch((err) => {
+      console.error('Failed to send delete account email:', err);
+    });
+
+    res.json({ message: 'Account deleted successfully' });
+  } catch (error) {
+    console.error('Error deleting account:', error);
+    res.status(500).json({ message: 'Error deleting account', error });
   }
 };

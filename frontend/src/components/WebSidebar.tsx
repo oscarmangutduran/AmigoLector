@@ -51,6 +51,8 @@ export default function WebSidebar({ state, descriptors, navigation }: BottomTab
               let iconName: any = 'home';
               if (route.name === 'Rooms') iconName = 'chatbubbles';
               if (route.name === 'Social') iconName = 'people';
+              if (route.name === 'Books') iconName = 'book';
+              if (route.name === 'DirectChat') iconName = 'chatbox-ellipses';
               if (route.name === 'Profile') iconName = 'person';
 
               return (

@@ -4,7 +4,7 @@ import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import User from '../models/User';
 import crypto from 'crypto';
-import { sendResetEmail } from '../utils/email';
+import { sendResetEmail, sendWelcomeEmail } from '../utils/email';
 import { OAuth2Client } from 'google-auth-library';
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
@@ -67,6 +67,11 @@ export const register = async (req: Request, res: Response): Promise<void> => {
 
     const token = jwt.sign({ id: user.id }, JWT_SECRET, { expiresIn: '7d' });
 
+    // Send welcome email asynchronously
+    sendWelcomeEmail(user.email, user.name).catch((err) => {
+      console.error('Failed to send welcome email:', err);
+    });
+
     res.status(201).json({
       message: 'User registered successfully',
       token,
@@ -74,7 +79,8 @@ export const register = async (req: Request, res: Response): Promise<void> => {
     });
   } catch (error) {
     if (error instanceof z.ZodError) {
-      const errorsList = error.issues || error.errors || [];
+      const err = error as any;
+      const errorsList = err.issues || err.errors || [];
       const errorMsg = Array.isArray(errorsList) ? errorsList.map((e: any) => `${e.path?.join('.') || 'Campo'}: ${e.message}`).join(', ') : 'Error de validación';
       res.status(400).json({ message: `Campos inválidos: ${errorMsg}` });
     } else {
@@ -116,7 +122,8 @@ export const login = async (req: Request, res: Response): Promise<void> => {
   } catch (error) {
     console.error('FULL LOGIN ERROR:', error);
     if (error instanceof z.ZodError) {
-      const errorsList = error.issues || error.errors || [];
+      const err = error as any;
+      const errorsList = err.issues || err.errors || [];
       const errorMsg = Array.isArray(errorsList) ? errorsList.map((e: any) => `${e.path?.join('.') || 'Campo'}: ${e.message}`).join(', ') : 'Error de validación';
       res.status(400).json({ message: `Campos inválidos: ${errorMsg}` });
     } else {
@@ -138,13 +145,13 @@ export const googleLogin = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
-    let payload;
+    let payload: any;
     try {
       const ticket = await googleClient.verifyIdToken({
         idToken,
-        audience: process.env.GOOGLE_CLIENT_ID,
+        audience: process.env.GOOGLE_CLIENT_ID || '',
       });
-      payload = ticket.getPayload();
+      payload = (ticket as any).getPayload();
     } catch (e) {
       console.error('Google token verification failed:', e);
       res.status(401).json({ message: 'Invalid Google Token' });
@@ -192,6 +199,11 @@ export const googleLogin = async (req: Request, res: Response): Promise<void> =>
         profilePicture: picture,
         pin
       });
+
+      // Send welcome email asynchronously for new Google user
+      sendWelcomeEmail(user.email, user.name).catch((err) => {
+        console.error('Failed to send welcome email to Google user:', err);
+      });
     } else {
       // Link Google ID if not linked
       if (!user.googleId) {
@@ -226,6 +238,11 @@ export const goodreadsLogin = async (req: Request, res: Response): Promise<void>
     
     if (!user) {
       user = await User.create({ email, name: name || 'Goodreads User', goodreadsId });
+
+      // Send welcome email asynchronously for new Goodreads user
+      sendWelcomeEmail(user.email, user.name).catch((err) => {
+        console.error('Failed to send welcome email to Goodreads user:', err);
+      });
     } else {
       if (!user.goodreadsId) {
         user.goodreadsId = goodreadsId;
@@ -304,8 +321,8 @@ export const resetPassword = async (req: Request, res: Response): Promise<void> 
     const hashedPassword = await bcrypt.hash(newPassword, salt);
 
     user.password = hashedPassword;
-    user.resetPasswordToken = undefined;
-    user.resetPasswordExpires = undefined;
+    (user as any).resetPasswordToken = null;
+    (user as any).resetPasswordExpires = null;
     await user.save();
 
     res.status(200).json({ message: 'Contraseña actualizada correctamente.' });

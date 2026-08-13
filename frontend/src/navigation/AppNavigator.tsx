@@ -46,7 +46,7 @@ function TabNavigator() {
   return (
     <MainTab.Navigator 
       id={undefined}
-      sceneContainerStyle={{ backgroundColor: 'transparent' }}
+
       screenOptions={{ 
         headerShown: false,
         tabBarActiveTintColor: '#1c2e4a',

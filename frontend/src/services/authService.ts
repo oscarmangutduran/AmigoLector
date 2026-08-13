@@ -7,6 +7,7 @@ export interface UserData {
   lastName?: string;
   nickname?: string;
   profilePicture?: string;
+  bookPreferences?: string;
   pin?: string;
 }
 

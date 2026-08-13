@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert, Modal, TextInput, Image } from 'react-native';
 import { FontAwesome } from '@expo/vector-icons';
-import { profileService, ProfileData, UserBook } from '../services/profileService';
+import { bookService, UserBook } from '../services/bookService';
 import BookSearchInput from '../components/BookSearchInput';
 import { GoogleBook } from '../services/googleBooksService';
 
 export default function BooksScreen() {
-  const [profileData, setProfileData] = useState<ProfileData | null>(null);
+  const [books, setBooks] = useState<UserBook[]>([]);
   const [isModalVisible, setModalVisible] = useState(false);
   const [newBookTitle, setNewBookTitle] = useState('');
   const [newBookAuthor, setNewBookAuthor] = useState<string | null>(null);
@@ -18,13 +18,13 @@ export default function BooksScreen() {
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
-    loadProfile();
+    loadBooks();
   }, []);
 
-  const loadProfile = async () => {
+  const loadBooks = async () => {
     try {
-      const data = await profileService.getProfile();
-      setProfileData(data);
+      const data = await bookService.getMyBooks();
+      setBooks(data);
     } catch (e) {
       Alert.alert('Error', 'No se pudo cargar los libros');
     }
@@ -33,14 +33,14 @@ export default function BooksScreen() {
   const handleAddBook = async () => {
     if (!newBookTitle.trim()) return;
     try {
-      await profileService.addBook(newBookTitle, newBookStatus, newBookIsFavorite, newBookAuthor, newBookCoverUrl);
+      await bookService.addBook(newBookTitle, newBookStatus, newBookIsFavorite, newBookAuthor, newBookCoverUrl);
       setModalVisible(false);
       setNewBookTitle('');
       setNewBookAuthor(null);
       setNewBookCoverUrl(null);
       setNewBookIsFavorite(false);
       setNewBookStatus('reading');
-      loadProfile();
+      loadBooks();
     } catch (e) {
       Alert.alert('Error', 'No se pudo añadir el libro');
     }
@@ -49,9 +49,9 @@ export default function BooksScreen() {
   const handleUpdateBookStatus = async (status: 'reading' | 'read', isFavorite: boolean) => {
     if (!editingBook) return;
     try {
-      await profileService.addBook(editingBook.bookTitle, status, isFavorite, editingBook.bookAuthor, editingBook.bookCoverUrl);
+      await bookService.addBook(editingBook.bookTitle, status, isFavorite, editingBook.bookAuthor, editingBook.bookCoverUrl);
       setEditingBook(null);
-      loadProfile();
+      loadBooks();
     } catch (e) {
       Alert.alert('Error', 'No se pudo actualizar el libro');
     }
@@ -59,19 +59,15 @@ export default function BooksScreen() {
 
   const handleRemoveBook = async (id: number) => {
     try {
-      await profileService.removeBook(id);
-      loadProfile();
+      await bookService.removeBook(id);
+      loadBooks();
     } catch (e) {
       Alert.alert('Error', 'No se pudo eliminar el libro');
     }
   };
 
-  if (!profileData) {
-    return <View style={styles.container}><Text>Cargando...</Text></View>;
-  }
-
   // Filter books by title or author locally
-  const filteredBooks = profileData.books.filter(book => {
+  const filteredBooks = books.filter(book => {
     const q = searchQuery.toLowerCase();
     const titleMatch = book.bookTitle.toLowerCase().includes(q);
     const authorMatch = book.bookAuthor ? book.bookAuthor.toLowerCase().includes(q) : false;

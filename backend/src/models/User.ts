@@ -9,6 +9,7 @@ class User extends Model {
   declare lastName?: string;
   declare nickname: string;
   declare profilePicture?: string;
+  declare bookPreferences?: string;
   declare googleId?: string;
   declare goodreadsId?: string;
   declare resetPasswordToken?: string;
@@ -61,7 +62,11 @@ User.init(
       unique: true,
     },
     profilePicture: {
-      type: DataTypes.STRING,
+      type: DataTypes.TEXT('long'),
+      allowNull: true,
+    },
+    bookPreferences: {
+      type: DataTypes.TEXT,
       allowNull: true,
     },
     resetPasswordToken: {

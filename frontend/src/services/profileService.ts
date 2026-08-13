@@ -1,19 +1,8 @@
 import api from './api';
 import { UserData } from './authService';
 
-export interface UserBook {
-  id: number;
-  userId: number;
-  bookTitle: string;
-  bookAuthor?: string | null;
-  bookCoverUrl?: string | null;
-  status: 'reading' | 'read';
-  isFavorite: boolean;
-}
-
 export interface ProfileData {
   user: UserData;
-  books: UserBook[];
   friendsCount: number;
 }
 
@@ -23,13 +12,8 @@ export const profileService = {
     return response.data;
   },
 
-  addBook: async (bookTitle: string, status: 'reading' | 'read', isFavorite: boolean, bookAuthor?: string | null, bookCoverUrl?: string | null) => {
-    const response = await api.post('/profile/books', { bookTitle, status, isFavorite, bookAuthor, bookCoverUrl });
-    return response.data;
-  },
-
-  removeBook: async (bookId: number) => {
-    const response = await api.delete(`/profile/books/${bookId}`);
+  updateProfile: async (data: { profilePicture?: string; bookPreferences?: string }): Promise<{ message: string; user: UserData }> => {
+    const response = await api.put('/profile', data);
     return response.data;
   },
 

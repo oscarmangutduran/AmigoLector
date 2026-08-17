@@ -1,0 +1,99 @@
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import { OAuth2Client } from 'google-auth-library';
+import prisma from '../models/prisma';
+import { RegisterInput, LoginInput } from '../validators/auth.validator';
+
+const JWT_SECRET = process.env.JWT_SECRET || 'fallback-secret-do-not-use-in-prod';
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || 'TU_CLIENT_ID_AQUI';
+
+const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
+
+export const registerUser = async (data: RegisterInput) => {
+  const existingUser = await prisma.user.findUnique({
+    where: { email: data.email }
+  });
+
+  if (existingUser) {
+    throw new Error('El correo electrónico ya está en uso');
+  }
+
+  const hashedPassword = await bcrypt.hash(data.password, 10);
+
+  const newUser = await prisma.user.create({
+    data: {
+      email: data.email,
+      password: hashedPassword,
+      name: data.name
+    }
+  });
+
+  const { password, ...userWithoutPassword } = newUser;
+  
+  const token = jwt.sign({ userId: newUser.id }, JWT_SECRET, { expiresIn: '7d' });
+
+  return { user: userWithoutPassword, token };
+};
+
+export const loginUser = async (data: LoginInput) => {
+  const user = await prisma.user.findUnique({
+    where: { email: data.email }
+  });
+
+  if (!user) {
+    throw new Error('Credenciales inválidas');
+  }
+
+  const isPasswordValid = await bcrypt.compare(data.password, user.password);
+
+  if (!isPasswordValid) {
+    throw new Error('Credenciales inválidas');
+  }
+
+  const { password, ...userWithoutPassword } = user;
+  
+  const token = jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: '7d' });
+
+  return { user: userWithoutPassword, token };
+};
+
+export const googleLoginUser = async (googleToken: string) => {
+  const ticket = await googleClient.verifyIdToken({
+    idToken: googleToken,
+    audience: GOOGLE_CLIENT_ID,
+  });
+
+  const payload = ticket.getPayload();
+  if (!payload || !payload.email) {
+    throw new Error('Token de Google inválido');
+  }
+
+  const { email, name, sub: googleId } = payload;
+
+  let user = await prisma.user.findUnique({
+    where: { email },
+  });
+
+  if (!user) {
+    // Si no existe, lo creamos
+    user = await prisma.user.create({
+      data: {
+        email,
+        name: name || '',
+        googleId,
+      },
+    });
+  } else if (!user.googleId) {
+    // Si existe pero no tiene googleId enlazado, lo enlazamos
+    user = await prisma.user.update({
+      where: { email },
+      data: { googleId },
+    });
+  }
+
+  const { password, ...userWithoutPassword } = user;
+  const token = jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: '7d' });
+
+  return { user: userWithoutPassword, token };
+};
+

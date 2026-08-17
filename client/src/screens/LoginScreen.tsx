@@ -1,16 +1,14 @@
 import React from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, KeyboardAvoidingView, Platform, Image } from 'react-native';
 
-// Nota: Reemplazaremos esto con un icono de @expo/vector-icons en el futuro
 const BookIcon = () => (
-  <View style={styles.iconPlaceholder}>
+  <View style={styles.iconContainer}>
     <Text style={styles.iconText}>📖</Text>
   </View>
 );
 
 export default function LoginScreen() {
   const handleGoogleLogin = () => {
-    // Aquí implementaremos el inicio de sesión con Google nativo (ej. expo-auth-session)
     console.log('Login con Google presionado');
   };
 
@@ -20,14 +18,12 @@ export default function LoginScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.content}
       >
-        {/* Header / Logo */}
         <View style={styles.header}>
           <BookIcon />
           <Text style={styles.title}>Amigo Lector</Text>
           <Text style={styles.subtitle}>Tu próxima gran historia te espera.</Text>
         </View>
 
-        {/* Formulario */}
         <View style={styles.formContainer}>
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Correo electrónico o Usuario</Text>
@@ -55,22 +51,23 @@ export default function LoginScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* Separador */}
         <View style={styles.dividerContainer}>
           <View style={styles.dividerLine} />
           <Text style={styles.dividerText}>o continuar con</Text>
           <View style={styles.dividerLine} />
         </View>
 
-        {/* Botones Sociales */}
         <View style={styles.socialContainer}>
           <TouchableOpacity style={styles.googleButton} onPress={handleGoogleLogin}>
-            <Text style={styles.googleButtonText}>G</Text>
+            {/* Usamos una 'G' colorida temporalmente hasta que se añada un SVG real */}
+            <Text style={styles.googleIconText}>
+              <Text style={{color: '#4285F4'}}>G</Text>
+            </Text>
             <Text style={styles.googleButtonLabel}>Continuar con Google</Text>
           </TouchableOpacity>
+          {/* El botón de Apple se omitió por solicitud anterior */}
         </View>
 
-        {/* Enlaces Footer */}
         <View style={styles.footerLinks}>
           <TouchableOpacity>
             <Text style={styles.linkText}>¿Olvidaste tu contraseña?</Text>
@@ -90,128 +87,142 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#050505',
+    backgroundColor: '#F9F8F3', // Fondo crema claro
   },
   content: {
     flex: 1,
-    padding: 24,
+    padding: 32,
     justifyContent: 'center',
   },
   header: {
     alignItems: 'center',
     marginBottom: 40,
   },
-  iconPlaceholder: {
-    backgroundColor: '#1a1a1a',
+  iconContainer: {
+    backgroundColor: '#EBE9E1',
     padding: 16,
     borderRadius: 16,
     marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#E0DDCE',
   },
   iconText: {
     fontSize: 32,
   },
   title: {
-    fontSize: 28,
+    fontSize: 32,
     fontWeight: 'bold',
-    color: '#ffffff',
+    color: '#4A5043', // Verde oliva oscuro
     fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
+    marginBottom: 8,
   },
   subtitle: {
-    color: '#888888',
-    marginTop: 8,
-    fontSize: 14,
+    color: '#5C6053',
+    fontSize: 15,
   },
   formContainer: {
     width: '100%',
   },
   inputGroup: {
-    marginBottom: 16,
+    marginBottom: 20,
   },
   label: {
-    color: '#e0e0e0',
+    color: '#4A5043',
     fontSize: 14,
-    fontWeight: '500',
-    marginBottom: 6,
+    fontWeight: '600',
+    marginBottom: 8,
+    marginLeft: 4,
   },
   input: {
-    backgroundColor: '#0c0c0c',
+    backgroundColor: '#F2F0E6',
     borderWidth: 1,
-    borderColor: '#1a1a1a',
+    borderColor: '#E6E3D6',
     borderRadius: 12,
     padding: 16,
-    color: '#e0e0e0',
+    color: '#4A5043',
     fontSize: 16,
   },
   loginButton: {
-    backgroundColor: '#d4af37',
-    padding: 16,
+    backgroundColor: '#5C6053',
+    padding: 18,
     borderRadius: 12,
     alignItems: 'center',
-    marginTop: 8,
+    marginTop: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 2,
   },
   loginButtonText: {
-    color: '#050505',
+    color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '600',
   },
   dividerContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginVertical: 24,
+    marginVertical: 32,
   },
   dividerLine: {
     flex: 1,
     height: 1,
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#E6E3D6',
   },
   dividerText: {
-    color: '#888888',
+    color: '#5C6053',
     paddingHorizontal: 16,
     fontSize: 14,
+    fontWeight: '500',
   },
   socialContainer: {
     width: '100%',
+    gap: 12,
   },
   googleButton: {
     flexDirection: 'row',
-    backgroundColor: '#0c0c0c',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#1a1a1a',
+    borderColor: '#E6E3D6',
     padding: 16,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
   },
-  googleButtonText: {
-    color: '#4285F4',
-    fontSize: 18,
+  googleIconText: {
+    fontSize: 20,
     fontWeight: 'bold',
-    marginRight: 8,
+    marginRight: 12,
   },
   googleButtonLabel: {
-    color: '#e0e0e0',
-    fontSize: 16,
-    fontWeight: '500',
+    color: '#333333',
+    fontSize: 15,
+    fontWeight: '600',
   },
   footerLinks: {
     alignItems: 'center',
-    marginTop: 32,
+    marginTop: 40,
+    gap: 16,
   },
   linkText: {
-    color: '#888888',
-    fontSize: 14,
-    marginBottom: 16,
+    color: '#5C6053',
+    fontSize: 15,
   },
   registerRow: {
     flexDirection: 'row',
   },
   footerText: {
-    color: '#888888',
-    fontSize: 14,
+    color: '#5C6053',
+    fontSize: 15,
   },
   registerLink: {
-    color: '#e0e0e0',
-    fontSize: 14,
-    fontWeight: '500',
+    color: '#4A5043',
+    fontSize: 15,
+    fontWeight: 'bold',
   },
 });

@@ -49,3 +49,37 @@ export const googleLogin = async (req: Request, res: Response, next: NextFunctio
     next(error);
   }
 };
+
+export const requestPasswordReset = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const { ForgotPasswordSchema } = await import('../validators/auth.validator');
+    const { forgotPassword } = await import('../services/auth.service');
+    
+    const data = ForgotPasswordSchema.parse(req.body);
+    await forgotPassword(data.email);
+    
+    res.status(200).json({
+      success: true,
+      message: 'Si el correo existe, se ha enviado un enlace de recuperación',
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const completePasswordReset = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const { ResetPasswordSchema } = await import('../validators/auth.validator');
+    const { resetPassword } = await import('../services/auth.service');
+    
+    const data = ResetPasswordSchema.parse(req.body);
+    await resetPassword(data);
+    
+    res.status(200).json({
+      success: true,
+      message: 'Contraseña actualizada exitosamente',
+    });
+  } catch (error) {
+    next(error);
+  }
+};

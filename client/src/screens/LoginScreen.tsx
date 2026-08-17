@@ -1,5 +1,15 @@
-import React from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, KeyboardAvoidingView, Platform, Image } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, KeyboardAvoidingView, Platform, Alert, ScrollView } from 'react-native';
+import * as WebBrowser from 'expo-web-browser';
+import { useAuthRequest, makeRedirectUri, ResponseType } from 'expo-auth-session';
+
+WebBrowser.maybeCompleteAuthSession();
+
+const discovery = {
+  authorizationEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
+  tokenEndpoint: 'https://oauth2.googleapis.com/token',
+  revocationEndpoint: 'https://oauth2.googleapis.com/revoke',
+};
 
 const BookIcon = () => (
   <View style={styles.iconContainer}>
@@ -7,78 +17,179 @@ const BookIcon = () => (
   </View>
 );
 
-export default function LoginScreen() {
+export default function LoginScreen({ navigation }: any) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+
+  const [request, response, promptAsync] = useAuthRequest(
+    {
+      clientId: process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID || '347310664499-4pmq9r3ijuql6fncbkuvcpe762ar04s1.apps.googleusercontent.com',
+      scopes: ['openid', 'profile', 'email'],
+      responseType: ResponseType.IdToken,
+      usePKCE: false,
+      extraParams: {
+        nonce: 'amigolector' + Date.now()
+      },
+      redirectUri: makeRedirectUri({
+        scheme: 'amigolector',
+      }),
+    },
+    discovery
+  );
+
+  useEffect(() => {
+    if (response?.type === 'success') {
+      const { id_token } = response.params;
+      if (id_token) {
+        verifyTokenWithBackend(id_token);
+      }
+    } else if (response?.type === 'error') {
+      Alert.alert('Error', 'No se pudo iniciar sesión con Google.');
+    }
+  }, [response]);
+
+  const verifyTokenWithBackend = async (googleToken: string) => {
+    try {
+      const res = await fetch('http://localhost:4000/api/auth/google', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: googleToken }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        Alert.alert('Éxito', `Bienvenido, ${data.user.name || data.user.email}`);
+      } else {
+        Alert.alert('Error del Servidor', data.error || 'Algo salió mal');
+      }
+    } catch (error) {
+      console.error(error);
+      Alert.alert('Error de Red', 'No se pudo conectar al servidor. Asegúrate de que el backend esté ejecutándose.');
+    }
+  };
+
   const handleGoogleLogin = () => {
-    console.log('Login con Google presionado');
+    promptAsync();
+  };
+
+  const handleLogin = async () => {
+    if (!email || !password) {
+      Alert.alert('Error', 'Por favor ingresa tu correo y contraseña.');
+      return;
+    }
+    
+    setIsLoading(true);
+    try {
+      const res = await fetch('http://localhost:4000/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        navigation.reset({
+          index: 0,
+          routes: [{ name: 'MainTabs' }],
+        });
+      } else {
+        Alert.alert('Error', data.error || data.message || 'Credenciales inválidas');
+      }
+    } catch (error) {
+      console.error(error);
+      Alert.alert('Error de Red', 'No se pudo conectar al servidor.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
     <SafeAreaView style={styles.container}>
       <KeyboardAvoidingView 
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.content}
+        style={styles.keyboardView}
       >
-        <View style={styles.header}>
-          <BookIcon />
-          <Text style={styles.title}>Amigo Lector</Text>
-          <Text style={styles.subtitle}>Tu próxima gran historia te espera.</Text>
-        </View>
-
-        <View style={styles.formContainer}>
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>Correo electrónico o Usuario</Text>
-            <TextInput 
-              style={styles.input} 
-              placeholder="tucorreo@ejemplo.com"
-              placeholderTextColor="#888"
-              autoCapitalize="none"
-              keyboardType="email-address"
-            />
-          </View>
-          
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>Contraseña</Text>
-            <TextInput 
-              style={styles.input} 
-              placeholder="••••••••"
-              placeholderTextColor="#888"
-              secureTextEntry
-            />
+        <ScrollView contentContainerStyle={styles.content}>
+          <View style={styles.header}>
+            <BookIcon />
+            <Text style={styles.title}>Amigo Lector</Text>
+            <Text style={styles.subtitle}>Tu próxima gran historia te espera.</Text>
           </View>
 
-          <TouchableOpacity style={styles.loginButton}>
-            <Text style={styles.loginButtonText}>Iniciar Sesión</Text>
-          </TouchableOpacity>
-        </View>
+          <View style={styles.formContainer}>
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>Correo electrónico</Text>
+              <TextInput 
+                style={styles.input} 
+                placeholder="tucorreo@ejemplo.com"
+                placeholderTextColor="#888"
+                autoCapitalize="none"
+                keyboardType="email-address"
+                value={email}
+                onChangeText={setEmail}
+              />
+            </View>
+            
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>Contraseña</Text>
+              <View style={styles.passwordContainer}>
+                <TextInput 
+                  style={styles.passwordInput} 
+                  placeholder="••••••••"
+                  placeholderTextColor="#888"
+                  secureTextEntry={!showPassword}
+                  value={password}
+                  onChangeText={setPassword}
+                />
+                <TouchableOpacity 
+                  style={styles.eyeIconContainer} 
+                  onPress={() => setShowPassword(!showPassword)}
+                >
+                  <Text style={styles.eyeIcon}>{showPassword ? '🙈' : '👁️'}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
 
-        <View style={styles.dividerContainer}>
-          <View style={styles.dividerLine} />
-          <Text style={styles.dividerText}>o continuar con</Text>
-          <View style={styles.dividerLine} />
-        </View>
-
-        <View style={styles.socialContainer}>
-          <TouchableOpacity style={styles.googleButton} onPress={handleGoogleLogin}>
-            {/* Usamos una 'G' colorida temporalmente hasta que se añada un SVG real */}
-            <Text style={styles.googleIconText}>
-              <Text style={{color: '#4285F4'}}>G</Text>
-            </Text>
-            <Text style={styles.googleButtonLabel}>Continuar con Google</Text>
-          </TouchableOpacity>
-          {/* El botón de Apple se omitió por solicitud anterior */}
-        </View>
-
-        <View style={styles.footerLinks}>
-          <TouchableOpacity>
-            <Text style={styles.linkText}>¿Olvidaste tu contraseña?</Text>
-          </TouchableOpacity>
-          <View style={styles.registerRow}>
-            <Text style={styles.footerText}>¿No tienes una cuenta? </Text>
-            <TouchableOpacity>
-              <Text style={styles.registerLink}>Crear una cuenta</Text>
+            <TouchableOpacity 
+              style={[styles.loginButton, isLoading && { opacity: 0.7 }]} 
+              onPress={handleLogin}
+              disabled={isLoading}
+            >
+              <Text style={styles.loginButtonText}>{isLoading ? 'Iniciando...' : 'Iniciar Sesión'}</Text>
             </TouchableOpacity>
           </View>
-        </View>
+
+          <View style={styles.dividerContainer}>
+            <View style={styles.dividerLine} />
+            <Text style={styles.dividerText}>o continuar con</Text>
+            <View style={styles.dividerLine} />
+          </View>
+
+          <View style={styles.socialContainer}>
+            <TouchableOpacity 
+              style={styles.googleButton} 
+              onPress={handleGoogleLogin}
+              disabled={!request}
+            >
+              <Text style={styles.googleIconText}>
+                <Text style={{color: '#4285F4'}}>G</Text>
+              </Text>
+              <Text style={styles.googleButtonLabel}>Continuar con Google</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.footerLinks}>
+            <TouchableOpacity onPress={() => navigation.navigate('ForgotPassword')}>
+              <Text style={styles.linkText}>¿Olvidaste tu contraseña?</Text>
+            </TouchableOpacity>
+            <View style={styles.registerRow}>
+              <Text style={styles.footerText}>¿No tienes una cuenta? </Text>
+              <TouchableOpacity onPress={() => navigation.navigate('Register')}>
+                <Text style={styles.registerLink}>Crear una cuenta</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -89,9 +200,12 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F9F8F3', // Fondo crema claro
   },
-  content: {
+  keyboardView: {
     flex: 1,
+  },
+  content: {
     padding: 32,
+    flexGrow: 1,
     justifyContent: 'center',
   },
   header: {
@@ -141,6 +255,26 @@ const styles = StyleSheet.create({
     padding: 16,
     color: '#4A5043',
     fontSize: 16,
+  },
+  passwordContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F2F0E6',
+    borderWidth: 1,
+    borderColor: '#E6E3D6',
+    borderRadius: 12,
+  },
+  passwordInput: {
+    flex: 1,
+    padding: 16,
+    color: '#4A5043',
+    fontSize: 16,
+  },
+  eyeIconContainer: {
+    padding: 16,
+  },
+  eyeIcon: {
+    fontSize: 18,
   },
   loginButton: {
     backgroundColor: '#5C6053',

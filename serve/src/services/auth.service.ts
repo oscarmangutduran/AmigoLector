@@ -24,7 +24,10 @@ export const registerUser = async (data: RegisterInput) => {
     data: {
       email: data.email,
       password: hashedPassword,
-      name: data.name
+      name: data.name,
+      lastName: data.lastName,
+      profilePhoto: data.profilePhoto,
+      location: data.location
     }
   });
 
@@ -97,3 +100,52 @@ export const googleLoginUser = async (googleToken: string) => {
   return { user: userWithoutPassword, token };
 };
 
+export const forgotPassword = async (email: string) => {
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (!user) {
+    // Para no revelar qué correos existen, simplemente decimos que si existe, se envió el correo.
+    return true; 
+  }
+
+  // Generar código de 6 dígitos
+  const resetCode = Math.floor(100000 + Math.random() * 900000).toString();
+  // Expiración: 15 minutos desde ahora
+  const expires = new Date(Date.now() + 15 * 60 * 1000);
+
+  await prisma.user.update({
+    where: { email },
+    data: {
+      resetPasswordToken: resetCode,
+      resetPasswordExpires: expires
+    }
+  });
+
+  const { sendPasswordResetEmail } = await import('./email.service');
+  await sendPasswordResetEmail(email, resetCode);
+  return true;
+};
+
+export const resetPassword = async (data: import('../validators/auth.validator').ResetPasswordInput) => {
+  const user = await prisma.user.findUnique({ where: { email: data.email } });
+
+  if (!user || user.resetPasswordToken !== data.code) {
+    throw new Error('El código es incorrecto o ha expirado');
+  }
+
+  if (!user.resetPasswordExpires || user.resetPasswordExpires < new Date()) {
+    throw new Error('El código ha expirado');
+  }
+
+  const hashedPassword = await bcrypt.hash(data.newPassword, 10);
+
+  await prisma.user.update({
+    where: { email: data.email },
+    data: {
+      password: hashedPassword,
+      resetPasswordToken: null,
+      resetPasswordExpires: null
+    }
+  });
+
+  return true;
+};

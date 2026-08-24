@@ -4,12 +4,11 @@
 Desarrollo de una aplicación móvil tipo red social para lectores. La plataforma permite conectar usuarios, recomendar libros, interactuar en salas de lectura en tiempo real y gestionar invitaciones internas.
 
 Stack Tecnológico
-Frontend: React Native (Expo / React Native CLI)
+Frontend: React Native (Expo / React Native CLI) versión 54.0.0
 
 Backend: Node.js (Express / NestJS)
 
-Autenticación: Registro tradicional (Email/Password), OAuth con Google y Goodreads API.
-
+Autenticación: Registro tradicional (Email/Password), OAuth con Google.
 🛠️ Arquitectura & Funcionalidades Core
 1. Autenticación & Usuarios
 Registro e inicio de sesión tradicional (JWT).

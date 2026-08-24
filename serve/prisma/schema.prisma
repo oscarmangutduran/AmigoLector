@@ -20,5 +20,40 @@ model User {
   resetPasswordExpires DateTime?
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
+  
+  userBooks    UserBook[]
 }
 
+model Book {
+  id          Int        @id @default(autoincrement())
+  title       String
+  author      String
+  coverUrl    String?    @db.LongText
+  description String?    @db.Text
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  
+  userBooks   UserBook[]
+}
+
+model UserBook {
+  id        Int           @id @default(autoincrement())
+  userId    Int
+  bookId    Int
+  status    ReadingStatus @default(WANT_TO_READ)
+  progress  Int?          // Porcentaje de progreso o página actual
+  rating    Int?          // Calificación de 1 a 5
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book      Book          @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, bookId]) // Un usuario solo puede tener una entrada por libro
+}
+
+enum ReadingStatus {
+  WANT_TO_READ
+  READING
+  COMPLETED
+}

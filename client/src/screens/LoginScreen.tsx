@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, KeyboardAvoidingView, Platform, Alert, ScrollView } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
 import { useAuthRequest, makeRedirectUri, ResponseType } from 'expo-auth-session';
 
@@ -57,11 +58,26 @@ export default function LoginScreen({ navigation }: any) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token: googleToken }),
       });
-      const data = await res.json();
+      const responseData = await res.json();
       if (res.ok) {
-        Alert.alert('Éxito', `Bienvenido, ${data.user.name || data.user.email}`);
+        const user = responseData.data?.user || responseData.user;
+        const token = responseData.data?.token || responseData.token;
+        if (token) {
+          if (Platform.OS === 'web') {
+            localStorage.setItem('userToken', token);
+          } else {
+            await SecureStore.setItemAsync('userToken', token);
+          }
+        }
+        
+        Alert.alert('Éxito', `Bienvenido, ${user?.name || user?.email || ''}`);
+        
+        navigation.reset({
+          index: 0,
+          routes: [{ name: 'MainTabs' }],
+        });
       } else {
-        Alert.alert('Error del Servidor', data.error || 'Algo salió mal');
+        Alert.alert('Error del Servidor', responseData.message || responseData.error || 'Algo salió mal');
       }
     } catch (error) {
       console.error(error);
@@ -86,14 +102,23 @@ export default function LoginScreen({ navigation }: any) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
       });
-      const data = await res.json();
+      const responseData = await res.json();
       if (res.ok) {
+        const token = responseData.data?.token || responseData.token;
+        if (token) {
+          if (Platform.OS === 'web') {
+            localStorage.setItem('userToken', token);
+          } else {
+            await SecureStore.setItemAsync('userToken', token);
+          }
+        }
+        
         navigation.reset({
           index: 0,
           routes: [{ name: 'MainTabs' }],
         });
       } else {
-        Alert.alert('Error', data.error || data.message || 'Credenciales inválidas');
+        Alert.alert('Error', responseData.error || responseData.message || 'Credenciales inválidas');
       }
     } catch (error) {
       console.error(error);

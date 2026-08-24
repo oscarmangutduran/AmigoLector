@@ -2,6 +2,10 @@ import { z } from 'zod';
 
 export const RegisterSchema = z.object({
   email: z.string().email('Debe ser un correo electrónico válido'),
+  username: z.string()
+    .startsWith('@', 'El nombre de usuario debe empezar por @')
+    .min(3, 'El nombre de usuario debe tener al menos 3 caracteres')
+    .optional(),
   password: z.string().min(6, 'La contraseña debe tener al menos 6 caracteres'),
   name: z.string().min(1, 'El nombre es obligatorio'),
   lastName: z.string().min(1, 'El apellido es obligatorio'),

@@ -18,11 +18,19 @@ export const registerUser = async (data: RegisterInput) => {
     throw new Error('El correo electrónico ya está en uso');
   }
 
+  // Generar username si no viene (e.g. '@juan1234')
+  let finalUsername = data.username;
+  if (!finalUsername) {
+    const baseName = data.name.toLowerCase().replace(/\s+/g, '');
+    finalUsername = `@${baseName}${Math.floor(Math.random() * 10000)}`;
+  }
+
   const hashedPassword = await bcrypt.hash(data.password, 10);
 
   const newUser = await prisma.user.create({
     data: {
       email: data.email,
+      username: finalUsername,
       password: hashedPassword,
       name: data.name,
       lastName: data.lastName,
@@ -79,9 +87,13 @@ export const googleLoginUser = async (googleToken: string) => {
 
   if (!user) {
     // Si no existe, lo creamos
+    const baseName = (name || email.split('@')[0]).toLowerCase().replace(/\s+/g, '');
+    const generatedUsername = `@${baseName}${Math.floor(Math.random() * 10000)}`;
+    
     user = await prisma.user.create({
       data: {
         email,
+        username: generatedUsername,
         name: name || '',
         googleId,
       },

@@ -6,6 +6,7 @@ export default function RegisterScreen({ navigation }: any) {
   const [formData, setFormData] = useState({
     name: '',
     lastName: '',
+    username: '',
     email: '',
     password: '',
     location: ''
@@ -116,6 +117,18 @@ export default function RegisterScreen({ navigation }: any) {
                   onChangeText={(t) => setFormData({...formData, lastName: t})}
                 />
               </View>
+            </View>
+
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>Nombre de usuario</Text>
+              <TextInput 
+                style={styles.input} 
+                placeholder="@juanperez"
+                placeholderTextColor="#888"
+                autoCapitalize="none"
+                value={formData.username}
+                onChangeText={(t) => setFormData({...formData, username: t})}
+              />
             </View>
 
             <View style={styles.inputGroup}>

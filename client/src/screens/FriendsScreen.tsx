@@ -9,6 +9,7 @@ interface User {
   id: number;
   name: string;
   lastName: string;
+  username?: string;
   email: string;
   profilePhoto?: string;
 }
@@ -141,7 +142,7 @@ export default function FriendsScreen() {
       </View>
       <View style={styles.userInfo}>
         <Text style={styles.userName}>{item.name} {item.lastName}</Text>
-        <Text style={styles.userEmail}>{item.email}</Text>
+        <Text style={styles.userUsername}>{item.username || item.email}</Text>
       </View>
       <Ionicons name="chatbubble-outline" size={24} color="#4A5043" />
     </TouchableOpacity>
@@ -154,7 +155,7 @@ export default function FriendsScreen() {
       </View>
       <View style={styles.userInfo}>
         <Text style={styles.userName}>{item.user.name} {item.user.lastName}</Text>
-        <Text style={styles.userEmail}>{item.user.email}</Text>
+        <Text style={styles.userUsername}>{item.user.username || item.user.email}</Text>
       </View>
       <View style={styles.actionButtons}>
         <TouchableOpacity style={styles.acceptButton} onPress={() => handleAcceptRequest(item.id)}>
@@ -174,7 +175,7 @@ export default function FriendsScreen() {
       </View>
       <View style={styles.userInfo}>
         <Text style={styles.userName}>{item.name} {item.lastName}</Text>
-        <Text style={styles.userEmail}>{item.email}</Text>
+        <Text style={styles.userUsername}>{item.username || item.email}</Text>
       </View>
       <TouchableOpacity style={styles.addButton} onPress={() => handleSendRequest(item.id)}>
         <Ionicons name="person-add" size={20} color="#FFF" />
@@ -200,11 +201,12 @@ export default function FriendsScreen() {
         <Ionicons name="search" size={20} color="#888" style={styles.searchIcon} />
         <TextInput
           style={styles.searchInput}
-          placeholder="Buscar usuarios por nombre o email..."
+          placeholder="Buscar por @usuario o nombre..."
           value={searchQuery}
           onChangeText={setSearchQuery}
           onSubmitEditing={handleSearch}
           returnKeyType="search"
+          autoCapitalize="none"
         />
         {isSearching && <ActivityIndicator size="small" color="#4A5043" style={{ marginLeft: 8 }} />}
       </View>
@@ -302,6 +304,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 16,
     color: '#4A5043',
+    ...(Platform.OS === 'web' && { outlineStyle: 'none' })
   },
   content: {
     paddingBottom: 40,
@@ -357,6 +360,12 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
     color: '#4A5043',
+  },
+  userUsername: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#789A7A', // Verde pálido para el @usuario
+    marginTop: 2,
   },
   userEmail: {
     fontSize: 13,

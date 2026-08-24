@@ -17,19 +17,30 @@ export const searchUsers = async (req: AuthRequest, res: Response, next: NextFun
       return res.status(400).json({ error: 'Parámetro de búsqueda requerido' });
     }
 
-    // Buscamos usuarios que no sean yo y que contengan 'q' en nombre o email
+    let searchConditions: any = [];
+
+    if (q.startsWith('@')) {
+      searchConditions = [
+        { username: { contains: q } }
+      ];
+    } else {
+      searchConditions = [
+        { name: { contains: q } },
+        { email: { contains: q } },
+        { username: { contains: q } }
+      ];
+    }
+
     const users = await prisma.user.findMany({
       where: {
         id: { not: userId },
-        OR: [
-          { name: { contains: q } },
-          { email: { contains: q } }
-        ]
+        OR: searchConditions
       },
       select: {
         id: true,
         name: true,
         lastName: true,
+        username: true,
         email: true,
         profilePhoto: true
       },
@@ -91,7 +102,7 @@ export const getPendingRequests = async (req: AuthRequest, res: Response, next: 
       },
       include: {
         user: { // Quien envió
-          select: { id: true, name: true, lastName: true, email: true, profilePhoto: true }
+          select: { id: true, name: true, lastName: true, username: true, email: true, profilePhoto: true }
         }
       }
     });
@@ -159,8 +170,8 @@ export const getFriends = async (req: AuthRequest, res: Response, next: NextFunc
         ]
       },
       include: {
-        user: { select: { id: true, name: true, lastName: true, email: true, profilePhoto: true } },
-        friend: { select: { id: true, name: true, lastName: true, email: true, profilePhoto: true } }
+        user: { select: { id: true, name: true, lastName: true, username: true, email: true, profilePhoto: true } },
+        friend: { select: { id: true, name: true, lastName: true, username: true, email: true, profilePhoto: true } }
       }
     });
 

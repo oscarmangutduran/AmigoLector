@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, SafeAreaView, Platform } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, SafeAreaView, Platform, Image } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { useFocusEffect } from '@react-navigation/native';
 import AddBookModal from '../components/AddBookModal';
+import BookOptionsModal from '../components/BookOptionsModal';
 import { Ionicons } from '@expo/vector-icons';
 
 interface Book {
@@ -24,6 +25,7 @@ export default function BooksScreen() {
   const [books, setBooks] = useState<UserBook[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isModalVisible, setIsModalVisible] = useState(false);
+  const [selectedBookForOptions, setSelectedBookForOptions] = useState<UserBook | null>(null);
   const [token, setToken] = useState<string | null>(null);
 
   const fetchBooks = async () => {
@@ -84,10 +86,14 @@ export default function BooksScreen() {
   };
 
   const renderBookItem = ({ item }: { item: UserBook }) => (
-    <View style={styles.bookCard}>
-      <View style={styles.bookCoverPlaceholder}>
-        <Ionicons name="book" size={32} color="#A0A0A0" />
-      </View>
+    <TouchableOpacity style={styles.bookCard} onPress={() => setSelectedBookForOptions(item)}>
+      {item.book.coverUrl ? (
+        <Image source={{ uri: item.book.coverUrl }} style={styles.bookCover} />
+      ) : (
+        <View style={styles.bookCoverPlaceholder}>
+          <Ionicons name="book" size={32} color="#A0A0A0" />
+        </View>
+      )}
       <View style={styles.bookInfo}>
         <Text style={styles.bookTitle}>{item.book.title}</Text>
         <Text style={styles.bookAuthor}>{item.book.author}</Text>
@@ -95,9 +101,15 @@ export default function BooksScreen() {
           <View style={[styles.statusBadge, { backgroundColor: getStatusColor(item.status) }]}>
             <Text style={styles.statusBadgeText}>{getStatusText(item.status)}</Text>
           </View>
+          {item.status === 'COMPLETED' && item.rating ? (
+            <View style={styles.ratingBadge}>
+              <Ionicons name="star" size={14} color="#F5A623" />
+              <Text style={styles.ratingText}>{item.rating}</Text>
+            </View>
+          ) : null}
         </View>
       </View>
-    </View>
+    </TouchableOpacity>
   );
 
   return (
@@ -132,12 +144,21 @@ export default function BooksScreen() {
       )}
 
       {token && (
-        <AddBookModal 
-          visible={isModalVisible} 
-          onClose={() => setIsModalVisible(false)} 
-          onSuccess={fetchBooks}
-          userToken={token}
-        />
+        <>
+          <AddBookModal 
+            visible={isModalVisible} 
+            onClose={() => setIsModalVisible(false)} 
+            onSuccess={fetchBooks}
+            userToken={token}
+          />
+          <BookOptionsModal
+            visible={!!selectedBookForOptions}
+            onClose={() => setSelectedBookForOptions(null)}
+            onSuccess={fetchBooks}
+            userToken={token}
+            userBook={selectedBookForOptions}
+          />
+        </>
       )}
     </SafeAreaView>
   );
@@ -233,6 +254,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  bookCover: {
+    width: 70,
+    height: 100,
+    borderRadius: 8,
+    backgroundColor: '#F2F0E6',
+  },
   bookInfo: {
     flex: 1,
     marginLeft: 16,
@@ -261,5 +288,22 @@ const styles = StyleSheet.create({
     color: '#FFF',
     fontSize: 12,
     fontWeight: '600',
+  },
+  ratingBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFF8E7',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+    marginLeft: 8,
+    borderWidth: 1,
+    borderColor: '#FFECC2',
+  },
+  ratingText: {
+    color: '#D48806',
+    fontSize: 12,
+    fontWeight: 'bold',
+    marginLeft: 4,
   },
 });

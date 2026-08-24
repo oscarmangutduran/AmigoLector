@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, Modal, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, Alert, ScrollView } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, Modal, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, Alert, FlatList, Image, ActivityIndicator, Keyboard } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 
 interface AddBookModalProps {
   visible: boolean;
@@ -8,33 +9,98 @@ interface AddBookModalProps {
   userToken: string;
 }
 
-export default function AddBookModal({ visible, onClose, onSuccess, userToken }: AddBookModalProps) {
-  const [title, setTitle] = useState('');
-  const [author, setAuthor] = useState('');
-  const [description, setDescription] = useState('');
-  const [status, setStatus] = useState('WANT_TO_READ');
-  const [isLoading, setIsLoading] = useState(false);
+interface BookResult {
+  id: string;
+  title: string;
+  authors?: string[];
+  description?: string;
+  coverUrl?: string;
+}
 
-  const handleSubmit = async () => {
-    if (!title || !author) {
-      Alert.alert('Error', 'Por favor ingresa al menos el título y el autor.');
+export default function AddBookModal({ visible, onClose, onSuccess, userToken }: AddBookModalProps) {
+  const [query, setQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<BookResult[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
+  
+  const [selectedBook, setSelectedBook] = useState<BookResult | null>(null);
+  const [status, setStatus] = useState('WANT_TO_READ');
+  const [rating, setRating] = useState(0);
+  const [isSaving, setIsSaving] = useState(false);
+
+  // Se eliminó la búsqueda en vivo (useEffect) para evitar agotar 
+  // el límite de peticiones gratuitas.
+
+  const searchBooks = async (customQuery?: string | any) => {
+    const q = typeof customQuery === 'string' ? customQuery : query;
+    if (!q.trim()) {
+      setSearchResults([]);
+      return;
+    }
+    
+    setIsSearching(true);
+    
+    try {
+      // Usamos Open Library API porque no tiene bloqueos tan estrictos como Google Books
+      const res = await fetch(`https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&limit=10`);
+      
+      if (!res.ok) {
+        throw new Error(`Open Library API falló con estado: ${res.status}`);
+      }
+
+      const data = await res.json();
+      
+      if (data.docs) {
+        const mappedResults: BookResult[] = data.docs.map((doc: any) => ({
+          id: doc.key,
+          title: doc.title,
+          authors: doc.author_name,
+          description: doc.first_sentence ? doc.first_sentence[0] : '',
+          coverUrl: doc.cover_i ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg` : undefined,
+        }));
+        setSearchResults(mappedResults);
+      } else {
+        setSearchResults([]);
+      }
+    } catch (error: any) {
+      console.error('Search error:', error);
+      Alert.alert('Error de búsqueda', error.message || 'No se pudo conectar con el servidor.');
+    } finally {
+      setIsSearching(false);
+    }
+  };
+
+  const handleSaveBook = async () => {
+    if (!selectedBook) return;
+
+    if (status === 'COMPLETED' && rating === 0) {
+      Alert.alert('Valoración requerida', 'Por favor, asigna una valoración al libro terminado.');
       return;
     }
 
-    setIsLoading(true);
+    setIsSaving(true);
     try {
+      const { title, authors, description, coverUrl } = selectedBook;
+      const authorName = authors && authors.length > 0 ? authors.join(', ') : 'Desconocido';
+
+      const payload: any = {
+        title,
+        author: authorName,
+        description: description || '',
+        coverUrl: coverUrl || '',
+        status,
+      };
+
+      if (status === 'COMPLETED' && rating > 0) {
+        payload.rating = rating;
+      }
+
       const res = await fetch('http://localhost:4000/api/books', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${userToken}`,
         },
-        body: JSON.stringify({
-          title,
-          author,
-          description,
-          status,
-        }),
+        body: JSON.stringify(payload),
       });
 
       const data = await res.json();
@@ -48,16 +114,75 @@ export default function AddBookModal({ visible, onClose, onSuccess, userToken }:
     } catch (error) {
       Alert.alert('Error de Red', 'No se pudo conectar al servidor');
     } finally {
-      setIsLoading(false);
+      setIsSaving(false);
     }
   };
 
   const handleClose = () => {
-    setTitle('');
-    setAuthor('');
-    setDescription('');
+    setQuery('');
+    setSearchResults([]);
+    setSelectedBook(null);
     setStatus('WANT_TO_READ');
+    setRating(0);
     onClose();
+  };
+
+  const renderSearchResult = ({ item }: { item: BookResult }) => {
+    return (
+      <TouchableOpacity 
+        style={styles.searchResultItem}
+        onPress={() => setSelectedBook(item)}
+      >
+        {item.coverUrl ? (
+          <Image source={{ uri: item.coverUrl }} style={styles.resultCover} />
+        ) : (
+          <View style={styles.resultCoverPlaceholder}>
+            <Ionicons name="book" size={24} color="#A0A0A0" />
+          </View>
+        )}
+        <View style={styles.resultInfo}>
+          <Text style={styles.resultTitle} numberOfLines={2}>{item.title}</Text>
+          <Text style={styles.resultAuthor} numberOfLines={1}>
+            {item.authors?.join(', ') || 'Desconocido'}
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={20} color="#E6E3D6" />
+      </TouchableOpacity>
+    );
+  };
+
+  const renderStars = () => {
+    return (
+      <View style={styles.ratingContainer}>
+        <Text style={styles.ratingLabel}>Valora tu lectura:</Text>
+        <View style={styles.starsRow}>
+          {[1, 2, 3, 4, 5].map((star) => {
+            let iconName: 'star' | 'star-half-outline' | 'star-outline' = 'star-outline';
+            if (rating >= star) iconName = 'star';
+            else if (rating >= star - 0.5) iconName = 'star-half-outline';
+
+            return (
+              <View key={star} style={styles.starWrapper}>
+                <Ionicons 
+                  name={iconName} 
+                  size={36} 
+                  color={rating >= star - 0.5 ? '#F5A623' : '#E6E3D6'} 
+                  style={styles.starIcon}
+                />
+                <TouchableOpacity 
+                  style={styles.starHalfLeft} 
+                  onPress={() => setRating(star - 0.5)} 
+                />
+                <TouchableOpacity 
+                  style={styles.starHalfRight} 
+                  onPress={() => setRating(star)} 
+                />
+              </View>
+            );
+          })}
+        </View>
+      </View>
+    );
   };
 
   return (
@@ -68,69 +193,124 @@ export default function AddBookModal({ visible, onClose, onSuccess, userToken }:
       >
         <View style={styles.modalContent}>
           <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Agregar Libro</Text>
+            {selectedBook && (
+              <TouchableOpacity onPress={() => setSelectedBook(null)} style={styles.backButton}>
+                <Ionicons name="arrow-back" size={24} color="#4A5043" />
+              </TouchableOpacity>
+            )}
+            <Text style={styles.modalTitle}>
+              {selectedBook ? 'Confirmar Libro' : 'Buscar Libro'}
+            </Text>
             <TouchableOpacity onPress={handleClose}>
               <Text style={styles.closeButton}>✕</Text>
             </TouchableOpacity>
           </View>
           
-          <ScrollView>
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Título *</Text>
-              <TextInput style={styles.input} value={title} onChangeText={setTitle} placeholder="Ej. Cien años de soledad" />
-            </View>
+          {!selectedBook ? (
+            <View style={styles.searchContainer}>
+              <View style={styles.searchBar}>
+                <Ionicons name="search" size={20} color="#888" style={styles.searchIcon} />
+                <TextInput 
+                  style={styles.searchInput} 
+                  value={query} 
+                  onChangeText={setQuery} 
+                  placeholder="Título, autor o ISBN..." 
+                  onSubmitEditing={searchBooks}
+                  returnKeyType="search"
+                  autoFocus
+                />
+                {query.length > 0 && (
+                  <TouchableOpacity onPress={() => setQuery('')}>
+                    <Ionicons name="close-circle" size={20} color="#888" />
+                  </TouchableOpacity>
+                )}
+              </View>
+              
+              <TouchableOpacity style={styles.searchButton} onPress={searchBooks} disabled={isSearching}>
+                <Text style={styles.searchButtonText}>{isSearching ? 'Buscando...' : 'Buscar'}</Text>
+              </TouchableOpacity>
 
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Autor *</Text>
-              <TextInput style={styles.input} value={author} onChangeText={setAuthor} placeholder="Ej. Gabriel García Márquez" />
+              {isSearching ? (
+                <View style={styles.loadingContainer}>
+                  <ActivityIndicator size="large" color="#4A5043" />
+                </View>
+              ) : (
+                <FlatList
+                  data={searchResults}
+                  keyExtractor={(item) => item.id}
+                  renderItem={renderSearchResult}
+                  contentContainerStyle={styles.resultsList}
+                  showsVerticalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                  ListEmptyComponent={
+                    query.trim().length > 0 && !isSearching && searchResults.length === 0 ? (
+                      <Text style={styles.emptyText}>Presiona buscar para ver los resultados.</Text>
+                    ) : null
+                  }
+                />
+              )}
             </View>
+          ) : (
+            <View style={styles.confirmContainer}>
+              <View style={styles.selectedBookInfo}>
+                {selectedBook.coverUrl ? (
+                  <Image 
+                    source={{ uri: selectedBook.coverUrl }} 
+                    style={styles.selectedCover} 
+                  />
+                ) : (
+                  <View style={[styles.selectedCover, styles.selectedCoverPlaceholder]}>
+                    <Ionicons name="book" size={40} color="#A0A0A0" />
+                  </View>
+                )}
+                <View style={styles.selectedTextInfo}>
+                  <Text style={styles.selectedTitle}>{selectedBook.title}</Text>
+                  <Text style={styles.selectedAuthor}>{selectedBook.authors?.join(', ') || 'Desconocido'}</Text>
+                  {selectedBook.description && (
+                     <Text style={styles.selectedDescription} numberOfLines={4}>
+                       {selectedBook.description}
+                     </Text>
+                  )}
+                </View>
+              </View>
 
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Descripción / Notas</Text>
-              <TextInput 
-                style={[styles.input, styles.textArea]} 
-                value={description} 
-                onChangeText={setDescription} 
-                multiline 
-                numberOfLines={3} 
-                placeholder="Opcional"
-              />
-            </View>
+              <View style={styles.inputGroup}>
+                <Text style={styles.label}>¿En qué estado lo quieres guardar?</Text>
+                <View style={styles.statusContainer}>
+                  <TouchableOpacity 
+                    style={[styles.statusButton, status === 'WANT_TO_READ' && styles.statusButtonActive]}
+                    onPress={() => setStatus('WANT_TO_READ')}
+                  >
+                    <Text style={[styles.statusText, status === 'WANT_TO_READ' && styles.statusTextActive]}>Quiero Leer</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity 
+                    style={[styles.statusButton, status === 'READING' && styles.statusButtonActive]}
+                    onPress={() => setStatus('READING')}
+                  >
+                    <Text style={[styles.statusText, status === 'READING' && styles.statusTextActive]}>Leyendo</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity 
+                    style={[styles.statusButton, status === 'COMPLETED' && styles.statusButtonActive]}
+                    onPress={() => setStatus('COMPLETED')}
+                  >
+                    <Text style={[styles.statusText, status === 'COMPLETED' && styles.statusTextActive]}>Terminado</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
 
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Estado de Lectura</Text>
-              <View style={styles.statusContainer}>
+              {status === 'COMPLETED' && renderStars()}
+
+              <View style={styles.footer}>
                 <TouchableOpacity 
-                  style={[styles.statusButton, status === 'WANT_TO_READ' && styles.statusButtonActive]}
-                  onPress={() => setStatus('WANT_TO_READ')}
+                  style={[styles.submitButton, isSaving && { opacity: 0.7 }]} 
+                  onPress={handleSaveBook}
+                  disabled={isSaving}
                 >
-                  <Text style={[styles.statusText, status === 'WANT_TO_READ' && styles.statusTextActive]}>Quiero Leer</Text>
-                </TouchableOpacity>
-                <TouchableOpacity 
-                  style={[styles.statusButton, status === 'READING' && styles.statusButtonActive]}
-                  onPress={() => setStatus('READING')}
-                >
-                  <Text style={[styles.statusText, status === 'READING' && styles.statusTextActive]}>Leyendo</Text>
-                </TouchableOpacity>
-                <TouchableOpacity 
-                  style={[styles.statusButton, status === 'COMPLETED' && styles.statusButtonActive]}
-                  onPress={() => setStatus('COMPLETED')}
-                >
-                  <Text style={[styles.statusText, status === 'COMPLETED' && styles.statusTextActive]}>Terminado</Text>
+                  <Text style={styles.submitButtonText}>{isSaving ? 'Guardando...' : 'Agregar a mi Colección'}</Text>
                 </TouchableOpacity>
               </View>
             </View>
-          </ScrollView>
-
-          <View style={styles.footer}>
-            <TouchableOpacity 
-              style={[styles.submitButton, isLoading && { opacity: 0.7 }]} 
-              onPress={handleSubmit}
-              disabled={isLoading}
-            >
-              <Text style={styles.submitButtonText}>{isLoading ? 'Guardando...' : 'Guardar Libro'}</Text>
-            </TouchableOpacity>
-          </View>
+          )}
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -148,7 +328,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 24,
-    maxHeight: '90%',
+    height: '90%', // Mayor altura para acomodar la lista
   },
   modalHeader: {
     flexDirection: 'row',
@@ -156,36 +336,157 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 20,
   },
+  backButton: {
+    marginRight: 10,
+  },
   modalTitle: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: 'bold',
     color: '#4A5043',
+    flex: 1,
   },
   closeButton: {
     fontSize: 24,
     color: '#888',
     padding: 8,
   },
+  searchContainer: {
+    flex: 1,
+  },
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E6E3D6',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    marginBottom: 12,
+  },
+  searchIcon: {
+    marginRight: 8,
+  },
+  searchInput: {
+    flex: 1,
+    paddingVertical: 12,
+    fontSize: 16,
+    color: '#333',
+  },
+  searchButton: {
+    backgroundColor: '#5C6053',
+    padding: 14,
+    borderRadius: 12,
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  searchButtonText: {
+    color: '#FFF',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  resultsList: {
+    paddingBottom: 20,
+  },
+  searchResultItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    padding: 12,
+    borderRadius: 12,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#E6E3D6',
+  },
+  resultCover: {
+    width: 50,
+    height: 75,
+    borderRadius: 4,
+    backgroundColor: '#F2F0E6',
+  },
+  resultCoverPlaceholder: {
+    width: 50,
+    height: 75,
+    borderRadius: 4,
+    backgroundColor: '#F2F0E6',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  resultInfo: {
+    flex: 1,
+    marginLeft: 12,
+    marginRight: 8,
+  },
+  resultTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#4A5043',
+    marginBottom: 4,
+  },
+  resultAuthor: {
+    fontSize: 14,
+    color: '#888',
+  },
+  emptyText: {
+    textAlign: 'center',
+    color: '#888',
+    marginTop: 20,
+  },
+  confirmContainer: {
+    flex: 1,
+    justifyContent: 'space-between',
+  },
+  selectedBookInfo: {
+    flexDirection: 'row',
+    marginBottom: 24,
+    backgroundColor: '#FFFFFF',
+    padding: 16,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E6E3D6',
+  },
+  selectedCover: {
+    width: 80,
+    height: 120,
+    borderRadius: 6,
+  },
+  selectedCoverPlaceholder: {
+    backgroundColor: '#F2F0E6',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  selectedTextInfo: {
+    flex: 1,
+    marginLeft: 16,
+  },
+  selectedTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#4A5043',
+    marginBottom: 4,
+  },
+  selectedAuthor: {
+    fontSize: 14,
+    color: '#888',
+    marginBottom: 8,
+  },
+  selectedDescription: {
+    fontSize: 13,
+    color: '#666',
+    lineHeight: 18,
+  },
   inputGroup: {
     marginBottom: 16,
   },
   label: {
     color: '#4A5043',
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '600',
-    marginBottom: 8,
-  },
-  input: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E6E3D6',
-    borderRadius: 8,
-    padding: 12,
-    color: '#333',
-  },
-  textArea: {
-    height: 80,
-    textAlignVertical: 'top',
+    marginBottom: 12,
   },
   statusContainer: {
     flexDirection: 'row',
@@ -193,10 +494,10 @@ const styles = StyleSheet.create({
   },
   statusButton: {
     flex: 1,
-    paddingVertical: 10,
+    paddingVertical: 12,
     borderWidth: 1,
     borderColor: '#E6E3D6',
-    borderRadius: 8,
+    borderRadius: 10,
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
   },
@@ -205,15 +506,57 @@ const styles = StyleSheet.create({
     borderColor: '#5C6053',
   },
   statusText: {
-    fontSize: 12,
-    fontWeight: '500',
+    fontSize: 13,
+    fontWeight: '600',
     color: '#4A5043',
   },
   statusTextActive: {
     color: '#FFFFFF',
   },
-  footer: {
+  ratingContainer: {
     marginTop: 16,
+    alignItems: 'center',
+  },
+  ratingLabel: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#4A5043',
+    marginBottom: 8,
+  },
+  starsRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  starIcon: {
+    marginHorizontal: 0,
+  },
+  starWrapper: {
+    position: 'relative',
+    width: 36,
+    height: 36,
+    marginHorizontal: 4,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  starHalfLeft: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: '50%',
+    zIndex: 1,
+  },
+  starHalfRight: {
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    bottom: 0,
+    width: '50%',
+    zIndex: 1,
+  },
+  footer: {
+    marginTop: 'auto',
     paddingTop: 16,
     borderTopWidth: 1,
     borderTopColor: '#E6E3D6',

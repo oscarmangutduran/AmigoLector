@@ -42,7 +42,7 @@ model UserBook {
   bookId    Int
   status    ReadingStatus @default(WANT_TO_READ)
   progress  Int?          // Porcentaje de progreso o página actual
-  rating    Int?          // Calificación de 1 a 5
+  rating    Float?        // Calificación de 1 a 5 (permite medias estrellas)
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
 

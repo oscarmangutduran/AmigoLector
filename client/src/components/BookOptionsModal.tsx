@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, Alert, Image } from 'react-native';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, Alert, Image, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 interface Book {
@@ -30,6 +30,7 @@ export default function BookOptionsModal({ visible, onClose, onSuccess, userToke
   const [rating, setRating] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   useEffect(() => {
     if (userBook) {
@@ -77,44 +78,36 @@ export default function BookOptionsModal({ visible, onClose, onSuccess, userToke
     }
   };
 
-  const handleDelete = async () => {
+  const handleDeleteClick = () => {
+    setShowDeleteConfirm(true);
+  };
+
+  const performDelete = async () => {
     if (!userBook) return;
+    setIsDeleting(true);
+    try {
+      const res = await fetch(`http://localhost:4000/api/books/${userBook.id}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${userToken}`,
+        },
+      });
 
-    Alert.alert(
-      'Confirmar',
-      '¿Estás seguro de que deseas eliminar este libro de tu colección?',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Eliminar',
-          style: 'destructive',
-          onPress: async () => {
-            setIsDeleting(true);
-            try {
-              const res = await fetch(`http://localhost:4000/api/books/${userBook.id}`, {
-                method: 'DELETE',
-                headers: {
-                  'Authorization': `Bearer ${userToken}`,
-                },
-              });
-
-              if (res.ok) {
-                Alert.alert('Éxito', 'Libro eliminado de tu colección');
-                onSuccess();
-                onClose();
-              } else {
-                const data = await res.json();
-                Alert.alert('Error', data.error || data.message || 'No se pudo eliminar el libro');
-              }
-            } catch (error) {
-              Alert.alert('Error de Red', 'No se pudo conectar al servidor');
-            } finally {
-              setIsDeleting(false);
-            }
-          }
-        }
-      ]
-    );
+      if (res.ok) {
+        onSuccess();
+        onClose();
+        setShowDeleteConfirm(false); // Reset state
+      } else {
+        const data = await res.json();
+        Alert.alert('Error', data.error || data.message || 'No se pudo eliminar el libro');
+        setShowDeleteConfirm(false);
+      }
+    } catch (error) {
+      Alert.alert('Error de Red', 'No se pudo conectar al servidor');
+      setShowDeleteConfirm(false);
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   const renderStars = () => {
@@ -157,12 +150,40 @@ export default function BookOptionsModal({ visible, onClose, onSuccess, userToke
     <Modal visible={visible} animationType="slide" transparent>
       <View style={styles.modalOverlay}>
         <View style={styles.modalContent}>
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Opciones del Libro</Text>
-            <TouchableOpacity onPress={onClose}>
-              <Text style={styles.closeButton}>✕</Text>
-            </TouchableOpacity>
-          </View>
+          {showDeleteConfirm ? (
+            <View style={styles.confirmContainer}>
+              <View style={styles.warningIconContainer}>
+                <Ionicons name="warning-outline" size={48} color="#FF3B30" />
+              </View>
+              <Text style={styles.confirmTitle}>¿Eliminar libro?</Text>
+              <Text style={styles.confirmText}>
+                Estás a punto de eliminar "{userBook.book.title}" de tu colección. Esta acción no se puede deshacer.
+              </Text>
+              <View style={styles.confirmButtons}>
+                <TouchableOpacity 
+                  style={styles.cancelConfirmButton} 
+                  onPress={() => setShowDeleteConfirm(false)}
+                  disabled={isDeleting}
+                >
+                  <Text style={styles.cancelConfirmText}>Cancelar</Text>
+                </TouchableOpacity>
+                <TouchableOpacity 
+                  style={styles.deleteConfirmButton} 
+                  onPress={performDelete}
+                  disabled={isDeleting}
+                >
+                  <Text style={styles.deleteConfirmText}>{isDeleting ? 'Eliminando...' : 'Sí, eliminar'}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : (
+            <>
+              <View style={styles.modalHeader}>
+                <Text style={styles.modalTitle}>Opciones del Libro</Text>
+                <TouchableOpacity onPress={() => { onClose(); setShowDeleteConfirm(false); }}>
+                  <Text style={styles.closeButton}>✕</Text>
+                </TouchableOpacity>
+              </View>
           
           <View style={styles.bookInfoContainer}>
             {userBook.book.coverUrl ? (
@@ -215,14 +236,15 @@ export default function BookOptionsModal({ visible, onClose, onSuccess, userToke
             
             <TouchableOpacity 
               style={[styles.deleteButton, isDeleting && { opacity: 0.7 }]} 
-              onPress={handleDelete}
+              onPress={handleDeleteClick}
               disabled={isSaving || isDeleting}
             >
               <Ionicons name="trash-outline" size={20} color="#FF3B30" style={{ marginRight: 8 }} />
-              <Text style={styles.deleteButtonText}>{isDeleting ? 'Eliminando...' : 'Eliminar de mi colección'}</Text>
+              <Text style={styles.deleteButtonText}>Eliminar de mi colección</Text>
             </TouchableOpacity>
           </View>
-
+            </>
+          )}
         </View>
       </View>
     </Modal>
@@ -402,5 +424,60 @@ const styles = StyleSheet.create({
     color: '#FF3B30',
     fontSize: 16,
     fontWeight: 'bold',
+  },
+  confirmContainer: {
+    alignItems: 'center',
+    paddingVertical: 20,
+  },
+  warningIconContainer: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: '#FFF0F0',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  confirmTitle: {
+    fontSize: 22,
+    fontWeight: 'bold',
+    color: '#1C1C1C',
+    marginBottom: 12,
+  },
+  confirmText: {
+    fontSize: 15,
+    color: '#5C6053',
+    textAlign: 'center',
+    marginBottom: 32,
+    lineHeight: 22,
+  },
+  confirmButtons: {
+    flexDirection: 'row',
+    gap: 12,
+    width: '100%',
+  },
+  cancelConfirmButton: {
+    flex: 1,
+    paddingVertical: 16,
+    backgroundColor: '#EBE9E1',
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  cancelConfirmText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#4A5043',
+  },
+  deleteConfirmButton: {
+    flex: 1,
+    paddingVertical: 16,
+    backgroundColor: '#FF3B30',
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  deleteConfirmText: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#FFF',
   },
 });

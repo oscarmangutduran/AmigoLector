@@ -3,6 +3,8 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import authRoutes from './routes/auth.routes';
 import bookRoutes from './routes/book.routes';
+import friendRoutes from './routes/friend.routes';
+import chatRoutes from './routes/chat.routes';
 import { errorHandler } from './middlewares/errorHandler';
 
 dotenv.config();
@@ -21,6 +23,8 @@ app.get('/health', (req: Request, res: Response) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/books', bookRoutes);
+app.use('/api/friends', friendRoutes);
+app.use('/api/chat', chatRoutes);
 
 // Manejo centralizado de errores
 app.use(errorHandler);

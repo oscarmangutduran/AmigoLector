@@ -43,8 +43,8 @@ export const loginUser = async (data: LoginInput) => {
     where: { email: data.email }
   });
 
-  if (!user) {
-    throw new Error('Credenciales inválidas');
+  if (!user || !user.password) {
+    throw new Error('Credenciales inválidas o el usuario fue creado con Google.');
   }
 
   const isPasswordValid = await bcrypt.compare(data.password, user.password);

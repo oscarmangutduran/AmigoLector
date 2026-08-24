@@ -7,6 +7,7 @@ import ProfileScreen from '../screens/ProfileScreen';
 const Tab = createBottomTabNavigator();
 
 import BooksScreen from '../screens/BooksScreen';
+import FriendsScreen from '../screens/FriendsScreen';
 
 // Pantallas placeholder para las pestañas no implementadas aún
 const PlaceholderScreen = ({ title }: { title: string }) => (
@@ -16,7 +17,6 @@ const PlaceholderScreen = ({ title }: { title: string }) => (
 );
 
 const WallScreen = () => <PlaceholderScreen title="Muro" />;
-const FriendsScreen = () => <PlaceholderScreen title="Amigos" />;
 const RoomsScreen = () => <PlaceholderScreen title="Salas" />;
 
 export default function MainTabNavigator() {

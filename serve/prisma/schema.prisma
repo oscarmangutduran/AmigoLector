@@ -33,6 +33,12 @@ model User {
   // Mensajes
   messagesSent     Message[] @relation("MessageSender")
   messagesReceived Message[] @relation("MessageReceiver")
+
+  // Salas
+  createdRooms            ReadingRoom[]    @relation("RoomCreator")
+  roomMemberships         RoomMember[]
+  roomInvitationsSent     RoomInvitation[] @relation("InvitationSender")
+  roomInvitationsReceived RoomInvitation[] @relation("InvitationReceiver")
 }
 
 model Book {
@@ -44,7 +50,8 @@ model Book {
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
   
-  userBooks   UserBook[]
+  userBooks    UserBook[]
+  readingRooms ReadingRoom[]
 }
 
 model UserBook {
@@ -99,4 +106,52 @@ model Message {
 
   sender   User @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
   receiver User @relation("MessageReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+}
+
+model ReadingRoom {
+  id          Int      @id @default(autoincrement())
+  name        String
+  description String?  @db.Text
+  bookId      Int?
+  creatorId   Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  creator     User          @relation("RoomCreator", fields: [creatorId], references: [id])
+  book        Book?         @relation(fields: [bookId], references: [id])
+  members     RoomMember[]
+  invitations RoomInvitation[]
+}
+
+model RoomMember {
+  id        Int      @id @default(autoincrement())
+  roomId    Int
+  userId    Int
+  joinedAt  DateTime @default(now())
+
+  room ReadingRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, userId])
+}
+
+model RoomInvitation {
+  id         Int              @id @default(autoincrement())
+  roomId     Int
+  senderId   Int
+  receiverId Int
+  status     InvitationStatus @default(PENDING)
+  createdAt  DateTime         @default(now())
+
+  room     ReadingRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  sender   User        @relation("InvitationSender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver User        @relation("InvitationReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, receiverId])
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
 }

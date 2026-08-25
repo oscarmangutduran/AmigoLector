@@ -1,8 +1,115 @@
-import React from 'react';
-import { View, Text, StyleSheet, Image, ScrollView, TouchableOpacity, SafeAreaView, Platform } from 'react-native';
+import React, { useState, useCallback } from 'react';
+import { View, Text, StyleSheet, Image, ScrollView, TouchableOpacity, SafeAreaView, Platform, ActivityIndicator, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
+import * as SecureStore from 'expo-secure-store';
 
-export default function ProfileScreen() {
+export default function ProfileScreen({ navigation }: any) {
+  const [profile, setProfile] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  const fetchProfile = useCallback(async () => {
+    try {
+      setLoading(true);
+      const token = Platform.OS === 'web' 
+        ? localStorage.getItem('userToken') 
+        : await SecureStore.getItemAsync('userToken');
+
+      if (!token) {
+        setLoading(false);
+        return;
+      }
+
+      const res = await fetch('http://localhost:4000/api/users/profile', {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setProfile(data.data);
+      } else {
+        Alert.alert('Error', data.error || 'No se pudo cargar el perfil');
+      }
+    } catch (error) {
+      console.error(error);
+      Alert.alert('Error', 'Problema de conexión al cargar el perfil');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchProfile();
+    }, [fetchProfile])
+  );
+
+  if (loading) {
+    return (
+      <SafeAreaView style={[styles.safeArea, { justifyContent: 'center', alignItems: 'center' }]}>
+        <ActivityIndicator size="large" color="#4A5043" />
+      </SafeAreaView>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <SafeAreaView style={[styles.safeArea, { justifyContent: 'center', alignItems: 'center' }]}>
+        <Text>No se pudo cargar la información del usuario.</Text>
+      </SafeAreaView>
+    );
+  }
+
+  const booksRead = profile.booksRead || 0;
+  const challengeGoal = profile.readingChallengeGoal || 0;
+  
+  // Calcular porcentaje para la barra
+  let progressPercentage = 0;
+  if (challengeGoal > 0) {
+    progressPercentage = Math.min((booksRead / challengeGoal) * 100, 100);
+  }
+
+  // Parsear géneros (si es string separada por comas)
+  let genres: string[] = [];
+  if (profile.favoriteGenres) {
+    genres = profile.favoriteGenres.split(',').map((g: string) => g.trim()).filter((g: string) => g);
+  }
+
+  const userBooks = profile.userBooks || [];
+  const readingBooks = userBooks.filter((ub: any) => ub.status === 'READING');
+  const toReadBooks = userBooks.filter((ub: any) => ub.status === 'WANT_TO_READ');
+  const finishedBooks = userBooks.filter((ub: any) => ub.status === 'COMPLETED');
+
+  const renderShelf = (title: string, books: any[], color: string) => {
+    if (books.length === 0) return null;
+    return (
+      <View style={styles.shelfSection}>
+        <View style={styles.shelfSectionHeader}>
+          <View style={[styles.shelfDot, { backgroundColor: color }]} />
+          <Text style={styles.shelfSectionTitle}>{title}</Text>
+          <View style={styles.shelfSectionCountContainer}>
+             <Text style={styles.shelfSectionCount}>{books.length}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={14} color="#888" style={{marginLeft: 4}}/>
+        </View>
+        <View style={styles.shelfWrapper}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelfList}>
+            {books.map((ub, idx) => (
+              <View key={ub.id || idx} style={styles.standingBook}>
+                <Image 
+                  source={{ uri: ub.book?.coverUrl || 'https://via.placeholder.com/60x90?text=Libro' }} 
+                  style={styles.standingBookCover} 
+                />
+              </View>
+            ))}
+          </ScrollView>
+          <View style={styles.woodPlank} />
+        </View>
+      </View>
+    );
+  };
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
@@ -21,14 +128,14 @@ export default function ProfileScreen() {
         {/* Perfil Header */}
         <View style={styles.profileHeader}>
           <Image 
-            source={{ uri: 'https://images.unsplash.com/photo-1544717302-de2939b7ef71?q=80&w=200&auto=format&fit=crop' }} 
+            source={{ uri: profile.profilePhoto || 'https://ui-avatars.com/api/?name=' + (profile.name || profile.username || 'User') + '&background=EBE9E1&color=4A5043' }} 
             style={styles.avatar} 
           />
-          <Text style={styles.name}>Elena Torres</Text>
-          <Text style={styles.username}>@elenareads</Text>
-          <Text style={styles.bio}>"Perdida entre páginas y tazas de té. Buscando la próxima gran historia."</Text>
+          <Text style={styles.name}>{profile.name || profile.username}</Text>
+          {profile.username && <Text style={styles.username}>@{profile.username}</Text>}
+          <Text style={styles.bio}>{profile.bio ? `"${profile.bio}"` : "Añade una biografía para que otros te conozcan."}</Text>
           
-          <TouchableOpacity style={styles.editButton}>
+          <TouchableOpacity style={styles.editButton} onPress={() => navigation.navigate('EditProfile', { profile })}>
             <Text style={styles.editButtonText}>Editar Perfil</Text>
           </TouchableOpacity>
         </View>
@@ -37,12 +144,12 @@ export default function ProfileScreen() {
         <View style={styles.statsRow}>
           <View style={styles.statCard}>
             <Ionicons name="book-outline" size={28} color="#4A5043" style={styles.statIcon} />
-            <Text style={styles.statNumber}>42</Text>
-            <Text style={styles.statLabel}>LIBROS{"\n"}ESTE AÑO</Text>
+            <Text style={styles.statNumber}>{booksRead}</Text>
+            <Text style={styles.statLabel}>LIBROS{"\n"}LEÍDOS</Text>
           </View>
           <View style={styles.statCard}>
             <Ionicons name="library-outline" size={28} color="#4A5043" style={styles.statIcon} />
-            <Text style={styles.statNumber}>12k</Text>
+            <Text style={styles.statNumber}>-</Text>
             <Text style={styles.statLabel}>PÁGINAS{"\n"}LEÍDAS</Text>
           </View>
         </View>
@@ -54,38 +161,54 @@ export default function ProfileScreen() {
               <Ionicons name="trophy-outline" size={20} color="#789A7A" />
               <Text style={styles.challengeTitle}>Reto de Lectura 2024</Text>
             </View>
-            <Text style={styles.challengeProgressText}>42 / 50</Text>
+            <Text style={styles.challengeProgressText}>{booksRead} / {challengeGoal > 0 ? challengeGoal : '?'}</Text>
           </View>
           
           <View style={styles.progressBarContainer}>
-            <View style={styles.progressBarFill} />
+            <View style={[styles.progressBarFill, { width: `${progressPercentage}%` }]} />
           </View>
           <Text style={styles.challengeSubtitle}>
-            ¡Vas por buen camino! 8 libros más para alcanzar tu meta.
+            {challengeGoal > 0 
+              ? (booksRead >= challengeGoal 
+                ? "¡Felicidades! Has completado tu reto." 
+                : `¡Vas por buen camino! ${challengeGoal - booksRead} libros más para alcanzar tu meta.`)
+              : "Configura tu reto de lectura editando tu perfil."}
           </Text>
         </View>
 
         {/* Géneros Favoritos */}
         <View style={styles.sectionContainer}>
           <Text style={styles.sectionTitle}>Géneros Favoritos</Text>
-          <View style={styles.tagsContainer}>
-            {['Ficción Histórica', 'Fantasía', 'Misterio', 'Poesía', 'Clásicos'].map((genre, index) => (
-              <View key={index} style={styles.tag}>
-                <Text style={styles.tagText}>{genre}</Text>
-              </View>
-            ))}
-          </View>
+          {genres.length > 0 ? (
+            <View style={styles.tagsContainer}>
+              {genres.map((genre, index) => (
+                <View key={index} style={styles.tag}>
+                  <Text style={styles.tagText}>{genre}</Text>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <Text style={{color: '#8A8A8A', fontStyle: 'italic'}}>Aún no has añadido géneros favoritos.</Text>
+          )}
         </View>
 
-        {/* Estantería Virtual */}
-        <View style={styles.sectionContainer}>
-          <Text style={styles.sectionTitle}>Estantería Virtual</Text>
-          <View style={styles.booksGrid}>
-            <Image source={{ uri: 'https://covers.openlibrary.org/b/id/8225261-L.jpg' }} style={styles.bookCover} />
-            <Image source={{ uri: 'https://covers.openlibrary.org/b/id/10521270-L.jpg' }} style={styles.bookCover} />
-            <Image source={{ uri: 'https://covers.openlibrary.org/b/id/12848261-L.jpg' }} style={styles.bookCover} />
-            <Image source={{ uri: 'https://covers.openlibrary.org/b/id/12691448-L.jpg' }} style={styles.bookCover} />
+        {/* Estantería Virtual (Bookshelf) */}
+        <View style={styles.bookshelfContainer}>
+          <View style={styles.bookshelfTitleRow}>
+            <View style={{flexDirection: 'row', alignItems: 'center'}}>
+              <Ionicons name="library" size={24} color="#F48342" />
+              <Text style={styles.bookshelfTitle}> Amigo Lector</Text>
+            </View>
+            <Ionicons name="ellipsis-vertical" size={20} color="#888" />
           </View>
+          
+          {userBooks.length === 0 && (
+            <Text style={{color: '#888', fontStyle: 'italic', paddingBottom: 20}}>Tu estantería está vacía.</Text>
+          )}
+
+          {renderShelf('Leyendo', readingBooks, '#4CAF50')}
+          {renderShelf('Quiero Leer', toReadBooks, '#2196F3')}
+          {renderShelf('Terminados', finishedBooks, '#8BC34A')}
         </View>
 
       </ScrollView>
@@ -147,7 +270,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   editButton: {
-    backgroundColor: '#95AF9A', // Verde pálido (pill)
+    backgroundColor: '#95AF9A',
     paddingVertical: 8,
     paddingHorizontal: 24,
     borderRadius: 20,
@@ -236,7 +359,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   progressBarFill: {
-    width: '84%', // 42/50
     height: '100%',
     backgroundColor: '#95AF9A',
     borderRadius: 4,
@@ -282,5 +404,101 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     marginBottom: 16,
     backgroundColor: '#EBE9E1',
+  },
+  bookshelfContainer: {
+    backgroundColor: '#1C1B19', // Dark background for the shelf
+    borderRadius: 24,
+    paddingTop: 24,
+    paddingHorizontal: 16,
+    paddingBottom: 8,
+    marginBottom: 40,
+  },
+  bookshelfTitleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 30,
+  },
+  bookshelfTitle: {
+    fontSize: 22,
+    fontWeight: 'bold',
+    color: '#F48342', // Orange title
+    marginLeft: 8,
+  },
+  shelfSection: {
+    marginBottom: 30,
+  },
+  shelfSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  shelfDot: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    marginRight: 4,
+  },
+  shelfSectionTitle: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: 'bold',
+    marginLeft: 8,
+  },
+  shelfSectionCountContainer: {
+    backgroundColor: '#333333',
+    borderRadius: 8,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    marginLeft: 8,
+  },
+  shelfSectionCount: {
+    color: '#CCCCCC',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
+  shelfWrapper: {
+    position: 'relative',
+    height: 100, // Total height for books and plank
+  },
+  shelfList: {
+    alignItems: 'flex-end', // Align books to the bottom
+    paddingHorizontal: 10,
+    gap: 4,
+    paddingBottom: 16, // Space for the plank
+  },
+  woodPlank: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: 16,
+    backgroundColor: '#9A6B4C', // Brown wood color
+    borderRadius: 4,
+    borderBottomWidth: 4,
+    borderBottomColor: '#6B4A33', // Shadow on wood
+  },
+  standingBook: {
+    width: 45, // Book width
+    height: 75, // Book height
+    backgroundColor: '#FFF',
+    marginRight: 2,
+    borderRadius: 2,
+    overflow: 'hidden',
+    borderLeftWidth: 1.5,
+    borderLeftColor: 'rgba(255,255,255,0.6)', // 3D highlight edge
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.4)',
+    shadowColor: '#000',
+    shadowOffset: { width: -2, height: 2 },
+    shadowOpacity: 0.6,
+    shadowRadius: 2,
+    elevation: 4,
+    zIndex: 2, // Stay above plank
+  },
+  standingBookCover: {
+    width: '100%',
+    height: '100%',
+    resizeMode: 'cover',
   },
 });

@@ -7,6 +7,7 @@ import RegisterScreen from './src/screens/RegisterScreen';
 import ForgotPasswordScreen from './src/screens/ForgotPasswordScreen';
 import ResetPasswordScreen from './src/screens/ResetPasswordScreen';
 import ChatScreen from './src/screens/ChatScreen';
+import EditProfileScreen from './src/screens/EditProfileScreen';
 
 import MainTabNavigator from './src/navigation/MainTabNavigator';
 
@@ -22,6 +23,7 @@ export default function App() {
         <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} />
         <Stack.Screen name="MainTabs" component={MainTabNavigator} />
         <Stack.Screen name="Chat" component={ChatScreen} />
+        <Stack.Screen name="EditProfile" component={EditProfileScreen} />
       </Stack.Navigator>
       <StatusBar style="dark" />
     </NavigationContainer>

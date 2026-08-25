@@ -14,6 +14,31 @@ import RoomDetailScreen from './src/screens/RoomDetailScreen';
 
 import MainTabNavigator from './src/navigation/MainTabNavigator';
 
+const linking = {
+  prefixes: ['http://localhost:8081', 'http://localhost:19006', 'amigolector://'],
+  config: {
+    screens: {
+      Login: 'login',
+      Register: 'register',
+      ForgotPassword: 'forgot-password',
+      ResetPassword: 'reset-password',
+      MainTabs: {
+        path: '',
+        screens: {
+          Muro: 'muro',
+          Libros: 'libros',
+          Amigos: 'amigos',
+          Salas: 'salas',
+          Perfil: 'perfil',
+        },
+      },
+      RoomDetail: 'room/:roomId',
+      Chat: 'chat',
+      EditProfile: 'edit-profile',
+    }
+  }
+};
+
 const Stack = createNativeStackNavigator();
 
 export default function App() {
@@ -44,7 +69,7 @@ export default function App() {
   }
 
   return (
-    <NavigationContainer>
+    <NavigationContainer linking={linking}>
       <Stack.Navigator initialRouteName={initialRoute} screenOptions={{ headerShown: false }}>
         <Stack.Screen name="Login" component={LoginScreen} />
         <Stack.Screen name="Register" component={RegisterScreen} />

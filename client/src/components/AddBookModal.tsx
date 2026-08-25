@@ -211,7 +211,7 @@ export default function AddBookModal({ visible, onClose, onSuccess, userToken }:
               <View style={styles.searchBar}>
                 <Ionicons name="search" size={20} color="#888" style={styles.searchIcon} />
                 <TextInput 
-                  style={styles.searchInput} 
+                  style={[styles.searchInput, Platform.OS === 'web' && { outlineStyle: 'none' } as any]} 
                   value={query} 
                   onChangeText={setQuery} 
                   placeholder="Título, autor o ISBN..." 

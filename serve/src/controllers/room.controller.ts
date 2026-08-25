@@ -35,6 +35,15 @@ export const createRoom = async (req: AuthRequest, res: Response, next: NextFunc
           userId: userId,
         }
       });
+      
+      // Registrar actividad
+      await tx.activity.create({
+        data: {
+          userId,
+          type: 'ROOM_JOINED',
+          roomId: room.id
+        }
+      });
 
       return room;
     });
@@ -261,6 +270,15 @@ export const respondToInvitation = async (req: AuthRequest, res: Response, next:
         if (!existingMember) {
           await tx.roomMember.create({
             data: { roomId: invitation.roomId, userId }
+          });
+          
+          // Registrar actividad
+          await tx.activity.create({
+            data: {
+              userId,
+              type: 'ROOM_JOINED',
+              roomId: invitation.roomId
+            }
           });
         }
       });

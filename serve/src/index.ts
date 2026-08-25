@@ -7,6 +7,7 @@ import friendRoutes from './routes/friend.routes';
 import chatRoutes from './routes/chat.routes';
 import userRoutes from './routes/user.routes';
 import roomRoutes from './routes/room.routes';
+import feedRoutes from './routes/feed.routes';
 import { errorHandler } from './middlewares/errorHandler';
 
 dotenv.config();
@@ -30,6 +31,7 @@ app.use('/api/friends', friendRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/rooms', roomRoutes);
+app.use('/api/feed', feedRoutes);
 
 // Manejo centralizado de errores
 app.use(errorHandler);

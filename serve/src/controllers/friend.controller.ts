@@ -129,6 +129,14 @@ export const acceptRequest = async (req: AuthRequest, res: Response, next: NextF
       data: { status: 'ACCEPTED' }
     });
 
+    // Registrar actividad para ambos usuarios
+    await prisma.activity.createMany({
+      data: [
+        { userId, type: 'FRIEND_ADDED', friendId: friendship.userId },
+        { userId: friendship.userId, type: 'FRIEND_ADDED', friendId: userId }
+      ]
+    });
+
     res.status(200).json({ data: updated, message: 'Solicitud aceptada' });
   } catch (error) {
     next(error);

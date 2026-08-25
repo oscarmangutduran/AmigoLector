@@ -72,6 +72,17 @@ export const addBookToCollection = async (
     },
   });
 
+  // 4. Registrar actividad
+  if (status === 'READING') {
+    await prisma.activity.create({ data: { userId, type: 'BOOK_STARTED', bookId: book.id } });
+  } else if (status === 'COMPLETED') {
+    await prisma.activity.create({ data: { userId, type: 'BOOK_COMPLETED', bookId: book.id } });
+  }
+  
+  if (rating && rating > 0) {
+    await prisma.activity.create({ data: { userId, type: 'BOOK_RATED', bookId: book.id, rating } });
+  }
+
   return userBook;
 };
 
@@ -89,11 +100,26 @@ export const updateUserBookStatus = async (
     throw new Error('No se encontró el libro en la colección del usuario');
   }
 
-  return await prisma.userBook.update({
+  const updated = await prisma.userBook.update({
     where: { id: userBookId },
     data,
     include: { book: true },
   });
+
+  // Registrar actividad si el estado o la valoración cambiaron
+  if (data.status && data.status !== existing.status) {
+    if (data.status === 'READING') {
+      await prisma.activity.create({ data: { userId, type: 'BOOK_STARTED', bookId: existing.bookId } });
+    } else if (data.status === 'COMPLETED') {
+      await prisma.activity.create({ data: { userId, type: 'BOOK_COMPLETED', bookId: existing.bookId } });
+    }
+  }
+
+  if (data.rating !== undefined && data.rating !== existing.rating && data.rating > 0) {
+    await prisma.activity.create({ data: { userId, type: 'BOOK_RATED', bookId: existing.bookId, rating: data.rating } });
+  }
+
+  return updated;
 };
 
 export const removeBookFromCollection = async (userId: number, userBookId: number) => {

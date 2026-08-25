@@ -10,14 +10,7 @@ import BooksScreen from '../screens/BooksScreen';
 import FriendsScreen from '../screens/FriendsScreen';
 import RoomsScreen from '../screens/RoomsScreen';
 
-// Pantallas placeholder para las pestañas no implementadas aún
-const PlaceholderScreen = ({ title }: { title: string }) => (
-  <View style={styles.placeholderContainer}>
-    <Text style={styles.placeholderText}>{title} (Próximamente)</Text>
-  </View>
-);
-
-const WallScreen = () => <PlaceholderScreen title="Muro" />;
+import WallScreen from '../screens/WallScreen';
 
 export default function MainTabNavigator() {
   return (
@@ -66,15 +59,4 @@ export default function MainTabNavigator() {
   );
 }
 
-const styles = StyleSheet.create({
-  placeholderContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#F9F8F3',
-  },
-  placeholderText: {
-    fontSize: 18,
-    color: '#4A5043',
-  }
-});
+}

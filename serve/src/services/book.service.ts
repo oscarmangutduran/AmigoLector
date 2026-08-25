@@ -39,6 +39,12 @@ export const addBookToCollection = async (
         pages: bookData.pages || 0,
       },
     });
+  } else if (!book.pages && bookData.pages) {
+    // Si el libro ya existía pero no tenía páginas registradas, las actualizamos
+    book = await prisma.book.update({
+      where: { id: book.id },
+      data: { pages: bookData.pages }
+    });
   }
 
   // 3. Crear o actualizar la relación UserBook

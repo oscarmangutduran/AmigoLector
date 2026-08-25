@@ -26,6 +26,7 @@ export default function AddBookModal({ visible, onClose, onSuccess, userToken }:
   const [selectedBook, setSelectedBook] = useState<BookResult | null>(null);
   const [status, setStatus] = useState('WANT_TO_READ');
   const [rating, setRating] = useState(0);
+  const [pagesInput, setPagesInput] = useState('0');
   const [isSaving, setIsSaving] = useState(false);
 
   // Se eliminó la búsqueda en vivo (useEffect) para evitar agotar 
@@ -81,15 +82,16 @@ export default function AddBookModal({ visible, onClose, onSuccess, userToken }:
 
     setIsSaving(true);
     try {
-      const { title, authors, description, coverUrl, pages } = selectedBook;
+      const { title, authors, description, coverUrl } = selectedBook;
       const authorName = authors && authors.length > 0 ? authors.join(', ') : 'Desconocido';
+      const finalPages = parseInt(pagesInput) || 0;
 
       const payload: any = {
         title,
         author: authorName,
         description: description || '',
         coverUrl: coverUrl || '',
-        pages: pages || 0,
+        pages: finalPages,
         status,
       };
 
@@ -127,6 +129,7 @@ export default function AddBookModal({ visible, onClose, onSuccess, userToken }:
     setSelectedBook(null);
     setStatus('WANT_TO_READ');
     setRating(0);
+    setPagesInput('0');
     onClose();
   };
 
@@ -134,7 +137,10 @@ export default function AddBookModal({ visible, onClose, onSuccess, userToken }:
     return (
       <TouchableOpacity 
         style={styles.searchResultItem}
-        onPress={() => setSelectedBook(item)}
+        onPress={() => {
+          setSelectedBook(item);
+          setPagesInput(item.pages ? item.pages.toString() : '0');
+        }}
       >
         {item.coverUrl ? (
           <Image source={{ uri: item.coverUrl }} style={styles.resultCover} />
@@ -275,6 +281,16 @@ export default function AddBookModal({ visible, onClose, onSuccess, userToken }:
                      </Text>
                   )}
                 </View>
+              </View>
+
+              <View style={styles.inputGroup}>
+                <Text style={styles.label}>Páginas del libro</Text>
+                <TextInput
+                  style={[styles.searchInput, { backgroundColor: '#FFF', paddingHorizontal: 12 }]}
+                  keyboardType="numeric"
+                  value={pagesInput}
+                  onChangeText={setPagesInput}
+                />
               </View>
 
               <View style={styles.inputGroup}>

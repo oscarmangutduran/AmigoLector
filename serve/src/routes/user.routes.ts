@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getProfile, updateProfile } from '../controllers/user.controller';
+import { getProfile, updateProfile, getNotificationCount } from '../controllers/user.controller';
 import { authenticateJWT } from '../middlewares/auth.middleware';
 
 const router = Router();
@@ -9,5 +9,6 @@ router.use(authenticateJWT);
 
 router.get('/profile', getProfile);
 router.put('/profile', updateProfile);
+router.get('/notifications/count', getNotificationCount);
 
 export default router;

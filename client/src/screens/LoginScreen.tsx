@@ -12,10 +12,10 @@ const discovery = {
   revocationEndpoint: 'https://oauth2.googleapis.com/revoke',
 };
 
-const BookIcon = () => (
-  <View style={styles.iconContainer}>
-    <Text style={styles.iconText}>📖</Text>
-  </View>
+import { Image } from 'react-native';
+
+const Logo = () => (
+  <Image source={require('../../assets/logo.png')} style={styles.logo} resizeMode="contain" />
 );
 
 export default function LoginScreen({ navigation }: any) {
@@ -136,8 +136,7 @@ export default function LoginScreen({ navigation }: any) {
       >
         <ScrollView contentContainerStyle={styles.content}>
           <View style={styles.header}>
-            <BookIcon />
-            <Text style={styles.title}>Amigo Lector</Text>
+            <Logo />
             <Text style={styles.subtitle}>Tu próxima gran historia te espera.</Text>
           </View>
 
@@ -237,23 +236,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 40,
   },
-  iconContainer: {
-    backgroundColor: '#EBE9E1',
-    padding: 16,
-    borderRadius: 16,
+  logo: {
+    width: 250,
+    height: 150,
     marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#E0DDCE',
-  },
-  iconText: {
-    fontSize: 32,
-  },
-  title: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: '#4A5043', // Verde oliva oscuro
-    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
-    marginBottom: 8,
   },
   subtitle: {
     color: '#5C6053',

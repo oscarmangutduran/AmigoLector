@@ -3,10 +3,12 @@ import { View, Text, StyleSheet, Image, ScrollView, TouchableOpacity, SafeAreaVi
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import * as SecureStore from 'expo-secure-store';
+import FeedbackModal from '../components/FeedbackModal';
 
 export default function ProfileScreen({ navigation }: any) {
   const [profile, setProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
 
   const fetchProfile = useCallback(async () => {
     try {
@@ -45,6 +47,20 @@ export default function ProfileScreen({ navigation }: any) {
     }, [fetchProfile])
   );
 
+  const handleLogout = () => {
+    setShowLogoutModal(true);
+  };
+
+  const confirmLogout = async () => {
+    setShowLogoutModal(false);
+    if (Platform.OS === 'web') {
+      localStorage.removeItem('userToken');
+    } else {
+      await SecureStore.deleteItemAsync('userToken');
+    }
+    navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
+  };
+
   if (loading) {
     return (
       <SafeAreaView style={[styles.safeArea, { justifyContent: 'center', alignItems: 'center' }]}>
@@ -56,7 +72,25 @@ export default function ProfileScreen({ navigation }: any) {
   if (!profile) {
     return (
       <SafeAreaView style={[styles.safeArea, { justifyContent: 'center', alignItems: 'center' }]}>
-        <Text>No se pudo cargar la información del usuario.</Text>
+        <Text style={{ marginBottom: 20 }}>No se pudo cargar la información del usuario.</Text>
+        <TouchableOpacity 
+          onPress={handleLogout}
+          style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#F44336', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 16 }}
+        >
+          <Ionicons name="log-out-outline" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
+          <Text style={{ color: '#FFFFFF', fontWeight: 'bold', fontSize: 14 }}>Cerrar Sesión</Text>
+        </TouchableOpacity>
+        
+        <FeedbackModal 
+          visible={showLogoutModal}
+          type="confirm"
+          title="Cerrar sesión"
+          message="¿Estás seguro de que quieres salir?"
+          confirmText="Salir"
+          cancelText="Cancelar"
+          onConfirm={confirmLogout}
+          onCancel={() => setShowLogoutModal(false)}
+        />
       </SafeAreaView>
     );
   }
@@ -121,8 +155,12 @@ export default function ProfileScreen({ navigation }: any) {
             <Ionicons name="book-outline" size={24} color="#4A5043" />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Amigo Lector</Text>
-          <TouchableOpacity>
-            <Ionicons name="notifications-outline" size={24} color="#4A5043" />
+          <TouchableOpacity 
+            onPress={handleLogout}
+            style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#F44336', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16 }}
+          >
+            <Ionicons name="log-out-outline" size={18} color="#FFFFFF" style={{ marginRight: 4 }} />
+            <Text style={{ color: '#FFFFFF', fontWeight: 'bold', fontSize: 12 }}>Salir</Text>
           </TouchableOpacity>
         </View>
 
@@ -213,6 +251,17 @@ export default function ProfileScreen({ navigation }: any) {
         </View>
 
       </ScrollView>
+
+      <FeedbackModal 
+        visible={showLogoutModal}
+        type="confirm"
+        title="Cerrar sesión"
+        message="¿Estás seguro de que quieres salir?"
+        confirmText="Salir"
+        cancelText="Cancelar"
+        onConfirm={confirmLogout}
+        onCancel={() => setShowLogoutModal(false)}
+      />
     </SafeAreaView>
   );
 }

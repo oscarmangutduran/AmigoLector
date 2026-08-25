@@ -104,3 +104,37 @@ export const updateProfile = async (req: AuthRequest, res: Response, next: NextF
     next(error);
   }
 };
+
+export const getNotificationCount = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const userId = req.userId;
+    if (!userId) {
+      res.status(401).json({ success: false, error: 'No autorizado' });
+      return;
+    }
+
+    const pendingFriends = await prisma.friendship.count({
+      where: { friendId: userId, status: 'PENDING' }
+    });
+
+    const pendingRooms = await prisma.roomInvitation.count({
+      where: { receiverId: userId, status: 'PENDING' }
+    });
+
+    const unreadMessages = await prisma.message.count({
+      where: { receiverId: userId, isRead: false }
+    });
+
+    res.status(200).json({
+      success: true,
+      data: {
+        total: pendingFriends + pendingRooms + unreadMessages,
+        friends: pendingFriends,
+        rooms: pendingRooms,
+        messages: unreadMessages
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};

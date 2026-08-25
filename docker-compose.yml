@@ -21,9 +21,10 @@ services:
     restart: always
     ports:
       - "4000:4000"
+    env_file:
+      - ./serve/.env
     environment:
       - DATABASE_URL=mysql://root:root@db:3306/amigolector
-      - JWT_SECRET=amigolector-super-secret-key
     depends_on:
       - db
 

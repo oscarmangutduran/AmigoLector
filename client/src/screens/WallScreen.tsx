@@ -25,6 +25,7 @@ export default function WallScreen({ navigation }: any) {
   const [activities, setActivities] = useState<Activity[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [notificationCount, setNotificationCount] = useState(0);
 
   const fetchFeed = async () => {
     try {
@@ -34,12 +35,19 @@ export default function WallScreen({ navigation }: any) {
 
       if (!token) return;
 
-      const res = await fetch('http://localhost:4000/api/feed', {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      const json = await res.json();
-      if (json.success) {
-        setActivities(json.data);
+      const [feedRes, notifRes] = await Promise.all([
+        fetch('http://localhost:4000/api/feed', { headers: { 'Authorization': `Bearer ${token}` } }),
+        fetch('http://localhost:4000/api/users/notifications/count', { headers: { 'Authorization': `Bearer ${token}` } })
+      ]);
+
+      const feedJson = await feedRes.json();
+      if (feedJson.success) {
+        setActivities(feedJson.data);
+      }
+
+      const notifJson = await notifRes.json();
+      if (notifJson.success && notifJson.data) {
+        setNotificationCount(notifJson.data.total || 0);
       }
     } catch (error) {
       console.error(error);
@@ -208,8 +216,15 @@ export default function WallScreen({ navigation }: any) {
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Amigo Lector</Text>
-        <TouchableOpacity>
+        <TouchableOpacity style={{ position: 'relative' }}>
           <Ionicons name="notifications-outline" size={24} color="#4A5043" />
+          {notificationCount > 0 && (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>
+                {notificationCount > 9 ? '9+' : notificationCount}
+              </Text>
+            </View>
+          )}
         </TouchableOpacity>
       </View>
       
@@ -262,6 +277,25 @@ const styles = StyleSheet.create({
     fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
     fontWeight: 'bold',
     color: '#4A5043',
+  },
+  badge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    backgroundColor: '#F44336',
+    borderRadius: 10,
+    minWidth: 18,
+    height: 18,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 4,
+    borderWidth: 1.5,
+    borderColor: '#F9F8F3',
+  },
+  badgeText: {
+    color: '#FFF',
+    fontSize: 10,
+    fontWeight: 'bold',
   },
   listContainer: {
     padding: 16,

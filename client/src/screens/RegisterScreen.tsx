@@ -2,6 +2,10 @@ import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, KeyboardAvoidingView, Platform, Alert, Image, ScrollView } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 
+const Logo = () => (
+  <Image source={require('../../assets/logo.png')} style={styles.logo} resizeMode="contain" />
+);
+
 export default function RegisterScreen({ navigation }: any) {
   const [formData, setFormData] = useState({
     name: '',
@@ -78,7 +82,7 @@ export default function RegisterScreen({ navigation }: any) {
       >
         <ScrollView contentContainerStyle={styles.content}>
           <View style={styles.header}>
-            <Text style={styles.title}>Crear Cuenta</Text>
+            <Logo />
             <Text style={styles.subtitle}>Únete a la comunidad de lectores.</Text>
           </View>
 
@@ -217,12 +221,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 32,
   },
-  title: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: '#4A5043',
-    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
-    marginBottom: 8,
+  logo: {
+    width: 200,
+    height: 120,
+    marginBottom: 16,
   },
   subtitle: {
     color: '#5C6053',

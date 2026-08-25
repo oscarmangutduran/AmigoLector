@@ -15,7 +15,7 @@ export const getUserBooks = async (userId: number) => {
 
 export const addBookToCollection = async (
   userId: number,
-  bookData: { title: string; author: string; coverUrl?: string; description?: string },
+  bookData: { title: string; author: string; coverUrl?: string; description?: string; pages?: number },
   status: ReadingStatus,
   progress?: number,
   rating?: number
@@ -36,6 +36,7 @@ export const addBookToCollection = async (
         author: bookData.author,
         coverUrl: bookData.coverUrl,
         description: bookData.description,
+        pages: bookData.pages || 0,
       },
     });
   }

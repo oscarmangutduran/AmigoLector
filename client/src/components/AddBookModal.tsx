@@ -15,6 +15,7 @@ interface BookResult {
   authors?: string[];
   description?: string;
   coverUrl?: string;
+  pages?: number;
 }
 
 export default function AddBookModal({ visible, onClose, onSuccess, userToken }: AddBookModalProps) {
@@ -56,6 +57,7 @@ export default function AddBookModal({ visible, onClose, onSuccess, userToken }:
           authors: doc.author_name,
           description: doc.first_sentence ? doc.first_sentence[0] : '',
           coverUrl: doc.cover_i ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg` : undefined,
+          pages: doc.number_of_pages_median || 0,
         }));
         setSearchResults(mappedResults);
       } else {
@@ -79,7 +81,7 @@ export default function AddBookModal({ visible, onClose, onSuccess, userToken }:
 
     setIsSaving(true);
     try {
-      const { title, authors, description, coverUrl } = selectedBook;
+      const { title, authors, description, coverUrl, pages } = selectedBook;
       const authorName = authors && authors.length > 0 ? authors.join(', ') : 'Desconocido';
 
       const payload: any = {
@@ -87,6 +89,7 @@ export default function AddBookModal({ visible, onClose, onSuccess, userToken }:
         author: authorName,
         description: description || '',
         coverUrl: coverUrl || '',
+        pages: pages || 0,
         status,
       };
 

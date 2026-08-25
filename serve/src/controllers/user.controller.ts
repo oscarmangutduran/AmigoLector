@@ -35,20 +35,27 @@ export const getProfile = async (req: AuthRequest, res: Response, next: NextFunc
       return;
     }
 
-    // Contar los libros leídos este año (asumiendo estatus COMPLETED)
-    // Se podría filtrar por createdAt o updatedAt del año actual, pero por ahora contamos todos los COMPLETED
-    const booksRead = await prisma.userBook.count({
+    const userBooksCompleted = await prisma.userBook.findMany({
       where: {
         userId,
         status: 'COMPLETED'
+      },
+      include: {
+        book: {
+          select: { pages: true }
+        }
       }
     });
+
+    const booksRead = userBooksCompleted.length;
+    const pagesRead = userBooksCompleted.reduce((acc, ub) => acc + (ub.book.pages || 0), 0);
 
     res.status(200).json({
       success: true,
       data: {
         ...user,
-        booksRead
+        booksRead,
+        pagesRead
       }
     });
   } catch (error) {

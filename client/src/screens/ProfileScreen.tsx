@@ -62,6 +62,7 @@ export default function ProfileScreen({ navigation }: any) {
   }
 
   const booksRead = profile.booksRead || 0;
+  const pagesRead = profile.pagesRead || 0;
   const challengeGoal = profile.readingChallengeGoal || 0;
   
   // Calcular porcentaje para la barra
@@ -149,7 +150,7 @@ export default function ProfileScreen({ navigation }: any) {
           </View>
           <View style={styles.statCard}>
             <Ionicons name="library-outline" size={28} color="#4A5043" style={styles.statIcon} />
-            <Text style={styles.statNumber}>-</Text>
+            <Text style={styles.statNumber}>{pagesRead}</Text>
             <Text style={styles.statLabel}>PÁGINAS{"\n"}LEÍDAS</Text>
           </View>
         </View>

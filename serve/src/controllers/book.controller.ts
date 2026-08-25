@@ -28,7 +28,8 @@ export const addBook = async (req: AuthRequest, res: Response, next: NextFunctio
         title: data.title,
         author: data.author,
         coverUrl: data.coverUrl,
-        description: data.description
+        description: data.description,
+        pages: data.pages
       },
       data.status,
       data.progress,

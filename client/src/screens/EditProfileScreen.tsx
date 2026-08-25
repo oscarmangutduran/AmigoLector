@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TextInput, StyleSheet, TouchableOpacity, SafeAreaView, KeyboardAvoidingView, Platform, Alert, ScrollView, Image } from 'react-native';
+import { View, Text, TextInput, StyleSheet, TouchableOpacity, SafeAreaView, KeyboardAvoidingView, Platform, Alert, ScrollView, Image, Modal } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import WebImageCropper from '../components/WebImageCropper';
 
 export default function EditProfileScreen({ navigation, route }: any) {
   const [name, setName] = useState('');
@@ -11,6 +12,10 @@ export default function EditProfileScreen({ navigation, route }: any) {
   const [favoriteGenres, setFavoriteGenres] = useState('');
   const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [showErrorModal, setShowErrorModal] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
+  const [pendingWebImage, setPendingWebImage] = useState<string | null>(null);
 
   useEffect(() => {
     // Optionally pre-fill from route params if passed
@@ -29,59 +34,81 @@ export default function EditProfileScreen({ navigation, route }: any) {
   const pickImage = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
+      allowsEditing: Platform.OS !== 'web',
       aspect: [1, 1],
       quality: 0.5,
-      base64: true,
+      base64: Platform.OS !== 'web',
     });
 
     if (!result.canceled && result.assets && result.assets.length > 0) {
       const asset = result.assets[0];
-      setProfilePhoto(`data:image/jpeg;base64,${asset.base64}`);
+      if (Platform.OS === 'web') {
+        setPendingWebImage(asset.uri);
+      } else {
+        setProfilePhoto(`data:image/jpeg;base64,${asset.base64}`);
+      }
     }
   };
 
-  const handleSave = async () => {
-    setIsLoading(true);
-    try {
-      const token = Platform.OS === 'web' 
-        ? localStorage.getItem('userToken') 
-        : await SecureStore.getItemAsync('userToken');
-        
-      if (!token) {
-        Alert.alert('Error', 'No estás autenticado');
-        return;
-      }
+    const handleSave = async () => {
+      setIsLoading(true);
+      try {
+        const token = Platform.OS === 'web' 
+          ? localStorage.getItem('userToken') 
+          : await SecureStore.getItemAsync('userToken');
+          
+        if (!token) {
+          setErrorMessage('No estás autenticado');
+          setShowErrorModal(true);
+          return;
+        }
 
-      const res = await fetch('http://localhost:4000/api/users/profile', {
-        method: 'PUT',
-        headers: { 
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({ 
+        console.log('Enviando solicitud PUT a /api/users/profile...');
+        const payload = { 
           name, 
           bio, 
           readingChallengeGoal: readingChallengeGoal ? parseInt(readingChallengeGoal) : 0, 
           favoriteGenres,
           profilePhoto
-        }),
-      });
+        };
 
-      const responseData = await res.json();
-      if (res.ok) {
-        Alert.alert('Éxito', 'Perfil actualizado correctamente');
-        navigation.goBack();
-      } else {
-        Alert.alert('Error', responseData.error || responseData.message || 'No se pudo actualizar el perfil');
+        const res = await fetch('http://localhost:4000/api/users/profile', {
+          method: 'PUT',
+          headers: { 
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify(payload),
+        });
+
+        console.log('Respuesta recibida:', res.status);
+        const responseText = await res.text();
+        console.log('Cuerpo:', responseText);
+
+        let responseData;
+        try {
+          responseData = JSON.parse(responseText);
+        } catch (e) {
+          responseData = { error: 'Error parseando JSON del servidor' };
+        }
+
+        if (res.ok) {
+          console.log('Éxito guardando perfil');
+          setShowSuccessModal(true);
+        } else {
+          console.log('Error del servidor:', responseData);
+          const errorMsg = responseData.error || responseData.message || 'No se pudo actualizar el perfil';
+          setErrorMessage(errorMsg);
+          setShowErrorModal(true);
+        }
+      } catch (error) {
+        console.error('Catch error:', error);
+        setErrorMessage('Error de Red: No se pudo conectar al servidor.');
+        setShowErrorModal(true);
+      } finally {
+        setIsLoading(false);
       }
-    } catch (error) {
-      console.error(error);
-      Alert.alert('Error de Red', 'No se pudo conectar al servidor.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+    };
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -169,6 +196,68 @@ export default function EditProfileScreen({ navigation, route }: any) {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      {/* Success Modal */}
+      <Modal
+        visible={showSuccessModal}
+        transparent={true}
+        animationType="fade"
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalIconContainer}>
+              <Ionicons name="checkmark-circle" size={60} color="#4CAF50" />
+            </View>
+            <Text style={styles.modalTitle}>¡Éxito!</Text>
+            <Text style={styles.modalText}>Cambios guardados correctamente.</Text>
+            <TouchableOpacity 
+              style={styles.modalButton}
+              onPress={() => {
+                setShowSuccessModal(false);
+                navigation.goBack();
+              }}
+            >
+              <Text style={styles.modalButtonText}>Aceptar</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Error Modal */}
+      <Modal
+        visible={showErrorModal}
+        transparent={true}
+        animationType="fade"
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalIconContainer}>
+              <Ionicons name="alert-circle" size={60} color="#F44336" />
+            </View>
+            <Text style={[styles.modalTitle, { color: '#F44336' }]}>Error</Text>
+            <Text style={styles.modalText}>{errorMessage}</Text>
+            <TouchableOpacity 
+              style={[styles.modalButton, { backgroundColor: '#F44336' }]}
+              onPress={() => setShowErrorModal(false)}
+            >
+              <Text style={[styles.modalButtonText, { color: '#FFF' }]}>Aceptar</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Web Cropper */}
+      {Platform.OS === 'web' && pendingWebImage && (
+        <WebImageCropper
+          imageUri={pendingWebImage}
+          onCropComplete={(base64) => {
+            setProfilePhoto(base64);
+            setPendingWebImage(null);
+          }}
+          onCancel={() => setPendingWebImage(null)}
+        />
+      )}
+
     </SafeAreaView>
   );
 }
@@ -268,5 +357,51 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '600',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalContent: {
+    width: '80%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    padding: 30,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  modalIconContainer: {
+    marginBottom: 16,
+  },
+  modalTitle: {
+    fontSize: 22,
+    fontWeight: 'bold',
+    color: '#1C1C1C',
+    marginBottom: 8,
+  },
+  modalText: {
+    fontSize: 16,
+    color: '#5C6053',
+    textAlign: 'center',
+    marginBottom: 24,
+  },
+  modalButton: {
+    backgroundColor: '#95AF9A',
+    paddingVertical: 12,
+    paddingHorizontal: 32,
+    borderRadius: 20,
+    width: '100%',
+    alignItems: 'center',
+  },
+  modalButtonText: {
+    color: '#4A5043',
+    fontWeight: 'bold',
+    fontSize: 16,
   },
 });

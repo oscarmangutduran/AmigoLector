@@ -9,7 +9,9 @@ import { es } from 'date-fns/locale';
 interface Activity {
   id: number;
   userId: number;
-  type: 'FRIEND_ADDED' | 'ROOM_JOINED' | 'BOOK_STARTED' | 'BOOK_COMPLETED' | 'BOOK_RATED';
+  type: 'FRIEND_ADDED' | 'ROOM_JOINED' | 'BOOK_STARTED' | 'BOOK_COMPLETED' | 'BOOK_RATED' | 'USER_POST';
+  content?: string;
+  imageUrl?: string;
   friendId?: number;
   roomId?: number;
   bookId?: number;
@@ -174,6 +176,17 @@ export default function WallScreen({ navigation }: any) {
                 </View>
               </View>
             )}
+          </View>
+        );
+      case 'USER_POST':
+        return (
+          <View style={styles.activityCard}>
+            {item.imageUrl && (
+              <Image source={{ uri: item.imageUrl }} style={styles.postImage} />
+            )}
+            {item.content ? (
+              <Text style={styles.postContent}>{item.content}</Text>
+            ) : null}
           </View>
         );
       default:
@@ -421,5 +434,20 @@ const styles = StyleSheet.create({
     color: '#1A1A1A',
     fontWeight: 'bold',
     fontSize: 15,
+  },
+  postImage: {
+    width: '100%',
+    height: 350,
+    resizeMode: 'cover',
+    borderRadius: 8,
+    marginTop: 8,
+    marginBottom: 8,
+    backgroundColor: '#1F241C',
+  },
+  postContent: {
+    fontSize: 15,
+    color: '#FFFFFF',
+    lineHeight: 22,
+    marginTop: 4,
   }
 });

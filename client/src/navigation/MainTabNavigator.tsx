@@ -9,8 +9,8 @@ const Tab = createBottomTabNavigator();
 import BooksScreen from '../screens/BooksScreen';
 import FriendsScreen from '../screens/FriendsScreen';
 import RoomsScreen from '../screens/RoomsScreen';
-
 import WallScreen from '../screens/WallScreen';
+import CreatePostScreen from '../screens/CreatePostScreen';
 
 export default function MainTabNavigator() {
   return (
@@ -24,6 +24,9 @@ export default function MainTabNavigator() {
             iconName = focused ? 'home' : 'home-outline';
           } else if (route.name === 'Libros') {
             iconName = focused ? 'book' : 'book-outline';
+          } else if (route.name === 'Publicar') {
+            iconName = focused ? 'add-circle' : 'add-circle-outline';
+            size = 32; // Make it slightly larger like Instagram
           } else if (route.name === 'Amigos') {
             iconName = focused ? 'people' : 'people-outline';
           } else if (route.name === 'Salas') {
@@ -45,13 +48,14 @@ export default function MainTabNavigator() {
           paddingTop: 8,
         },
         tabBarLabelStyle: {
-          fontSize: 12,
+          fontSize: 10,
           fontWeight: '500',
         },
       })}
     >
       <Tab.Screen name="Muro" component={WallScreen} />
       <Tab.Screen name="Libros" component={BooksScreen} />
+      <Tab.Screen name="Publicar" component={CreatePostScreen} />
       <Tab.Screen name="Amigos" component={FriendsScreen} />
       <Tab.Screen name="Salas" component={RoomsScreen} />
       <Tab.Screen name="Perfil" component={ProfileScreen} />

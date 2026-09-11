@@ -173,6 +173,9 @@ model Activity {
   roomId    Int?
   bookId    Int?
   rating    Float?
+  // Post content
+  content   String?      @db.Text
+  imageUrl  String?      @db.LongText
   
   createdAt DateTime     @default(now())
 
@@ -188,4 +191,5 @@ enum ActivityType {
   BOOK_STARTED
   BOOK_COMPLETED
   BOOK_RATED
+  USER_POST
 }

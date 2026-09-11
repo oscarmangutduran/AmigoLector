@@ -56,3 +56,38 @@ export const getFeed = async (req: AuthRequest, res: Response, next: NextFunctio
     next(error);
   }
 };
+
+export const createPost = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const userId = req.userId;
+    const { content, imageUrl } = req.body;
+
+    if (!userId) {
+      res.status(401).json({ success: false, error: 'No autorizado' });
+      return;
+    }
+
+    if (!content && !imageUrl) {
+      res.status(400).json({ success: false, error: 'La publicación debe tener texto o una imagen.' });
+      return;
+    }
+
+    // @ts-ignore
+    const newPost = await prisma.activity.create({
+      data: {
+        userId,
+        type: 'USER_POST', // Using standard string since enum might not be generated yet
+        content: content || null,
+        imageUrl: imageUrl || null
+      }
+    });
+
+    res.status(201).json({
+      success: true,
+      data: newPost
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ success: false, error: 'Error al crear la publicación.' });
+  }
+};

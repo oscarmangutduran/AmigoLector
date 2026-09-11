@@ -258,7 +258,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: '#0F0F13',
+    backgroundColor: '#161913',
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 24,
@@ -278,17 +278,17 @@ const styles = StyleSheet.create({
   },
   closeButton: {
     fontSize: 24,
-    color: '#8A8A8E',
+    color: '#A0A59A',
     padding: 8,
   },
   bookInfoContainer: {
     flexDirection: 'row',
     marginBottom: 24,
-    backgroundColor: '#1C1C22',
+    backgroundColor: '#262C21',
     padding: 16,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#2C2C35',
+    borderColor: '#353A2F',
   },
   bookCover: {
     width: 60,
@@ -296,7 +296,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   bookCoverPlaceholder: {
-    backgroundColor: '#141418',
+    backgroundColor: '#1F241C',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -313,7 +313,7 @@ const styles = StyleSheet.create({
   },
   bookAuthor: {
     fontSize: 14,
-    color: '#8A8A8E',
+    color: '#A0A59A',
   },
   inputGroup: {
     marginBottom: 16,
@@ -332,13 +332,13 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 12,
     borderWidth: 1,
-    borderColor: '#2C2C35',
+    borderColor: '#353A2F',
     borderRadius: 10,
     alignItems: 'center',
-    backgroundColor: '#1C1C22',
+    backgroundColor: '#262C21',
   },
   statusButtonActive: {
-    backgroundColor: '#F0B576',
+    backgroundColor: '#EAE3D2',
     borderColor: '#5C6053',
   },
   statusText: {
@@ -395,7 +395,7 @@ const styles = StyleSheet.create({
   footer: {
     marginTop: 16,
     borderTopWidth: 1,
-    borderTopColor: '#2C2C35',
+    borderTopColor: '#353A2F',
     paddingTop: 16,
   },
   submitButton: {
@@ -446,7 +446,7 @@ const styles = StyleSheet.create({
   },
   confirmText: {
     fontSize: 15,
-    color: '#8A8A8E',
+    color: '#A0A59A',
     textAlign: 'center',
     marginBottom: 32,
     lineHeight: 22,
@@ -459,7 +459,7 @@ const styles = StyleSheet.create({
   cancelConfirmButton: {
     flex: 1,
     paddingVertical: 16,
-    backgroundColor: '#141418',
+    backgroundColor: '#1F241C',
     borderRadius: 12,
     alignItems: 'center',
   },

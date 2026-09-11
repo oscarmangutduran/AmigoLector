@@ -258,12 +258,12 @@ export default function RoomsScreen({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#0F0F13' },
+  safeArea: { flex: 1, backgroundColor: '#161913' },
   header: {
     paddingHorizontal: 20,
     paddingTop: Platform.OS === 'android' ? 40 : 20,
     paddingBottom: 20,
-    backgroundColor: '#0F0F13',
+    backgroundColor: '#161913',
     borderBottomWidth: 1,
     borderBottomColor: '#EBE9E1',
   },
@@ -275,12 +275,12 @@ const styles = StyleSheet.create({
   },
   listContainer: { padding: 20, paddingBottom: 100 },
   sectionTitle: { fontSize: 18, fontWeight: 'bold', color: '#FFFFFF', marginBottom: 12, marginTop: 10 },
-  emptyText: { color: '#8A8A8E', fontStyle: 'italic', textAlign: 'center', marginTop: 20 },
+  emptyText: { color: '#A0A59A', fontStyle: 'italic', textAlign: 'center', marginTop: 20 },
   
   // Invitations
   invitationsSection: { marginBottom: 20 },
   inviteCard: {
-    backgroundColor: '#FFF',
+    backgroundColor: '#262C21',
     padding: 16,
     borderRadius: 12,
     marginBottom: 10,
@@ -289,17 +289,17 @@ const styles = StyleSheet.create({
   },
   inviteInfo: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
   inviteTitle: { fontSize: 15, fontWeight: 'bold', color: '#FFFFFF' },
-  inviteSubtitle: { fontSize: 13, color: '#8A8A8E' },
+  inviteSubtitle: { fontSize: 13, color: '#A0A59A' },
   inviteActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 },
   btnReject: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 8, backgroundColor: '#F5F5F5' },
   btnRejectText: { color: '#F44336', fontWeight: 'bold' },
-  btnAccept: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 8, backgroundColor: '#F0B576' },
-  btnAcceptText: { color: '#FFFFFF', fontWeight: 'bold' },
+  btnAccept: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 8, backgroundColor: '#EAE3D2' },
+  btnAcceptText: { color: '#1A1A1A', fontWeight: 'bold' },
 
   // Rooms
   roomCard: {
     flexDirection: 'row',
-    backgroundColor: '#FFF',
+    backgroundColor: '#262C21',
     padding: 16,
     borderRadius: 16,
     marginBottom: 12,
@@ -310,10 +310,10 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
   },
-  roomIcon: { width: 50, height: 50, borderRadius: 25, backgroundColor: '#141418', justifyContent: 'center', alignItems: 'center' },
+  roomIcon: { width: 50, height: 50, borderRadius: 25, backgroundColor: '#1F241C', justifyContent: 'center', alignItems: 'center' },
   roomInfo: { flex: 1, marginLeft: 16 },
   roomName: { fontSize: 16, fontWeight: 'bold', color: '#FFFFFF', marginBottom: 4 },
-  roomDesc: { fontSize: 13, color: '#8A8A8E', marginBottom: 4 },
+  roomDesc: { fontSize: 13, color: '#A0A59A', marginBottom: 4 },
   roomMembers: { fontSize: 12, color: '#95AF9A', fontWeight: '600' },
 
   // FAB
@@ -336,12 +336,12 @@ const styles = StyleSheet.create({
 
   // Modal
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 },
-  modalContent: { backgroundColor: '#FFF', borderRadius: 20, padding: 24 },
+  modalContent: { backgroundColor: '#262C21', borderRadius: 20, padding: 24 },
   modalTitle: { fontSize: 20, fontWeight: 'bold', color: '#FFFFFF', marginBottom: 20 },
-  input: { backgroundColor: '#141418', borderRadius: 12, padding: 16, marginBottom: 16, fontSize: 16 },
+  input: { backgroundColor: '#1F241C', borderRadius: 12, padding: 16, marginBottom: 16, fontSize: 16 },
   modalButtons: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 10 },
   btnCancelModal: { padding: 12 },
-  btnCancelText: { color: '#8A8A8E', fontWeight: 'bold' },
+  btnCancelText: { color: '#A0A59A', fontWeight: 'bold' },
   btnSaveModal: { backgroundColor: '#4A5043', paddingVertical: 12, paddingHorizontal: 24, borderRadius: 12 },
   btnSaveText: { color: '#FFF', fontWeight: 'bold' }
 });

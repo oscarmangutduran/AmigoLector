@@ -265,7 +265,7 @@ export default function EditProfileScreen({ navigation, route }: any) {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#0F0F13', // Crema
+    backgroundColor: '#161913', // Crema
   },
   keyboardView: {
     flex: 1,
@@ -307,7 +307,7 @@ const styles = StyleSheet.create({
     width: 100,
     height: 100,
     borderRadius: 50,
-    backgroundColor: '#141418',
+    backgroundColor: '#1F241C',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -329,9 +329,9 @@ const styles = StyleSheet.create({
     marginLeft: 4,
   },
   input: {
-    backgroundColor: '#141418',
+    backgroundColor: '#1F241C',
     borderWidth: 1,
-    borderColor: '#2C2C35',
+    borderColor: '#353A2F',
     borderRadius: 12,
     padding: 16,
     color: '#FFFFFF',
@@ -365,7 +365,7 @@ const styles = StyleSheet.create({
   },
   modalContent: {
     width: '80%',
-    backgroundColor: '#1C1C22',
+    backgroundColor: '#262C21',
     borderRadius: 24,
     padding: 30,
     alignItems: 'center',
@@ -386,12 +386,12 @@ const styles = StyleSheet.create({
   },
   modalText: {
     fontSize: 16,
-    color: '#8A8A8E',
+    color: '#A0A59A',
     textAlign: 'center',
     marginBottom: 24,
   },
   modalButton: {
-    backgroundColor: '#F0B576',
+    backgroundColor: '#EAE3D2',
     paddingVertical: 12,
     paddingHorizontal: 32,
     borderRadius: 20,

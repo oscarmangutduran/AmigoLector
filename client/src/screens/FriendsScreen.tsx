@@ -259,21 +259,21 @@ export default function FriendsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0F0F13',
+    backgroundColor: '#161913',
   },
   centerContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#0F0F13',
+    backgroundColor: '#161913',
   },
   header: {
     paddingHorizontal: 20,
     paddingTop: Platform.OS === 'android' ? 40 : 20,
     paddingBottom: 20,
-    backgroundColor: '#FFF',
+    backgroundColor: '#262C21',
     borderBottomWidth: 1,
-    borderBottomColor: '#2C2C35',
+    borderBottomColor: '#353A2F',
   },
   headerTitle: {
     fontSize: 28,
@@ -284,13 +284,13 @@ const styles = StyleSheet.create({
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFF',
+    backgroundColor: '#262C21',
     margin: 16,
     paddingHorizontal: 16,
     height: 50,
     borderRadius: 25,
     borderWidth: 1,
-    borderColor: '#2C2C35',
+    borderColor: '#353A2F',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
@@ -326,24 +326,24 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   clearText: {
-    color: '#8A8A8E',
+    color: '#A0A59A',
     fontSize: 14,
   },
   userCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFF',
+    backgroundColor: '#262C21',
     padding: 16,
     borderRadius: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#2C2C35',
+    borderColor: '#353A2F',
   },
   avatarPlaceholder: {
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#F0B576',
+    backgroundColor: '#EAE3D2',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -369,7 +369,7 @@ const styles = StyleSheet.create({
   },
   userEmail: {
     fontSize: 13,
-    color: '#8A8A8E',
+    color: '#A0A59A',
     marginTop: 2,
   },
   addButton: {
@@ -405,10 +405,10 @@ const styles = StyleSheet.create({
   emptyContainer: {
     alignItems: 'center',
     padding: 32,
-    backgroundColor: '#FFF',
+    backgroundColor: '#262C21',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#2C2C35',
+    borderColor: '#353A2F',
     borderStyle: 'dashed',
   },
   emptyText: {
@@ -419,7 +419,7 @@ const styles = StyleSheet.create({
   },
   emptySubText: {
     fontSize: 14,
-    color: '#8A8A8E',
+    color: '#A0A59A',
     marginTop: 8,
     textAlign: 'center',
   },

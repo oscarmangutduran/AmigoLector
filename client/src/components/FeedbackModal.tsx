@@ -30,7 +30,7 @@ export default function FeedbackModal({ visible, type, title, message, onConfirm
           <View style={styles.buttonsContainer}>
             {isConfirm && onCancel && (
               <TouchableOpacity style={[styles.button, { backgroundColor: '#F5F5F5', marginRight: 10 }]} onPress={onCancel}>
-                <Text style={[styles.buttonText, { color: '#8A8A8E' }]}>{cancelText || 'Cancelar'}</Text>
+                <Text style={[styles.buttonText, { color: '#A0A59A' }]}>{cancelText || 'Cancelar'}</Text>
               </TouchableOpacity>
             )}
             <TouchableOpacity style={[styles.button, { backgroundColor: color }]} onPress={onConfirm}>
@@ -52,7 +52,7 @@ const styles = StyleSheet.create({
     padding: 20
   },
   modalContent: {
-    backgroundColor: '#FFF',
+    backgroundColor: '#262C21',
     borderRadius: 20,
     padding: 24,
     alignItems: 'center',
@@ -73,7 +73,7 @@ const styles = StyleSheet.create({
   },
   message: {
     fontSize: 15,
-    color: '#8A8A8E',
+    color: '#A0A59A',
     textAlign: 'center',
     marginBottom: 24,
     lineHeight: 22

@@ -286,7 +286,7 @@ export default function AddBookModal({ visible, onClose, onSuccess, userToken }:
               <View style={styles.inputGroup}>
                 <Text style={styles.label}>Páginas del libro</Text>
                 <TextInput
-                  style={[styles.searchInput, { backgroundColor: '#FFF', paddingHorizontal: 12 }]}
+                  style={[styles.searchInput, { backgroundColor: '#262C21', paddingHorizontal: 12 }]}
                   keyboardType="numeric"
                   value={pagesInput}
                   onChangeText={setPagesInput}
@@ -343,7 +343,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: '#0F0F13',
+    backgroundColor: '#161913',
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 24,
@@ -366,7 +366,7 @@ const styles = StyleSheet.create({
   },
   closeButton: {
     fontSize: 24,
-    color: '#8A8A8E',
+    color: '#A0A59A',
     padding: 8,
   },
   searchContainer: {
@@ -375,9 +375,9 @@ const styles = StyleSheet.create({
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1C1C22',
+    backgroundColor: '#262C21',
     borderWidth: 1,
-    borderColor: '#2C2C35',
+    borderColor: '#353A2F',
     borderRadius: 12,
     paddingHorizontal: 12,
     marginBottom: 12,
@@ -392,7 +392,7 @@ const styles = StyleSheet.create({
     color: '#333',
   },
   searchButton: {
-    backgroundColor: '#F0B576',
+    backgroundColor: '#EAE3D2',
     padding: 14,
     borderRadius: 12,
     alignItems: 'center',
@@ -414,24 +414,24 @@ const styles = StyleSheet.create({
   searchResultItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1C1C22',
+    backgroundColor: '#262C21',
     padding: 12,
     borderRadius: 12,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#2C2C35',
+    borderColor: '#353A2F',
   },
   resultCover: {
     width: 50,
     height: 75,
     borderRadius: 4,
-    backgroundColor: '#141418',
+    backgroundColor: '#1F241C',
   },
   resultCoverPlaceholder: {
     width: 50,
     height: 75,
     borderRadius: 4,
-    backgroundColor: '#141418',
+    backgroundColor: '#1F241C',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -448,11 +448,11 @@ const styles = StyleSheet.create({
   },
   resultAuthor: {
     fontSize: 14,
-    color: '#8A8A8E',
+    color: '#A0A59A',
   },
   emptyText: {
     textAlign: 'center',
-    color: '#8A8A8E',
+    color: '#A0A59A',
     marginTop: 20,
   },
   confirmContainer: {
@@ -462,11 +462,11 @@ const styles = StyleSheet.create({
   selectedBookInfo: {
     flexDirection: 'row',
     marginBottom: 24,
-    backgroundColor: '#1C1C22',
+    backgroundColor: '#262C21',
     padding: 16,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#2C2C35',
+    borderColor: '#353A2F',
   },
   selectedCover: {
     width: 80,
@@ -474,7 +474,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   selectedCoverPlaceholder: {
-    backgroundColor: '#141418',
+    backgroundColor: '#1F241C',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -490,7 +490,7 @@ const styles = StyleSheet.create({
   },
   selectedAuthor: {
     fontSize: 14,
-    color: '#8A8A8E',
+    color: '#A0A59A',
     marginBottom: 8,
   },
   selectedDescription: {
@@ -515,13 +515,13 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 12,
     borderWidth: 1,
-    borderColor: '#2C2C35',
+    borderColor: '#353A2F',
     borderRadius: 10,
     alignItems: 'center',
-    backgroundColor: '#1C1C22',
+    backgroundColor: '#262C21',
   },
   statusButtonActive: {
-    backgroundColor: '#F0B576',
+    backgroundColor: '#EAE3D2',
     borderColor: '#5C6053',
   },
   statusText: {
@@ -578,7 +578,7 @@ const styles = StyleSheet.create({
     marginTop: 'auto',
     paddingTop: 16,
     borderTopWidth: 1,
-    borderTopColor: '#2C2C35',
+    borderTopColor: '#353A2F',
   },
   submitButton: {
     backgroundColor: '#4A5043',

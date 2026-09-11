@@ -227,7 +227,7 @@ export default function ProfileScreen({ navigation }: any) {
               ))}
             </View>
           ) : (
-            <Text style={{color: '#8A8A8E', fontStyle: 'italic'}}>Aún no has añadido géneros favoritos.</Text>
+            <Text style={{color: '#A0A59A', fontStyle: 'italic'}}>Aún no has añadido géneros favoritos.</Text>
           )}
         </View>
 
@@ -242,7 +242,7 @@ export default function ProfileScreen({ navigation }: any) {
           </View>
           
           {userBooks.length === 0 && (
-            <Text style={{color: '#8A8A8E', fontStyle: 'italic', paddingBottom: 20}}>Tu estantería está vacía.</Text>
+            <Text style={{color: '#A0A59A', fontStyle: 'italic', paddingBottom: 20}}>Tu estantería está vacía.</Text>
           )}
 
           {renderShelf('Leyendo', readingBooks, '#4CAF50')}
@@ -269,7 +269,7 @@ export default function ProfileScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#0F0F13', // Crema
+    backgroundColor: '#161913', // Crema
   },
   container: {
     paddingHorizontal: 20,
@@ -307,7 +307,7 @@ const styles = StyleSheet.create({
   },
   username: {
     fontSize: 14,
-    color: '#8A8A8E',
+    color: '#A0A59A',
     marginBottom: 12,
   },
   bio: {
@@ -320,13 +320,13 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   editButton: {
-    backgroundColor: '#F0B576',
+    backgroundColor: '#EAE3D2',
     paddingVertical: 8,
     paddingHorizontal: 24,
     borderRadius: 20,
   },
   editButtonText: {
-    color: '#FFFFFF',
+    color: '#1A1A1A',
     fontWeight: '600',
     fontSize: 13,
   },
@@ -337,13 +337,13 @@ const styles = StyleSheet.create({
   },
   statCard: {
     flex: 1,
-    backgroundColor: '#1C1C22',
+    backgroundColor: '#262C21',
     borderRadius: 16,
     padding: 20,
     alignItems: 'center',
     marginHorizontal: 5,
     borderWidth: 1,
-    borderColor: '#2C2C35',
+    borderColor: '#353A2F',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
@@ -362,17 +362,17 @@ const styles = StyleSheet.create({
   statLabel: {
     fontSize: 10,
     fontWeight: '600',
-    color: '#8A8A8E',
+    color: '#A0A59A',
     textAlign: 'center',
     letterSpacing: 1,
   },
   challengeCard: {
-    backgroundColor: '#1C1C22',
+    backgroundColor: '#262C21',
     borderRadius: 16,
     padding: 20,
     marginBottom: 30,
     borderWidth: 1,
-    borderColor: '#2C2C35',
+    borderColor: '#353A2F',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
@@ -403,19 +403,19 @@ const styles = StyleSheet.create({
   },
   progressBarContainer: {
     height: 8,
-    backgroundColor: '#141418',
+    backgroundColor: '#1F241C',
     borderRadius: 4,
     marginBottom: 12,
     overflow: 'hidden',
   },
   progressBarFill: {
     height: '100%',
-    backgroundColor: '#F0B576',
+    backgroundColor: '#EAE3D2',
     borderRadius: 4,
   },
   challengeSubtitle: {
     fontSize: 12,
-    color: '#8A8A8E',
+    color: '#A0A59A',
   },
   sectionContainer: {
     marginBottom: 30,
@@ -433,7 +433,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   tag: {
-    backgroundColor: '#141418',
+    backgroundColor: '#1F241C',
     paddingVertical: 6,
     paddingHorizontal: 16,
     borderRadius: 20,
@@ -453,10 +453,10 @@ const styles = StyleSheet.create({
     aspectRatio: 2 / 3,
     borderRadius: 8,
     marginBottom: 16,
-    backgroundColor: '#141418',
+    backgroundColor: '#1F241C',
   },
   bookshelfContainer: {
-    backgroundColor: '#1C1C22', // Dark background for the shelf
+    backgroundColor: '#262C21', // Dark background for the shelf
     borderRadius: 24,
     paddingTop: 24,
     paddingHorizontal: 16,
@@ -523,15 +523,15 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 16,
-    backgroundColor: '#2C2C35', // Brown wood color
+    backgroundColor: '#353A2F', // Brown wood color
     borderRadius: 4,
     borderBottomWidth: 4,
-    borderBottomColor: '#141418', // Shadow on wood
+    borderBottomColor: '#1F241C', // Shadow on wood
   },
   standingBook: {
     width: 45, // Book width
     height: 75, // Book height
-    backgroundColor: '#FFF',
+    backgroundColor: '#262C21',
     marginRight: 2,
     borderRadius: 2,
     overflow: 'hidden',

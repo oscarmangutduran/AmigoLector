@@ -167,7 +167,7 @@ export default function BooksScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0F0F13',
+    backgroundColor: '#161913',
   },
   header: {
     flexDirection: 'row',
@@ -176,9 +176,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: Platform.OS === 'android' ? 40 : 20,
     paddingBottom: 20,
-    backgroundColor: '#FFF',
+    backgroundColor: '#262C21',
     borderBottomWidth: 1,
-    borderBottomColor: '#2C2C35',
+    borderBottomColor: '#353A2F',
   },
   headerTitle: {
     fontSize: 28,
@@ -213,12 +213,12 @@ const styles = StyleSheet.create({
   },
   emptySubText: {
     fontSize: 14,
-    color: '#8A8A8E',
+    color: '#A0A59A',
     marginTop: 8,
     textAlign: 'center',
   },
   addFirstButton: {
-    backgroundColor: '#F0B576',
+    backgroundColor: '#EAE3D2',
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 12,
@@ -234,7 +234,7 @@ const styles = StyleSheet.create({
   },
   bookCard: {
     flexDirection: 'row',
-    backgroundColor: '#FFF',
+    backgroundColor: '#262C21',
     borderRadius: 16,
     padding: 16,
     marginBottom: 16,
@@ -244,12 +244,12 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
     borderWidth: 1,
-    borderColor: '#2C2C35',
+    borderColor: '#353A2F',
   },
   bookCoverPlaceholder: {
     width: 70,
     height: 100,
-    backgroundColor: '#141418',
+    backgroundColor: '#1F241C',
     borderRadius: 8,
     justifyContent: 'center',
     alignItems: 'center',
@@ -258,7 +258,7 @@ const styles = StyleSheet.create({
     width: 70,
     height: 100,
     borderRadius: 8,
-    backgroundColor: '#141418',
+    backgroundColor: '#1F241C',
   },
   bookInfo: {
     flex: 1,
@@ -273,7 +273,7 @@ const styles = StyleSheet.create({
   },
   bookAuthor: {
     fontSize: 14,
-    color: '#8A8A8E',
+    color: '#A0A59A',
     marginBottom: 12,
   },
   statusBadgeContainer: {

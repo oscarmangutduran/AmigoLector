@@ -34,12 +34,12 @@ export default function MainTabNavigator() {
 
           return <Ionicons name={iconName} size={size} color={color} />;
         },
-        tabBarActiveTintColor: '#F0B576',
-        tabBarInactiveTintColor: '#66666E',
+        tabBarActiveTintColor: '#EAE3D2',
+        tabBarInactiveTintColor: '#8A8F83',
         tabBarStyle: {
-          backgroundColor: '#1C1C22',
+          backgroundColor: '#262C21',
           borderTopWidth: 1,
-          borderTopColor: '#2C2C35',
+          borderTopColor: '#353A2F',
           height: 60,
           paddingBottom: 8,
           paddingTop: 8,

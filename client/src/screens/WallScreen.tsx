@@ -259,7 +259,7 @@ export default function WallScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#0F0F13', // Crema
+    backgroundColor: '#161913', // Crema
   },
   header: {
     flexDirection: 'row',
@@ -268,7 +268,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: Platform.OS === 'android' ? 40 : 20,
     paddingBottom: 20,
-    backgroundColor: '#0F0F13',
+    backgroundColor: '#161913',
     borderBottomWidth: 1,
     borderBottomColor: '#EBE9E1',
   },
@@ -302,7 +302,7 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   feedItem: {
-    backgroundColor: '#1C1C22',
+    backgroundColor: '#262C21',
     borderRadius: 16,
     padding: 16,
     marginBottom: 16,
@@ -312,7 +312,7 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
     borderWidth: 1,
-    borderColor: '#2C2C35',
+    borderColor: '#353A2F',
   },
   feedHeader: {
     flexDirection: 'row',
@@ -330,7 +330,7 @@ const styles = StyleSheet.create({
   },
   timeAgo: {
     fontSize: 12,
-    color: '#8A8A8E',
+    color: '#A0A59A',
   },
   activityContentRow: {
     flexDirection: 'row',
@@ -356,7 +356,7 @@ const styles = StyleSheet.create({
   },
   bookSnippet: {
     flexDirection: 'row',
-    backgroundColor: '#0F0F13',
+    backgroundColor: '#161913',
     borderRadius: 12,
     padding: 12,
     marginTop: 12,
@@ -366,13 +366,13 @@ const styles = StyleSheet.create({
     width: 40,
     height: 60,
     borderRadius: 4,
-    backgroundColor: '#141418',
+    backgroundColor: '#1F241C',
   },
   bookSnippetCoverPlaceholder: {
     width: 40,
     height: 60,
     borderRadius: 4,
-    backgroundColor: '#141418',
+    backgroundColor: '#1F241C',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -389,7 +389,7 @@ const styles = StyleSheet.create({
   },
   bookSnippetAuthor: {
     fontSize: 13,
-    color: '#8A8A8E',
+    color: '#A0A59A',
   },
   emptyContainer: {
     flex: 1,
@@ -406,19 +406,19 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 15,
-    color: '#8A8A8E',
+    color: '#A0A59A',
     textAlign: 'center',
     marginBottom: 24,
     lineHeight: 22,
   },
   addFriendsButton: {
-    backgroundColor: '#F0B576',
+    backgroundColor: '#EAE3D2',
     paddingVertical: 12,
     paddingHorizontal: 24,
     borderRadius: 24,
   },
   addFriendsButtonText: {
-    color: '#FFFFFF',
+    color: '#1A1A1A',
     fontWeight: 'bold',
     fontSize: 15,
   }

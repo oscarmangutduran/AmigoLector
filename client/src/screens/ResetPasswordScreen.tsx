@@ -132,7 +132,7 @@ export default function ResetPasswordScreen({ route, navigation }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0F0F13', 
+    backgroundColor: '#161913', 
   },
   keyboardView: {
     flex: 1,
@@ -147,12 +147,12 @@ const styles = StyleSheet.create({
     marginBottom: 40,
   },
   iconContainer: {
-    backgroundColor: '#141418',
+    backgroundColor: '#1F241C',
     padding: 16,
     borderRadius: 16,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#2C2C35',
+    borderColor: '#353A2F',
   },
   iconText: {
     fontSize: 32,
@@ -165,7 +165,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   subtitle: {
-    color: '#8A8A8E',
+    color: '#A0A59A',
     fontSize: 15,
   },
   formContainer: {
@@ -182,9 +182,9 @@ const styles = StyleSheet.create({
     marginLeft: 4,
   },
   input: {
-    backgroundColor: '#141418',
+    backgroundColor: '#1F241C',
     borderWidth: 1,
-    borderColor: '#2C2C35',
+    borderColor: '#353A2F',
     borderRadius: 12,
     padding: 16,
     color: '#FFFFFF',
@@ -193,9 +193,9 @@ const styles = StyleSheet.create({
   passwordContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#141418',
+    backgroundColor: '#1F241C',
     borderWidth: 1,
-    borderColor: '#2C2C35',
+    borderColor: '#353A2F',
     borderRadius: 12,
   },
   passwordInput: {
@@ -211,7 +211,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
   },
   button: {
-    backgroundColor: '#F0B576',
+    backgroundColor: '#EAE3D2',
     padding: 18,
     borderRadius: 12,
     alignItems: 'center',
@@ -248,7 +248,7 @@ const styles = StyleSheet.create({
     marginTop: 40,
   },
   linkText: {
-    color: '#8A8A8E',
+    color: '#A0A59A',
     fontSize: 15,
     fontWeight: 'bold'
   },

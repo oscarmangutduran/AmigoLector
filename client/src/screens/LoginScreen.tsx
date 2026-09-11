@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, KeyboardAvoidingView, Platform, Alert, ScrollView, ImageBackground, StatusBar } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, KeyboardAvoidingView, Platform, Alert, ScrollView, ImageBackground, StatusBar, Image } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
 import { useAuthRequest, makeRedirectUri, ResponseType } from 'expo-auth-session';
@@ -136,7 +136,7 @@ export default function LoginScreen({ navigation }: any) {
               
               <View style={styles.card}>
                 <View style={styles.logoContainer}>
-                  <MaterialCommunityIcons name="shape-outline" size={40} color="#EAE3D2" />
+                  <Image source={require('../../assets/logo.png')} style={styles.logoImage} />
                 </View>
 
                 {/* Tabs */}
@@ -275,6 +275,11 @@ const styles = StyleSheet.create({
   logoContainer: {
     alignItems: 'center',
     marginBottom: 32,
+  },
+  logoImage: {
+    width: 64,
+    height: 64,
+    borderRadius: 16,
   },
   tabsContainer: {
     flexDirection: 'row',

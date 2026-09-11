@@ -84,7 +84,7 @@ export default function RegisterScreen({ navigation }: any) {
               
               <View style={styles.card}>
                 <View style={styles.logoContainer}>
-                  <MaterialCommunityIcons name="shape-outline" size={40} color="#EAE3D2" />
+                  <Image source={require('../../assets/logo.png')} style={styles.logoImage} />
                 </View>
 
                 {/* Tabs */}
@@ -271,6 +271,11 @@ const styles = StyleSheet.create({
   logoContainer: {
     alignItems: 'center',
     marginBottom: 32,
+  },
+  logoImage: {
+    width: 64,
+    height: 64,
+    borderRadius: 16,
   },
   tabsContainer: {
     flexDirection: 'row',

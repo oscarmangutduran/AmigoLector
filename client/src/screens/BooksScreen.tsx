@@ -123,7 +123,7 @@ export default function BooksScreen() {
 
       {isLoading ? (
         <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color="#4A5043" />
+          <ActivityIndicator size="large" color="#FFFFFF" />
         </View>
       ) : books.length === 0 ? (
         <View style={styles.centerContainer}>
@@ -167,7 +167,7 @@ export default function BooksScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F9F8F3',
+    backgroundColor: '#0F0F13',
   },
   header: {
     flexDirection: 'row',
@@ -178,12 +178,12 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
     backgroundColor: '#FFF',
     borderBottomWidth: 1,
-    borderBottomColor: '#E6E3D6',
+    borderBottomColor: '#2C2C35',
   },
   headerTitle: {
     fontSize: 28,
     fontWeight: 'bold',
-    color: '#4A5043',
+    color: '#FFFFFF',
     fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
   },
   addButton: {
@@ -208,17 +208,17 @@ const styles = StyleSheet.create({
   emptyText: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#4A5043',
+    color: '#FFFFFF',
     marginTop: 16,
   },
   emptySubText: {
     fontSize: 14,
-    color: '#5C6053',
+    color: '#8A8A8E',
     marginTop: 8,
     textAlign: 'center',
   },
   addFirstButton: {
-    backgroundColor: '#5C6053',
+    backgroundColor: '#F0B576',
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 12,
@@ -244,12 +244,12 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
     borderWidth: 1,
-    borderColor: '#E6E3D6',
+    borderColor: '#2C2C35',
   },
   bookCoverPlaceholder: {
     width: 70,
     height: 100,
-    backgroundColor: '#F2F0E6',
+    backgroundColor: '#141418',
     borderRadius: 8,
     justifyContent: 'center',
     alignItems: 'center',
@@ -258,7 +258,7 @@ const styles = StyleSheet.create({
     width: 70,
     height: 100,
     borderRadius: 8,
-    backgroundColor: '#F2F0E6',
+    backgroundColor: '#141418',
   },
   bookInfo: {
     flex: 1,
@@ -268,12 +268,12 @@ const styles = StyleSheet.create({
   bookTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#4A5043',
+    color: '#FFFFFF',
     marginBottom: 4,
   },
   bookAuthor: {
     fontSize: 14,
-    color: '#888',
+    color: '#8A8A8E',
     marginBottom: 12,
   },
   statusBadgeContainer: {

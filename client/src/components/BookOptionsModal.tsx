@@ -258,7 +258,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: '#F9F8F3',
+    backgroundColor: '#0F0F13',
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 24,
@@ -273,22 +273,22 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#4A5043',
+    color: '#FFFFFF',
     flex: 1,
   },
   closeButton: {
     fontSize: 24,
-    color: '#888',
+    color: '#8A8A8E',
     padding: 8,
   },
   bookInfoContainer: {
     flexDirection: 'row',
     marginBottom: 24,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#1C1C22',
     padding: 16,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#E6E3D6',
+    borderColor: '#2C2C35',
   },
   bookCover: {
     width: 60,
@@ -296,7 +296,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   bookCoverPlaceholder: {
-    backgroundColor: '#F2F0E6',
+    backgroundColor: '#141418',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -308,18 +308,18 @@ const styles = StyleSheet.create({
   bookTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#4A5043',
+    color: '#FFFFFF',
     marginBottom: 4,
   },
   bookAuthor: {
     fontSize: 14,
-    color: '#888',
+    color: '#8A8A8E',
   },
   inputGroup: {
     marginBottom: 16,
   },
   label: {
-    color: '#4A5043',
+    color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '600',
     marginBottom: 12,
@@ -332,19 +332,19 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 12,
     borderWidth: 1,
-    borderColor: '#E6E3D6',
+    borderColor: '#2C2C35',
     borderRadius: 10,
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#1C1C22',
   },
   statusButtonActive: {
-    backgroundColor: '#5C6053',
+    backgroundColor: '#F0B576',
     borderColor: '#5C6053',
   },
   statusText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#4A5043',
+    color: '#FFFFFF',
   },
   statusTextActive: {
     color: '#FFFFFF',
@@ -357,7 +357,7 @@ const styles = StyleSheet.create({
   ratingLabel: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#4A5043',
+    color: '#FFFFFF',
     marginBottom: 8,
   },
   starsRow: {
@@ -395,7 +395,7 @@ const styles = StyleSheet.create({
   footer: {
     marginTop: 16,
     borderTopWidth: 1,
-    borderTopColor: '#E6E3D6',
+    borderTopColor: '#2C2C35',
     paddingTop: 16,
   },
   submitButton: {
@@ -441,12 +441,12 @@ const styles = StyleSheet.create({
   confirmTitle: {
     fontSize: 22,
     fontWeight: 'bold',
-    color: '#1C1C1C',
+    color: '#FFFFFF',
     marginBottom: 12,
   },
   confirmText: {
     fontSize: 15,
-    color: '#5C6053',
+    color: '#8A8A8E',
     textAlign: 'center',
     marginBottom: 32,
     lineHeight: 22,
@@ -459,14 +459,14 @@ const styles = StyleSheet.create({
   cancelConfirmButton: {
     flex: 1,
     paddingVertical: 16,
-    backgroundColor: '#EBE9E1',
+    backgroundColor: '#141418',
     borderRadius: 12,
     alignItems: 'center',
   },
   cancelConfirmText: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#4A5043',
+    color: '#FFFFFF',
   },
   deleteConfirmButton: {
     flex: 1,

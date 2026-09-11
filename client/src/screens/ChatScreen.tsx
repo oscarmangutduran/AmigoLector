@@ -121,7 +121,7 @@ export default function ChatScreen() {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={24} color="#4A5043" />
+          <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
         </TouchableOpacity>
         <View style={styles.avatarPlaceholder}>
           <Text style={styles.avatarText}>{friendName.charAt(0).toUpperCase()}</Text>
@@ -135,7 +135,7 @@ export default function ChatScreen() {
       >
         {isLoading ? (
           <View style={styles.centerContainer}>
-            <ActivityIndicator size="large" color="#4A5043" />
+            <ActivityIndicator size="large" color="#FFFFFF" />
           </View>
         ) : (
           <FlatList
@@ -173,7 +173,7 @@ export default function ChatScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F9F8F3',
+    backgroundColor: '#0F0F13',
   },
   flex1: {
     flex: 1,
@@ -191,7 +191,7 @@ const styles = StyleSheet.create({
     paddingBottom: 16,
     backgroundColor: '#FFF',
     borderBottomWidth: 1,
-    borderBottomColor: '#E6E3D6',
+    borderBottomColor: '#2C2C35',
   },
   backButton: {
     marginRight: 16,
@@ -201,7 +201,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#5C6053',
+    backgroundColor: '#F0B576',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
@@ -214,7 +214,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#4A5043',
+    color: '#FFFFFF',
   },
   messagesList: {
     padding: 16,
@@ -236,7 +236,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFF',
     borderBottomLeftRadius: 4,
     borderWidth: 1,
-    borderColor: '#E6E3D6',
+    borderColor: '#2C2C35',
   },
   messageText: {
     fontSize: 15,
@@ -246,7 +246,7 @@ const styles = StyleSheet.create({
     color: '#FFF',
   },
   theirMessageText: {
-    color: '#4A5043',
+    color: '#FFFFFF',
   },
   timeText: {
     fontSize: 11,
@@ -265,27 +265,27 @@ const styles = StyleSheet.create({
     padding: 16,
     backgroundColor: '#FFF',
     borderTopWidth: 1,
-    borderTopColor: '#E6E3D6',
+    borderTopColor: '#2C2C35',
   },
   input: {
     flex: 1,
-    backgroundColor: '#F9F8F3',
+    backgroundColor: '#0F0F13',
     borderRadius: 20,
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 12,
     maxHeight: 100,
     fontSize: 15,
-    color: '#4A5043',
+    color: '#FFFFFF',
     marginRight: 12,
     borderWidth: 1,
-    borderColor: '#E6E3D6',
+    borderColor: '#2C2C35',
   },
   sendButton: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#5C6053',
+    backgroundColor: '#F0B576',
     justifyContent: 'center',
     alignItems: 'center',
   },

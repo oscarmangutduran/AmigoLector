@@ -144,7 +144,7 @@ export default function FriendsScreen() {
         <Text style={styles.userName}>{item.name} {item.lastName}</Text>
         <Text style={styles.userUsername}>{item.username || item.email}</Text>
       </View>
-      <Ionicons name="chatbubble-outline" size={24} color="#4A5043" />
+      <Ionicons name="chatbubble-outline" size={24} color="#FFFFFF" />
     </TouchableOpacity>
   );
 
@@ -186,7 +186,7 @@ export default function FriendsScreen() {
   if (isLoading) {
     return (
       <SafeAreaView style={styles.centerContainer}>
-        <ActivityIndicator size="large" color="#4A5043" />
+        <ActivityIndicator size="large" color="#FFFFFF" />
       </SafeAreaView>
     );
   }
@@ -198,7 +198,7 @@ export default function FriendsScreen() {
       </View>
 
       <View style={styles.searchContainer}>
-        <Ionicons name="search" size={20} color="#888" style={styles.searchIcon} />
+        <Ionicons name="search" size={20} color="#8A8A8E" style={styles.searchIcon} />
         <TextInput
           style={styles.searchInput}
           placeholder="Buscar por @usuario o nombre..."
@@ -208,7 +208,7 @@ export default function FriendsScreen() {
           returnKeyType="search"
           autoCapitalize="none"
         />
-        {isSearching && <ActivityIndicator size="small" color="#4A5043" style={{ marginLeft: 8 }} />}
+        {isSearching && <ActivityIndicator size="small" color="#FFFFFF" style={{ marginLeft: 8 }} />}
       </View>
 
       <FlatList
@@ -259,13 +259,13 @@ export default function FriendsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F9F8F3',
+    backgroundColor: '#0F0F13',
   },
   centerContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#F9F8F3',
+    backgroundColor: '#0F0F13',
   },
   header: {
     paddingHorizontal: 20,
@@ -273,12 +273,12 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
     backgroundColor: '#FFF',
     borderBottomWidth: 1,
-    borderBottomColor: '#E6E3D6',
+    borderBottomColor: '#2C2C35',
   },
   headerTitle: {
     fontSize: 28,
     fontWeight: 'bold',
-    color: '#4A5043',
+    color: '#FFFFFF',
     fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
   },
   searchContainer: {
@@ -290,7 +290,7 @@ const styles = StyleSheet.create({
     height: 50,
     borderRadius: 25,
     borderWidth: 1,
-    borderColor: '#E6E3D6',
+    borderColor: '#2C2C35',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
@@ -303,7 +303,7 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     fontSize: 16,
-    color: '#4A5043',
+    color: '#FFFFFF',
     ...(Platform.OS === 'web' && { outlineStyle: 'none' })
   },
   content: {
@@ -322,11 +322,11 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#4A5043',
+    color: '#FFFFFF',
     marginBottom: 12,
   },
   clearText: {
-    color: '#888',
+    color: '#8A8A8E',
     fontSize: 14,
   },
   userCard: {
@@ -337,13 +337,13 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#E6E3D6',
+    borderColor: '#2C2C35',
   },
   avatarPlaceholder: {
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#5C6053',
+    backgroundColor: '#F0B576',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -359,7 +359,7 @@ const styles = StyleSheet.create({
   userName: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#4A5043',
+    color: '#FFFFFF',
   },
   userUsername: {
     fontSize: 14,
@@ -369,7 +369,7 @@ const styles = StyleSheet.create({
   },
   userEmail: {
     fontSize: 13,
-    color: '#888',
+    color: '#8A8A8E',
     marginTop: 2,
   },
   addButton: {
@@ -408,18 +408,18 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFF',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#E6E3D6',
+    borderColor: '#2C2C35',
     borderStyle: 'dashed',
   },
   emptyText: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#4A5043',
+    color: '#FFFFFF',
     marginTop: 16,
   },
   emptySubText: {
     fontSize: 14,
-    color: '#888',
+    color: '#8A8A8E',
     marginTop: 8,
     textAlign: 'center',
   },

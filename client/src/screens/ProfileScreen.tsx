@@ -64,7 +64,7 @@ export default function ProfileScreen({ navigation }: any) {
   if (loading) {
     return (
       <SafeAreaView style={[styles.safeArea, { justifyContent: 'center', alignItems: 'center' }]}>
-        <ActivityIndicator size="large" color="#4A5043" />
+        <ActivityIndicator size="large" color="#FFFFFF" />
       </SafeAreaView>
     );
   }
@@ -75,7 +75,7 @@ export default function ProfileScreen({ navigation }: any) {
         <Text style={{ marginBottom: 20 }}>No se pudo cargar la información del usuario.</Text>
         <TouchableOpacity 
           onPress={handleLogout}
-          style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#F44336', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 16 }}
+          style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#E53935', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 16 }}
         >
           <Ionicons name="log-out-outline" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
           <Text style={{ color: '#FFFFFF', fontWeight: 'bold', fontSize: 14 }}>Cerrar Sesión</Text>
@@ -126,7 +126,7 @@ export default function ProfileScreen({ navigation }: any) {
           <View style={styles.shelfSectionCountContainer}>
              <Text style={styles.shelfSectionCount}>{books.length}</Text>
           </View>
-          <Ionicons name="chevron-forward" size={14} color="#888" style={{marginLeft: 4}}/>
+          <Ionicons name="chevron-forward" size={14} color="#8A8A8E" style={{marginLeft: 4}}/>
         </View>
         <View style={styles.shelfWrapper}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelfList}>
@@ -152,12 +152,12 @@ export default function ProfileScreen({ navigation }: any) {
         {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity>
-            <Ionicons name="book-outline" size={24} color="#4A5043" />
+            <Ionicons name="book-outline" size={24} color="#FFFFFF" />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Amigo Lector</Text>
           <TouchableOpacity 
             onPress={handleLogout}
-            style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#F44336', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16 }}
+            style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#E53935', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16 }}
           >
             <Ionicons name="log-out-outline" size={18} color="#FFFFFF" style={{ marginRight: 4 }} />
             <Text style={{ color: '#FFFFFF', fontWeight: 'bold', fontSize: 12 }}>Salir</Text>
@@ -167,7 +167,7 @@ export default function ProfileScreen({ navigation }: any) {
         {/* Perfil Header */}
         <View style={styles.profileHeader}>
           <Image 
-            source={{ uri: profile.profilePhoto || 'https://ui-avatars.com/api/?name=' + (profile.name || profile.username || 'User') + '&background=EBE9E1&color=4A5043' }} 
+            source={{ uri: profile.profilePhoto || 'https://ui-avatars.com/api/?name=' + (profile.name || profile.username || 'User') + '&background=141418&color=FFFFFF' }} 
             style={styles.avatar} 
           />
           <Text style={styles.name}>{profile.name || profile.username}</Text>
@@ -182,12 +182,12 @@ export default function ProfileScreen({ navigation }: any) {
         {/* Stats Row */}
         <View style={styles.statsRow}>
           <View style={styles.statCard}>
-            <Ionicons name="book-outline" size={28} color="#4A5043" style={styles.statIcon} />
+            <Ionicons name="book-outline" size={28} color="#FFFFFF" style={styles.statIcon} />
             <Text style={styles.statNumber}>{booksRead}</Text>
             <Text style={styles.statLabel}>LIBROS{"\n"}LEÍDOS</Text>
           </View>
           <View style={styles.statCard}>
-            <Ionicons name="library-outline" size={28} color="#4A5043" style={styles.statIcon} />
+            <Ionicons name="library-outline" size={28} color="#FFFFFF" style={styles.statIcon} />
             <Text style={styles.statNumber}>{pagesRead}</Text>
             <Text style={styles.statLabel}>PÁGINAS{"\n"}LEÍDAS</Text>
           </View>
@@ -227,7 +227,7 @@ export default function ProfileScreen({ navigation }: any) {
               ))}
             </View>
           ) : (
-            <Text style={{color: '#8A8A8A', fontStyle: 'italic'}}>Aún no has añadido géneros favoritos.</Text>
+            <Text style={{color: '#8A8A8E', fontStyle: 'italic'}}>Aún no has añadido géneros favoritos.</Text>
           )}
         </View>
 
@@ -238,11 +238,11 @@ export default function ProfileScreen({ navigation }: any) {
               <Ionicons name="library" size={24} color="#F48342" />
               <Text style={styles.bookshelfTitle}> Amigo Lector</Text>
             </View>
-            <Ionicons name="ellipsis-vertical" size={20} color="#888" />
+            <Ionicons name="ellipsis-vertical" size={20} color="#8A8A8E" />
           </View>
           
           {userBooks.length === 0 && (
-            <Text style={{color: '#888', fontStyle: 'italic', paddingBottom: 20}}>Tu estantería está vacía.</Text>
+            <Text style={{color: '#8A8A8E', fontStyle: 'italic', paddingBottom: 20}}>Tu estantería está vacía.</Text>
           )}
 
           {renderShelf('Leyendo', readingBooks, '#4CAF50')}
@@ -269,7 +269,7 @@ export default function ProfileScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#F9F8F3', // Crema
+    backgroundColor: '#0F0F13', // Crema
   },
   container: {
     paddingHorizontal: 20,
@@ -286,7 +286,7 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
     fontWeight: 'bold',
-    color: '#4A5043',
+    color: '#FFFFFF',
   },
   profileHeader: {
     alignItems: 'center',
@@ -302,31 +302,31 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: 'bold',
     fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
-    color: '#1C1C1C',
+    color: '#FFFFFF',
     marginBottom: 4,
   },
   username: {
     fontSize: 14,
-    color: '#8A8A8A',
+    color: '#8A8A8E',
     marginBottom: 12,
   },
   bio: {
     fontSize: 14,
     fontStyle: 'italic',
-    color: '#4A5043',
+    color: '#FFFFFF',
     textAlign: 'center',
     paddingHorizontal: 20,
     marginBottom: 16,
     lineHeight: 20,
   },
   editButton: {
-    backgroundColor: '#95AF9A',
+    backgroundColor: '#F0B576',
     paddingVertical: 8,
     paddingHorizontal: 24,
     borderRadius: 20,
   },
   editButtonText: {
-    color: '#4A5043',
+    color: '#FFFFFF',
     fontWeight: '600',
     fontSize: 13,
   },
@@ -337,13 +337,13 @@ const styles = StyleSheet.create({
   },
   statCard: {
     flex: 1,
-    backgroundColor: '#FCFBFA',
+    backgroundColor: '#1C1C22',
     borderRadius: 16,
     padding: 20,
     alignItems: 'center',
     marginHorizontal: 5,
     borderWidth: 1,
-    borderColor: '#EFEFEF',
+    borderColor: '#2C2C35',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
@@ -356,23 +356,23 @@ const styles = StyleSheet.create({
   statNumber: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#1C1C1C',
+    color: '#FFFFFF',
     marginBottom: 4,
   },
   statLabel: {
     fontSize: 10,
     fontWeight: '600',
-    color: '#8A8A8A',
+    color: '#8A8A8E',
     textAlign: 'center',
     letterSpacing: 1,
   },
   challengeCard: {
-    backgroundColor: '#FCFBFA',
+    backgroundColor: '#1C1C22',
     borderRadius: 16,
     padding: 20,
     marginBottom: 30,
     borderWidth: 1,
-    borderColor: '#EFEFEF',
+    borderColor: '#2C2C35',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
@@ -392,30 +392,30 @@ const styles = StyleSheet.create({
   challengeTitle: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#4A5043',
+    color: '#FFFFFF',
     marginLeft: 8,
     fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
   },
   challengeProgressText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#4A5043',
+    color: '#FFFFFF',
   },
   progressBarContainer: {
     height: 8,
-    backgroundColor: '#EBE9E1',
+    backgroundColor: '#141418',
     borderRadius: 4,
     marginBottom: 12,
     overflow: 'hidden',
   },
   progressBarFill: {
     height: '100%',
-    backgroundColor: '#95AF9A',
+    backgroundColor: '#F0B576',
     borderRadius: 4,
   },
   challengeSubtitle: {
     fontSize: 12,
-    color: '#8A8A8A',
+    color: '#8A8A8E',
   },
   sectionContainer: {
     marginBottom: 30,
@@ -424,7 +424,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: 'bold',
     fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
-    color: '#1C1C1C',
+    color: '#FFFFFF',
     marginBottom: 16,
   },
   tagsContainer: {
@@ -433,13 +433,13 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   tag: {
-    backgroundColor: '#EBE9E1',
+    backgroundColor: '#141418',
     paddingVertical: 6,
     paddingHorizontal: 16,
     borderRadius: 20,
   },
   tagText: {
-    color: '#4A5043',
+    color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '500',
   },
@@ -453,10 +453,10 @@ const styles = StyleSheet.create({
     aspectRatio: 2 / 3,
     borderRadius: 8,
     marginBottom: 16,
-    backgroundColor: '#EBE9E1',
+    backgroundColor: '#141418',
   },
   bookshelfContainer: {
-    backgroundColor: '#1C1B19', // Dark background for the shelf
+    backgroundColor: '#1C1C22', // Dark background for the shelf
     borderRadius: 24,
     paddingTop: 24,
     paddingHorizontal: 16,
@@ -523,10 +523,10 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 16,
-    backgroundColor: '#9A6B4C', // Brown wood color
+    backgroundColor: '#2C2C35', // Brown wood color
     borderRadius: 4,
     borderBottomWidth: 4,
-    borderBottomColor: '#6B4A33', // Shadow on wood
+    borderBottomColor: '#141418', // Shadow on wood
   },
   standingBook: {
     width: 45, // Book width
@@ -536,9 +536,9 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     overflow: 'hidden',
     borderLeftWidth: 1.5,
-    borderLeftColor: 'rgba(255,255,255,0.6)', // 3D highlight edge
+    borderLeftColor: 'rgba(255,255,255,0.2)', // 3D highlight edge
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.4)',
+    borderTopColor: 'rgba(255,255,255,0.1)',
     shadowColor: '#000',
     shadowOffset: { width: -2, height: 2 },
     shadowOpacity: 0.6,

@@ -109,7 +109,7 @@ export default function WallScreen({ navigation }: any) {
                   <Image source={{ uri: item.book.coverUrl }} style={styles.bookSnippetCover} />
                 ) : (
                   <View style={styles.bookSnippetCoverPlaceholder}>
-                    <Ionicons name="book-outline" size={24} color="#888" />
+                    <Ionicons name="book-outline" size={24} color="#8A8A8E" />
                   </View>
                 )}
                 <View style={styles.bookSnippetInfo}>
@@ -137,7 +137,7 @@ export default function WallScreen({ navigation }: any) {
                   <Image source={{ uri: item.book.coverUrl }} style={styles.bookSnippetCover} />
                 ) : (
                   <View style={styles.bookSnippetCoverPlaceholder}>
-                    <Ionicons name="book-outline" size={24} color="#888" />
+                    <Ionicons name="book-outline" size={24} color="#8A8A8E" />
                   </View>
                 )}
                 <View style={styles.bookSnippetInfo}>
@@ -165,7 +165,7 @@ export default function WallScreen({ navigation }: any) {
                   <Image source={{ uri: item.book.coverUrl }} style={styles.bookSnippetCover} />
                 ) : (
                   <View style={styles.bookSnippetCoverPlaceholder}>
-                    <Ionicons name="book-outline" size={24} color="#888" />
+                    <Ionicons name="book-outline" size={24} color="#8A8A8E" />
                   </View>
                 )}
                 <View style={styles.bookSnippetInfo}>
@@ -191,7 +191,7 @@ export default function WallScreen({ navigation }: any) {
       <View style={styles.feedItem}>
         <View style={styles.feedHeader}>
           <Image 
-            source={{ uri: item.user.profilePhoto || 'https://ui-avatars.com/api/?name=' + item.user.name + '&background=EBE9E1&color=4A5043' }} 
+            source={{ uri: item.user.profilePhoto || 'https://ui-avatars.com/api/?name=' + item.user.name + '&background=141418&color=FFFFFF' }} 
             style={styles.avatar} 
           />
           <View style={styles.feedHeaderInfo}>
@@ -207,7 +207,7 @@ export default function WallScreen({ navigation }: any) {
   if (loading) {
     return (
       <SafeAreaView style={[styles.safeArea, { justifyContent: 'center', alignItems: 'center' }]}>
-        <ActivityIndicator size="large" color="#4A5043" />
+        <ActivityIndicator size="large" color="#FFFFFF" />
       </SafeAreaView>
     );
   }
@@ -217,7 +217,7 @@ export default function WallScreen({ navigation }: any) {
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Amigo Lector</Text>
         <TouchableOpacity style={{ position: 'relative' }}>
-          <Ionicons name="notifications-outline" size={24} color="#4A5043" />
+          <Ionicons name="notifications-outline" size={24} color="#FFFFFF" />
           {notificationCount > 0 && (
             <View style={styles.badge}>
               <Text style={styles.badgeText}>
@@ -259,7 +259,7 @@ export default function WallScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#F9F8F3', // Crema
+    backgroundColor: '#0F0F13', // Crema
   },
   header: {
     flexDirection: 'row',
@@ -268,7 +268,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: Platform.OS === 'android' ? 40 : 20,
     paddingBottom: 20,
-    backgroundColor: '#F9F8F3',
+    backgroundColor: '#0F0F13',
     borderBottomWidth: 1,
     borderBottomColor: '#EBE9E1',
   },
@@ -276,13 +276,13 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
     fontWeight: 'bold',
-    color: '#4A5043',
+    color: '#FFFFFF',
   },
   badge: {
     position: 'absolute',
     top: -4,
     right: -4,
-    backgroundColor: '#F44336',
+    backgroundColor: '#E53935',
     borderRadius: 10,
     minWidth: 18,
     height: 18,
@@ -302,7 +302,7 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   feedItem: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#1C1C22',
     borderRadius: 16,
     padding: 16,
     marginBottom: 16,
@@ -312,7 +312,7 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
     borderWidth: 1,
-    borderColor: '#EFEFEF',
+    borderColor: '#2C2C35',
   },
   feedHeader: {
     flexDirection: 'row',
@@ -330,7 +330,7 @@ const styles = StyleSheet.create({
   },
   timeAgo: {
     fontSize: 12,
-    color: '#8A8A8A',
+    color: '#8A8A8E',
   },
   activityContentRow: {
     flexDirection: 'row',
@@ -345,7 +345,7 @@ const styles = StyleSheet.create({
   activityText: {
     flex: 1,
     fontSize: 15,
-    color: '#1C1C1C',
+    color: '#FFFFFF',
     lineHeight: 22,
   },
   boldText: {
@@ -356,7 +356,7 @@ const styles = StyleSheet.create({
   },
   bookSnippet: {
     flexDirection: 'row',
-    backgroundColor: '#F9F8F3',
+    backgroundColor: '#0F0F13',
     borderRadius: 12,
     padding: 12,
     marginTop: 12,
@@ -366,13 +366,13 @@ const styles = StyleSheet.create({
     width: 40,
     height: 60,
     borderRadius: 4,
-    backgroundColor: '#EBE9E1',
+    backgroundColor: '#141418',
   },
   bookSnippetCoverPlaceholder: {
     width: 40,
     height: 60,
     borderRadius: 4,
-    backgroundColor: '#EBE9E1',
+    backgroundColor: '#141418',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -384,12 +384,12 @@ const styles = StyleSheet.create({
   bookSnippetTitle: {
     fontSize: 15,
     fontWeight: 'bold',
-    color: '#1C1C1C',
+    color: '#FFFFFF',
     marginBottom: 4,
   },
   bookSnippetAuthor: {
     fontSize: 13,
-    color: '#8A8A8A',
+    color: '#8A8A8E',
   },
   emptyContainer: {
     flex: 1,
@@ -400,25 +400,25 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#4A5043',
+    color: '#FFFFFF',
     marginTop: 16,
     marginBottom: 8,
   },
   emptyText: {
     fontSize: 15,
-    color: '#8A8A8A',
+    color: '#8A8A8E',
     textAlign: 'center',
     marginBottom: 24,
     lineHeight: 22,
   },
   addFriendsButton: {
-    backgroundColor: '#95AF9A',
+    backgroundColor: '#F0B576',
     paddingVertical: 12,
     paddingHorizontal: 24,
     borderRadius: 24,
   },
   addFriendsButtonText: {
-    color: '#4A5043',
+    color: '#FFFFFF',
     fontWeight: 'bold',
     fontSize: 15,
   }

@@ -73,7 +73,7 @@ export default function ResetPasswordScreen({ route, navigation }: any) {
               <TextInput 
                 style={styles.input} 
                 placeholder="123456"
-                placeholderTextColor="#888"
+                placeholderTextColor="#8A8A8E"
                 keyboardType="numeric"
                 maxLength={6}
                 value={code}
@@ -87,7 +87,7 @@ export default function ResetPasswordScreen({ route, navigation }: any) {
                 <TextInput 
                   style={styles.passwordInput} 
                   placeholder="••••••••"
-                  placeholderTextColor="#888"
+                  placeholderTextColor="#8A8A8E"
                   secureTextEntry={!showPassword}
                   value={newPassword}
                   onChangeText={setNewPassword}
@@ -132,7 +132,7 @@ export default function ResetPasswordScreen({ route, navigation }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F9F8F3', 
+    backgroundColor: '#0F0F13', 
   },
   keyboardView: {
     flex: 1,
@@ -147,12 +147,12 @@ const styles = StyleSheet.create({
     marginBottom: 40,
   },
   iconContainer: {
-    backgroundColor: '#EBE9E1',
+    backgroundColor: '#141418',
     padding: 16,
     borderRadius: 16,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#E0DDCE',
+    borderColor: '#2C2C35',
   },
   iconText: {
     fontSize: 32,
@@ -160,12 +160,12 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 32,
     fontWeight: 'bold',
-    color: '#4A5043',
+    color: '#FFFFFF',
     fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
     marginBottom: 8,
   },
   subtitle: {
-    color: '#5C6053',
+    color: '#8A8A8E',
     fontSize: 15,
   },
   formContainer: {
@@ -175,33 +175,33 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   label: {
-    color: '#4A5043',
+    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '600',
     marginBottom: 8,
     marginLeft: 4,
   },
   input: {
-    backgroundColor: '#F2F0E6',
+    backgroundColor: '#141418',
     borderWidth: 1,
-    borderColor: '#E6E3D6',
+    borderColor: '#2C2C35',
     borderRadius: 12,
     padding: 16,
-    color: '#4A5043',
+    color: '#FFFFFF',
     fontSize: 16,
   },
   passwordContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F2F0E6',
+    backgroundColor: '#141418',
     borderWidth: 1,
-    borderColor: '#E6E3D6',
+    borderColor: '#2C2C35',
     borderRadius: 12,
   },
   passwordInput: {
     flex: 1,
     padding: 16,
-    color: '#4A5043',
+    color: '#FFFFFF',
     fontSize: 16,
   },
   eyeIconContainer: {
@@ -211,7 +211,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
   },
   button: {
-    backgroundColor: '#5C6053',
+    backgroundColor: '#F0B576',
     padding: 18,
     borderRadius: 12,
     alignItems: 'center',
@@ -225,8 +225,7 @@ const styles = StyleSheet.create({
   buttonDisabled: {
     opacity: 0.7,
   },
-  buttonText: {
-    color: '#FFFFFF',
+  buttonText: { color: '#1A1A1A',
     fontSize: 16,
     fontWeight: '600',
   },
@@ -249,7 +248,7 @@ const styles = StyleSheet.create({
     marginTop: 40,
   },
   linkText: {
-    color: '#5C6053',
+    color: '#8A8A8E',
     fontSize: 15,
     fontWeight: 'bold'
   },

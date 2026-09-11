@@ -119,7 +119,7 @@ export default function EditProfileScreen({ navigation, route }: any) {
         <ScrollView contentContainerStyle={styles.container}>
           <View style={styles.header}>
             <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-              <Ionicons name="arrow-back" size={24} color="#4A5043" />
+              <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
             </TouchableOpacity>
             <Text style={styles.headerTitle}>Editar Perfil</Text>
             <View style={{ width: 24 }} />
@@ -132,7 +132,7 @@ export default function EditProfileScreen({ navigation, route }: any) {
                   <Image source={{ uri: profilePhoto }} style={styles.photo} />
                 ) : (
                   <View style={styles.photoPlaceholder}>
-                    <Ionicons name="camera-outline" size={40} color="#888" />
+                    <Ionicons name="camera-outline" size={40} color="#8A8A8E" />
                   </View>
                 )}
                 <Text style={styles.changePhotoText}>Cambiar foto</Text>
@@ -144,7 +144,7 @@ export default function EditProfileScreen({ navigation, route }: any) {
               <TextInput 
                 style={styles.input} 
                 placeholder="Tu nombre"
-                placeholderTextColor="#888"
+                placeholderTextColor="#8A8A8E"
                 value={name}
                 onChangeText={setName}
               />
@@ -155,7 +155,7 @@ export default function EditProfileScreen({ navigation, route }: any) {
               <TextInput 
                 style={[styles.input, styles.textArea]} 
                 placeholder="Escribe algo sobre ti..."
-                placeholderTextColor="#888"
+                placeholderTextColor="#8A8A8E"
                 multiline
                 numberOfLines={3}
                 value={bio}
@@ -168,7 +168,7 @@ export default function EditProfileScreen({ navigation, route }: any) {
               <TextInput 
                 style={styles.input} 
                 placeholder="Ej. 50"
-                placeholderTextColor="#888"
+                placeholderTextColor="#8A8A8E"
                 keyboardType="numeric"
                 value={readingChallengeGoal}
                 onChangeText={setReadingChallengeGoal}
@@ -180,7 +180,7 @@ export default function EditProfileScreen({ navigation, route }: any) {
               <TextInput 
                 style={styles.input} 
                 placeholder="Fantasía, Misterio, Ciencia Ficción"
-                placeholderTextColor="#888"
+                placeholderTextColor="#8A8A8E"
                 value={favoriteGenres}
                 onChangeText={setFavoriteGenres}
               />
@@ -237,7 +237,7 @@ export default function EditProfileScreen({ navigation, route }: any) {
             <Text style={[styles.modalTitle, { color: '#F44336' }]}>Error</Text>
             <Text style={styles.modalText}>{errorMessage}</Text>
             <TouchableOpacity 
-              style={[styles.modalButton, { backgroundColor: '#F44336' }]}
+              style={[styles.modalButton, { backgroundColor: '#E53935' }]}
               onPress={() => setShowErrorModal(false)}
             >
               <Text style={[styles.modalButtonText, { color: '#FFF' }]}>Aceptar</Text>
@@ -265,7 +265,7 @@ export default function EditProfileScreen({ navigation, route }: any) {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#F9F8F3', // Crema
+    backgroundColor: '#0F0F13', // Crema
   },
   keyboardView: {
     flex: 1,
@@ -289,7 +289,7 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
     fontWeight: 'bold',
-    color: '#4A5043',
+    color: '#FFFFFF',
   },
   formContainer: {
     width: '100%',
@@ -307,12 +307,12 @@ const styles = StyleSheet.create({
     width: 100,
     height: 100,
     borderRadius: 50,
-    backgroundColor: '#EBE9E1',
+    backgroundColor: '#141418',
     justifyContent: 'center',
     alignItems: 'center',
   },
   changePhotoText: {
-    color: '#4A5043',
+    color: '#FFFFFF',
     fontWeight: '600',
     fontSize: 14,
     marginTop: 8,
@@ -322,19 +322,19 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   label: {
-    color: '#4A5043',
+    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '600',
     marginBottom: 8,
     marginLeft: 4,
   },
   input: {
-    backgroundColor: '#F2F0E6',
+    backgroundColor: '#141418',
     borderWidth: 1,
-    borderColor: '#E6E3D6',
+    borderColor: '#2C2C35',
     borderRadius: 12,
     padding: 16,
-    color: '#4A5043',
+    color: '#FFFFFF',
     fontSize: 16,
   },
   textArea: {
@@ -353,8 +353,7 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
   },
-  saveButtonText: {
-    color: '#FFFFFF',
+  saveButtonText: { color: '#1A1A1A',
     fontSize: 16,
     fontWeight: '600',
   },
@@ -366,7 +365,7 @@ const styles = StyleSheet.create({
   },
   modalContent: {
     width: '80%',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#1C1C22',
     borderRadius: 24,
     padding: 30,
     alignItems: 'center',
@@ -382,17 +381,17 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 22,
     fontWeight: 'bold',
-    color: '#1C1C1C',
+    color: '#FFFFFF',
     marginBottom: 8,
   },
   modalText: {
     fontSize: 16,
-    color: '#5C6053',
+    color: '#8A8A8E',
     textAlign: 'center',
     marginBottom: 24,
   },
   modalButton: {
-    backgroundColor: '#95AF9A',
+    backgroundColor: '#F0B576',
     paddingVertical: 12,
     paddingHorizontal: 32,
     borderRadius: 20,
@@ -400,7 +399,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modalButtonText: {
-    color: '#4A5043',
+    color: '#FFFFFF',
     fontWeight: 'bold',
     fontSize: 16,
   },

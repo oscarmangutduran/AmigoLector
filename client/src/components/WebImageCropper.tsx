@@ -120,13 +120,13 @@ const styles = StyleSheet.create({
     borderTopColor: '#333',
   },
   saveBtn: {
-    backgroundColor: '#95AF9A',
+    backgroundColor: '#F0B576',
     paddingVertical: 14,
     paddingHorizontal: 30,
     borderRadius: 12,
   },
   saveBtnText: {
-    color: '#4A5043',
+    color: '#FFFFFF',
     fontWeight: 'bold',
     fontSize: 16,
   },

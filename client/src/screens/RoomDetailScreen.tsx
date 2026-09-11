@@ -153,7 +153,7 @@ export default function RoomDetailScreen({ route, navigation }: any) {
   if (loading || !room) {
     return (
       <SafeAreaView style={[styles.safeArea, { justifyContent: 'center', alignItems: 'center' }]}>
-        <ActivityIndicator size="large" color="#4A5043" />
+        <ActivityIndicator size="large" color="#FFFFFF" />
       </SafeAreaView>
     );
   }
@@ -162,13 +162,13 @@ export default function RoomDetailScreen({ route, navigation }: any) {
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.headerButton}>
-          <Ionicons name="arrow-back" size={24} color="#4A5043" />
+          <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
         </TouchableOpacity>
         <Text style={styles.headerTitle} numberOfLines={1}>{room.name}</Text>
         
         <View style={styles.headerRight}>
           <TouchableOpacity onPress={openInviteModal} style={styles.headerButton}>
-            <Ionicons name="person-add" size={22} color="#4A5043" />
+            <Ionicons name="person-add" size={22} color="#FFFFFF" />
           </TouchableOpacity>
           {room.isCreator && (
             <TouchableOpacity onPress={handleDeleteRoom} style={styles.headerButton}>
@@ -200,9 +200,9 @@ export default function RoomDetailScreen({ route, navigation }: any) {
             <Text style={styles.modalSubtitle}>Selecciona un amigo para enviarle una invitación.</Text>
             
             {loadingFriends ? (
-              <ActivityIndicator size="small" color="#4A5043" style={{ marginVertical: 20 }} />
+              <ActivityIndicator size="small" color="#FFFFFF" style={{ marginVertical: 20 }} />
             ) : friends.length === 0 ? (
-              <Text style={{ textAlign: 'center', color: '#888', marginVertical: 20 }}>No tienes amigos agregados.</Text>
+              <Text style={{ textAlign: 'center', color: '#8A8A8E', marginVertical: 20 }}>No tienes amigos agregados.</Text>
             ) : (
               <FlatList
                 data={friends}
@@ -244,32 +244,32 @@ export default function RoomDetailScreen({ route, navigation }: any) {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#F9F8F3' },
+  safeArea: { flex: 1, backgroundColor: '#0F0F13' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 20,
     paddingTop: Platform.OS === 'android' ? 40 : 20,
     paddingBottom: 20,
-    backgroundColor: '#F9F8F3',
+    backgroundColor: '#0F0F13',
     borderBottomWidth: 1,
     borderBottomColor: '#EBE9E1',
   },
   headerButton: { padding: 8, marginHorizontal: -4 },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  headerTitle: { flex: 1, fontSize: 20, fontWeight: 'bold', color: '#4A5043', marginHorizontal: 12 },
+  headerTitle: { flex: 1, fontSize: 20, fontWeight: 'bold', color: '#FFFFFF', marginHorizontal: 12 },
   
   content: { padding: 20, flex: 1 },
   infoCard: { backgroundColor: '#FFF', padding: 16, borderRadius: 12, marginBottom: 24, borderWidth: 1, borderColor: '#EBE9E1' },
-  infoDesc: { color: '#5C6053', fontSize: 14, lineHeight: 20 },
+  infoDesc: { color: '#8A8A8E', fontSize: 14, lineHeight: 20 },
   
-  sectionTitle: { fontSize: 18, fontWeight: 'bold', color: '#1C1C1C', marginBottom: 12 },
+  sectionTitle: { fontSize: 18, fontWeight: 'bold', color: '#FFFFFF', marginBottom: 12 },
   
   memberCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFF', padding: 12, borderRadius: 12, marginBottom: 8 },
-  memberAvatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#95AF9A', justifyContent: 'center', alignItems: 'center', marginRight: 12 },
+  memberAvatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#F0B576', justifyContent: 'center', alignItems: 'center', marginRight: 12 },
   memberAvatarText: { color: '#FFF', fontWeight: 'bold', fontSize: 16 },
-  memberName: { fontSize: 15, fontWeight: '600', color: '#1C1C1C' },
-  memberRole: { fontSize: 12, color: '#888' },
+  memberName: { fontSize: 15, fontWeight: '600', color: '#FFFFFF' },
+  memberRole: { fontSize: 12, color: '#8A8A8E' },
   
   friendItem: {
     flexDirection: 'row',
@@ -282,12 +282,12 @@ const styles = StyleSheet.create({
   // Modal
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 },
   modalContent: { backgroundColor: '#FFF', borderRadius: 20, padding: 24 },
-  modalTitle: { fontSize: 20, fontWeight: 'bold', color: '#4A5043', marginBottom: 8 },
-  modalSubtitle: { fontSize: 14, color: '#888', marginBottom: 20 },
-  input: { backgroundColor: '#F2F0E6', borderRadius: 12, padding: 16, marginBottom: 20, fontSize: 16 },
+  modalTitle: { fontSize: 20, fontWeight: 'bold', color: '#FFFFFF', marginBottom: 8 },
+  modalSubtitle: { fontSize: 14, color: '#8A8A8E', marginBottom: 20 },
+  input: { backgroundColor: '#141418', borderRadius: 12, padding: 16, marginBottom: 20, fontSize: 16 },
   modalButtons: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 },
   btnCancelModal: { padding: 12 },
-  btnCancelText: { color: '#888', fontWeight: 'bold' },
+  btnCancelText: { color: '#8A8A8E', fontWeight: 'bold' },
   btnSaveModal: { backgroundColor: '#4A5043', paddingVertical: 12, paddingHorizontal: 24, borderRadius: 12 },
   btnSaveText: { color: '#FFF', fontWeight: 'bold' }
 });

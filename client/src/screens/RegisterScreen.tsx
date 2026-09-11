@@ -106,7 +106,7 @@ export default function RegisterScreen({ navigation }: any) {
                 <TextInput 
                   style={styles.input} 
                   placeholder="Juan"
-                  placeholderTextColor="#888"
+                  placeholderTextColor="#8A8A8E"
                   value={formData.name}
                   onChangeText={(t) => setFormData({...formData, name: t})}
                 />
@@ -116,7 +116,7 @@ export default function RegisterScreen({ navigation }: any) {
                 <TextInput 
                   style={styles.input} 
                   placeholder="Pérez"
-                  placeholderTextColor="#888"
+                  placeholderTextColor="#8A8A8E"
                   value={formData.lastName}
                   onChangeText={(t) => setFormData({...formData, lastName: t})}
                 />
@@ -128,7 +128,7 @@ export default function RegisterScreen({ navigation }: any) {
               <TextInput 
                 style={styles.input} 
                 placeholder="@juanperez"
-                placeholderTextColor="#888"
+                placeholderTextColor="#8A8A8E"
                 autoCapitalize="none"
                 value={formData.username}
                 onChangeText={(t) => setFormData({...formData, username: t})}
@@ -140,7 +140,7 @@ export default function RegisterScreen({ navigation }: any) {
               <TextInput 
                 style={styles.input} 
                 placeholder="tucorreo@ejemplo.com"
-                placeholderTextColor="#888"
+                placeholderTextColor="#8A8A8E"
                 autoCapitalize="none"
                 keyboardType="email-address"
                 value={formData.email}
@@ -153,7 +153,7 @@ export default function RegisterScreen({ navigation }: any) {
               <TextInput 
                 style={styles.input} 
                 placeholder="Ej. Madrid, España"
-                placeholderTextColor="#888"
+                placeholderTextColor="#8A8A8E"
                 value={formData.location}
                 onChangeText={(t) => setFormData({...formData, location: t})}
               />
@@ -165,7 +165,7 @@ export default function RegisterScreen({ navigation }: any) {
                 <TextInput 
                   style={styles.passwordInput} 
                   placeholder="••••••••"
-                  placeholderTextColor="#888"
+                  placeholderTextColor="#8A8A8E"
                   secureTextEntry={!showPassword}
                   value={formData.password}
                   onChangeText={(t) => setFormData({...formData, password: t})}
@@ -207,7 +207,7 @@ export default function RegisterScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F9F8F3', 
+    backgroundColor: '#0F0F13', 
   },
   keyboardView: {
     flex: 1,
@@ -227,7 +227,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   subtitle: {
-    color: '#5C6053',
+    color: '#8A8A8E',
     fontSize: 15,
   },
   photoContainer: {
@@ -245,25 +245,25 @@ const styles = StyleSheet.create({
     width: 100,
     height: 100,
     borderRadius: 50,
-    backgroundColor: '#EBE9E1',
+    backgroundColor: '#141418',
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#E0DDCE',
+    borderColor: '#2C2C35',
   },
   photo: {
     width: 100,
     height: 100,
     borderRadius: 50,
     borderWidth: 2,
-    borderColor: '#E0DDCE',
+    borderColor: '#2C2C35',
   },
   photoIcon: {
     fontSize: 32,
   },
   photoLabel: {
     marginTop: 8,
-    color: '#5C6053',
+    color: '#8A8A8E',
     fontSize: 13,
   },
   formContainer: {
@@ -277,33 +277,33 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   label: {
-    color: '#4A5043',
+    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '600',
     marginBottom: 8,
     marginLeft: 4,
   },
   input: {
-    backgroundColor: '#F2F0E6',
+    backgroundColor: '#141418',
     borderWidth: 1,
-    borderColor: '#E6E3D6',
+    borderColor: '#2C2C35',
     borderRadius: 12,
     padding: 16,
-    color: '#4A5043',
+    color: '#FFFFFF',
     fontSize: 16,
   },
   passwordContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F2F0E6',
+    backgroundColor: '#141418',
     borderWidth: 1,
-    borderColor: '#E6E3D6',
+    borderColor: '#2C2C35',
     borderRadius: 12,
   },
   passwordInput: {
     flex: 1,
     padding: 16,
-    color: '#4A5043',
+    color: '#FFFFFF',
     fontSize: 16,
   },
   eyeIconContainer: {
@@ -313,7 +313,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
   },
   registerButton: {
-    backgroundColor: '#5C6053',
+    backgroundColor: '#F0B576',
     padding: 18,
     borderRadius: 12,
     alignItems: 'center',
@@ -327,8 +327,7 @@ const styles = StyleSheet.create({
   registerButtonDisabled: {
     opacity: 0.7,
   },
-  registerButtonText: {
-    color: '#FFFFFF',
+  registerButtonText: { color: '#1A1A1A',
     fontSize: 16,
     fontWeight: '600',
   },
@@ -340,11 +339,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
   },
   footerText: {
-    color: '#5C6053',
+    color: '#8A8A8E',
     fontSize: 15,
   },
   loginLink: {
-    color: '#4A5043',
+    color: '#FFFFFF',
     fontSize: 15,
     fontWeight: 'bold',
   },

@@ -34,12 +34,12 @@ export default function MainTabNavigator() {
 
           return <Ionicons name={iconName} size={size} color={color} />;
         },
-        tabBarActiveTintColor: '#5C6053', // Verde oliva para la pestaña activa
-        tabBarInactiveTintColor: '#A0A0A0', // Gris para las inactivas
+        tabBarActiveTintColor: '#F0B576',
+        tabBarInactiveTintColor: '#66666E',
         tabBarStyle: {
-          backgroundColor: '#FFFFFF',
+          backgroundColor: '#1C1C22',
           borderTopWidth: 1,
-          borderTopColor: '#E6E3D6',
+          borderTopColor: '#2C2C35',
           height: 60,
           paddingBottom: 8,
           paddingTop: 8,

@@ -165,7 +165,7 @@ export default function RoomsScreen({ navigation }: any) {
   if (loading) {
     return (
       <SafeAreaView style={[styles.safeArea, { justifyContent: 'center', alignItems: 'center' }]}>
-        <ActivityIndicator size="large" color="#4A5043" />
+        <ActivityIndicator size="large" color="#FFFFFF" />
       </SafeAreaView>
     );
   }
@@ -258,24 +258,24 @@ export default function RoomsScreen({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#F9F8F3' },
+  safeArea: { flex: 1, backgroundColor: '#0F0F13' },
   header: {
     paddingHorizontal: 20,
     paddingTop: Platform.OS === 'android' ? 40 : 20,
     paddingBottom: 20,
-    backgroundColor: '#F9F8F3',
+    backgroundColor: '#0F0F13',
     borderBottomWidth: 1,
     borderBottomColor: '#EBE9E1',
   },
   headerTitle: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#4A5043',
+    color: '#FFFFFF',
     fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
   },
   listContainer: { padding: 20, paddingBottom: 100 },
-  sectionTitle: { fontSize: 18, fontWeight: 'bold', color: '#1C1C1C', marginBottom: 12, marginTop: 10 },
-  emptyText: { color: '#888', fontStyle: 'italic', textAlign: 'center', marginTop: 20 },
+  sectionTitle: { fontSize: 18, fontWeight: 'bold', color: '#FFFFFF', marginBottom: 12, marginTop: 10 },
+  emptyText: { color: '#8A8A8E', fontStyle: 'italic', textAlign: 'center', marginTop: 20 },
   
   // Invitations
   invitationsSection: { marginBottom: 20 },
@@ -288,13 +288,13 @@ const styles = StyleSheet.create({
     borderColor: '#F48342',
   },
   inviteInfo: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
-  inviteTitle: { fontSize: 15, fontWeight: 'bold', color: '#4A5043' },
-  inviteSubtitle: { fontSize: 13, color: '#888' },
+  inviteTitle: { fontSize: 15, fontWeight: 'bold', color: '#FFFFFF' },
+  inviteSubtitle: { fontSize: 13, color: '#8A8A8E' },
   inviteActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 },
   btnReject: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 8, backgroundColor: '#F5F5F5' },
   btnRejectText: { color: '#F44336', fontWeight: 'bold' },
-  btnAccept: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 8, backgroundColor: '#95AF9A' },
-  btnAcceptText: { color: '#4A5043', fontWeight: 'bold' },
+  btnAccept: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 8, backgroundColor: '#F0B576' },
+  btnAcceptText: { color: '#FFFFFF', fontWeight: 'bold' },
 
   // Rooms
   roomCard: {
@@ -310,10 +310,10 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
   },
-  roomIcon: { width: 50, height: 50, borderRadius: 25, backgroundColor: '#EBE9E1', justifyContent: 'center', alignItems: 'center' },
+  roomIcon: { width: 50, height: 50, borderRadius: 25, backgroundColor: '#141418', justifyContent: 'center', alignItems: 'center' },
   roomInfo: { flex: 1, marginLeft: 16 },
-  roomName: { fontSize: 16, fontWeight: 'bold', color: '#1C1C1C', marginBottom: 4 },
-  roomDesc: { fontSize: 13, color: '#888', marginBottom: 4 },
+  roomName: { fontSize: 16, fontWeight: 'bold', color: '#FFFFFF', marginBottom: 4 },
+  roomDesc: { fontSize: 13, color: '#8A8A8E', marginBottom: 4 },
   roomMembers: { fontSize: 12, color: '#95AF9A', fontWeight: '600' },
 
   // FAB
@@ -337,11 +337,11 @@ const styles = StyleSheet.create({
   // Modal
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 },
   modalContent: { backgroundColor: '#FFF', borderRadius: 20, padding: 24 },
-  modalTitle: { fontSize: 20, fontWeight: 'bold', color: '#4A5043', marginBottom: 20 },
-  input: { backgroundColor: '#F2F0E6', borderRadius: 12, padding: 16, marginBottom: 16, fontSize: 16 },
+  modalTitle: { fontSize: 20, fontWeight: 'bold', color: '#FFFFFF', marginBottom: 20 },
+  input: { backgroundColor: '#141418', borderRadius: 12, padding: 16, marginBottom: 16, fontSize: 16 },
   modalButtons: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 10 },
   btnCancelModal: { padding: 12 },
-  btnCancelText: { color: '#888', fontWeight: 'bold' },
+  btnCancelText: { color: '#8A8A8E', fontWeight: 'bold' },
   btnSaveModal: { backgroundColor: '#4A5043', paddingVertical: 12, paddingHorizontal: 24, borderRadius: 12 },
   btnSaveText: { color: '#FFF', fontWeight: 'bold' }
 });

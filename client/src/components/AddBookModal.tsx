@@ -204,7 +204,7 @@ export default function AddBookModal({ visible, onClose, onSuccess, userToken }:
           <View style={styles.modalHeader}>
             {selectedBook && (
               <TouchableOpacity onPress={() => setSelectedBook(null)} style={styles.backButton}>
-                <Ionicons name="arrow-back" size={24} color="#4A5043" />
+                <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
               </TouchableOpacity>
             )}
             <Text style={styles.modalTitle}>
@@ -218,7 +218,7 @@ export default function AddBookModal({ visible, onClose, onSuccess, userToken }:
           {!selectedBook ? (
             <View style={styles.searchContainer}>
               <View style={styles.searchBar}>
-                <Ionicons name="search" size={20} color="#888" style={styles.searchIcon} />
+                <Ionicons name="search" size={20} color="#8A8A8E" style={styles.searchIcon} />
                 <TextInput 
                   style={[styles.searchInput, Platform.OS === 'web' && { outlineStyle: 'none' } as any]} 
                   value={query} 
@@ -230,7 +230,7 @@ export default function AddBookModal({ visible, onClose, onSuccess, userToken }:
                 />
                 {query.length > 0 && (
                   <TouchableOpacity onPress={() => setQuery('')}>
-                    <Ionicons name="close-circle" size={20} color="#888" />
+                    <Ionicons name="close-circle" size={20} color="#8A8A8E" />
                   </TouchableOpacity>
                 )}
               </View>
@@ -241,7 +241,7 @@ export default function AddBookModal({ visible, onClose, onSuccess, userToken }:
 
               {isSearching ? (
                 <View style={styles.loadingContainer}>
-                  <ActivityIndicator size="large" color="#4A5043" />
+                  <ActivityIndicator size="large" color="#FFFFFF" />
                 </View>
               ) : (
                 <FlatList
@@ -343,7 +343,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: '#F9F8F3',
+    backgroundColor: '#0F0F13',
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 24,
@@ -361,12 +361,12 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#4A5043',
+    color: '#FFFFFF',
     flex: 1,
   },
   closeButton: {
     fontSize: 24,
-    color: '#888',
+    color: '#8A8A8E',
     padding: 8,
   },
   searchContainer: {
@@ -375,9 +375,9 @@ const styles = StyleSheet.create({
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#1C1C22',
     borderWidth: 1,
-    borderColor: '#E6E3D6',
+    borderColor: '#2C2C35',
     borderRadius: 12,
     paddingHorizontal: 12,
     marginBottom: 12,
@@ -392,7 +392,7 @@ const styles = StyleSheet.create({
     color: '#333',
   },
   searchButton: {
-    backgroundColor: '#5C6053',
+    backgroundColor: '#F0B576',
     padding: 14,
     borderRadius: 12,
     alignItems: 'center',
@@ -414,24 +414,24 @@ const styles = StyleSheet.create({
   searchResultItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#1C1C22',
     padding: 12,
     borderRadius: 12,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#E6E3D6',
+    borderColor: '#2C2C35',
   },
   resultCover: {
     width: 50,
     height: 75,
     borderRadius: 4,
-    backgroundColor: '#F2F0E6',
+    backgroundColor: '#141418',
   },
   resultCoverPlaceholder: {
     width: 50,
     height: 75,
     borderRadius: 4,
-    backgroundColor: '#F2F0E6',
+    backgroundColor: '#141418',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -443,16 +443,16 @@ const styles = StyleSheet.create({
   resultTitle: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#4A5043',
+    color: '#FFFFFF',
     marginBottom: 4,
   },
   resultAuthor: {
     fontSize: 14,
-    color: '#888',
+    color: '#8A8A8E',
   },
   emptyText: {
     textAlign: 'center',
-    color: '#888',
+    color: '#8A8A8E',
     marginTop: 20,
   },
   confirmContainer: {
@@ -462,11 +462,11 @@ const styles = StyleSheet.create({
   selectedBookInfo: {
     flexDirection: 'row',
     marginBottom: 24,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#1C1C22',
     padding: 16,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#E6E3D6',
+    borderColor: '#2C2C35',
   },
   selectedCover: {
     width: 80,
@@ -474,7 +474,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   selectedCoverPlaceholder: {
-    backgroundColor: '#F2F0E6',
+    backgroundColor: '#141418',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -485,12 +485,12 @@ const styles = StyleSheet.create({
   selectedTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#4A5043',
+    color: '#FFFFFF',
     marginBottom: 4,
   },
   selectedAuthor: {
     fontSize: 14,
-    color: '#888',
+    color: '#8A8A8E',
     marginBottom: 8,
   },
   selectedDescription: {
@@ -502,7 +502,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   label: {
-    color: '#4A5043',
+    color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '600',
     marginBottom: 12,
@@ -515,19 +515,19 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 12,
     borderWidth: 1,
-    borderColor: '#E6E3D6',
+    borderColor: '#2C2C35',
     borderRadius: 10,
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#1C1C22',
   },
   statusButtonActive: {
-    backgroundColor: '#5C6053',
+    backgroundColor: '#F0B576',
     borderColor: '#5C6053',
   },
   statusText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#4A5043',
+    color: '#FFFFFF',
   },
   statusTextActive: {
     color: '#FFFFFF',
@@ -539,7 +539,7 @@ const styles = StyleSheet.create({
   ratingLabel: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#4A5043',
+    color: '#FFFFFF',
     marginBottom: 8,
   },
   starsRow: {
@@ -578,7 +578,7 @@ const styles = StyleSheet.create({
     marginTop: 'auto',
     paddingTop: 16,
     borderTopWidth: 1,
-    borderTopColor: '#E6E3D6',
+    borderTopColor: '#2C2C35',
   },
   submitButton: {
     backgroundColor: '#4A5043',

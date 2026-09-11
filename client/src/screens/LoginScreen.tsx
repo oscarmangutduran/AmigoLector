@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, KeyboardAvoidingView, Platform, Alert, ScrollView, Image, StatusBar } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, KeyboardAvoidingView, Platform, Alert, ScrollView, ImageBackground, StatusBar } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
 import { useAuthRequest, makeRedirectUri, ResponseType } from 'expo-auth-session';
@@ -124,116 +124,130 @@ export default function LoginScreen({ navigation }: any) {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" />
-      <KeyboardAvoidingView 
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.keyboardView}
-      >
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-          
-          <View style={styles.card}>
-            <View style={styles.header}>
-              <View style={styles.logoContainer}>
-                <MaterialCommunityIcons name="hexagon-outline" size={32} color="#F0B576" />
-              </View>
-              <Text style={styles.title}>Iniciar Sesión</Text>
-              <Text style={styles.subtitle}>Ingresa a tu cuenta para continuar</Text>
-            </View>
-
-            <View style={styles.formContainer}>
-              <View style={styles.inputGroup}>
-                <Text style={styles.label}>Correo Electrónico</Text>
-                <View style={styles.inputContainer}>
-                  <MaterialCommunityIcons name="email-outline" size={20} color="#8A8A8E" style={styles.inputIcon} />
-                  <TextInput 
-                    style={[styles.input, Platform.OS === 'web' && { outlineStyle: 'none' } as any]} 
-                    placeholder="tu@ejemplo.com"
-                    placeholderTextColor="#8A8A8E"
-                    autoCapitalize="none"
-                    keyboardType="email-address"
-                    value={email}
-                    onChangeText={setEmail}
-                  />
-                </View>
-              </View>
+    <ImageBackground source={require('../../assets/login_bg.jpg')} style={styles.backgroundImage}>
+      <View style={styles.overlay}>
+        <SafeAreaView style={styles.safeArea}>
+          <StatusBar barStyle="light-content" />
+          <KeyboardAvoidingView 
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            style={styles.keyboardView}
+          >
+            <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
               
-              <View style={styles.inputGroup}>
-                <Text style={styles.label}>Contraseña</Text>
-                <View style={styles.inputContainer}>
-                  <MaterialCommunityIcons name="lock-outline" size={20} color="#8A8A8E" style={styles.inputIcon} />
-                  <TextInput 
-                    style={[styles.passwordInput, Platform.OS === 'web' && { outlineStyle: 'none' } as any]} 
-                    placeholder="••••••••"
-                    placeholderTextColor="#8A8A8E"
-                    secureTextEntry={!showPassword}
-                    value={password}
-                    onChangeText={setPassword}
-                  />
+              <View style={styles.card}>
+                <View style={styles.logoContainer}>
+                  <MaterialCommunityIcons name="shape-outline" size={40} color="#EAE3D2" />
+                </View>
+
+                {/* Tabs */}
+                <View style={styles.tabsContainer}>
+                  <View style={styles.activeTab}>
+                    <Text style={styles.activeTabText}>Iniciar Sesión</Text>
+                  </View>
+                  <TouchableOpacity style={styles.inactiveTab} onPress={() => navigation.navigate('Register')}>
+                    <Text style={styles.inactiveTabText}>Regístrate</Text>
+                  </TouchableOpacity>
+                </View>
+
+                <View style={styles.formContainer}>
+                  <View style={styles.inputGroup}>
+                    <Text style={styles.label}>Correo Electrónico</Text>
+                    <View style={styles.inputContainer}>
+                      <MaterialCommunityIcons name="email-outline" size={20} color="#A0A0A0" style={styles.inputIcon} />
+                      <TextInput 
+                        style={[styles.input, Platform.OS === 'web' && { outlineStyle: 'none' } as any]} 
+                        placeholder="tu@ejemplo.com"
+                        placeholderTextColor="#A0A0A0"
+                        autoCapitalize="none"
+                        keyboardType="email-address"
+                        value={email}
+                        onChangeText={setEmail}
+                      />
+                    </View>
+                  </View>
+                  
+                  <View style={styles.inputGroup}>
+                    <Text style={styles.label}>Contraseña</Text>
+                    <View style={styles.inputContainer}>
+                      <MaterialCommunityIcons name="lock-outline" size={20} color="#A0A0A0" style={styles.inputIcon} />
+                      <TextInput 
+                        style={[styles.passwordInput, Platform.OS === 'web' && { outlineStyle: 'none' } as any]} 
+                        placeholder="••••••••"
+                        placeholderTextColor="#A0A0A0"
+                        secureTextEntry={!showPassword}
+                        value={password}
+                        onChangeText={setPassword}
+                      />
+                      <TouchableOpacity 
+                        style={styles.eyeIconContainer} 
+                        onPress={() => setShowPassword(!showPassword)}
+                      >
+                        <MaterialCommunityIcons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color="#A0A0A0" />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+
                   <TouchableOpacity 
-                    style={styles.eyeIconContainer} 
-                    onPress={() => setShowPassword(!showPassword)}
+                    style={styles.forgotPasswordContainer}
+                    onPress={() => navigation.navigate('ForgotPassword')}
                   >
-                    <MaterialCommunityIcons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color="#8A8A8E" />
+                    <Text style={styles.forgotPasswordText}>¿Olvidaste tu contraseña?</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity 
+                    style={[styles.loginButton, isLoading && { opacity: 0.7 }]} 
+                    onPress={handleLogin}
+                    disabled={isLoading}
+                  >
+                    <Text style={styles.loginButtonText}>{isLoading ? 'Iniciando...' : 'Iniciar Sesión'}</Text>
+                  </TouchableOpacity>
+                </View>
+
+                <View style={styles.dividerContainer}>
+                  <View style={styles.dividerLine} />
+                  <Text style={styles.dividerText}>o continuar con</Text>
+                  <View style={styles.dividerLine} />
+                </View>
+
+                <View style={styles.socialContainer}>
+                  <TouchableOpacity 
+                    style={styles.googleButton} 
+                    onPress={handleGoogleLogin}
+                    disabled={!request}
+                  >
+                    <MaterialCommunityIcons name="google" size={20} color="#EA4335" style={{marginRight: 12}} />
+                    <Text style={styles.googleButtonText}>Continuar con Google</Text>
+                  </TouchableOpacity>
+                </View>
+
+                <View style={styles.footerLinks}>
+                  <Text style={styles.footerText}>¿No tienes una cuenta? </Text>
+                  <TouchableOpacity onPress={() => navigation.navigate('Register')}>
+                    <Text style={styles.registerLink}>Regístrate</Text>
                   </TouchableOpacity>
                 </View>
               </View>
-
-              <TouchableOpacity 
-                style={styles.forgotPasswordContainer}
-                onPress={() => navigation.navigate('ForgotPassword')}
-              >
-                <Text style={styles.forgotPasswordText}>¿Olvidaste tu contraseña?</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity 
-                style={[styles.loginButton, isLoading && { opacity: 0.7 }]} 
-                onPress={handleLogin}
-                disabled={isLoading}
-              >
-                <Text style={styles.loginButtonText}>{isLoading ? 'Iniciando...' : 'Ingresar'}</Text>
-                {!isLoading && <MaterialCommunityIcons name="arrow-right" size={20} color="#1A1A1A" />}
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.dividerContainer}>
-              <View style={styles.dividerLine} />
-              <Text style={styles.dividerText}>o continuar con</Text>
-              <View style={styles.dividerLine} />
-            </View>
-
-            <View style={styles.socialContainer}>
-              <TouchableOpacity 
-                style={styles.socialButton} 
-                onPress={handleGoogleLogin}
-                disabled={!request}
-              >
-                <MaterialCommunityIcons name="google" size={24} color="#FFFFFF" />
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.footerLinks}>
-              <Text style={styles.footerText}>¿No tienes una cuenta? </Text>
-              <TouchableOpacity onPress={() => navigation.navigate('Register')}>
-                <Text style={styles.registerLink}>Regístrate</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-          
-          <View style={styles.secureFooter}>
-             <MaterialCommunityIcons name="shield-check-outline" size={16} color="#8A8A8E" />
-             <Text style={styles.secureText}>Tus datos están seguros con nosotros</Text>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+              
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </SafeAreaView>
+      </View>
+    </ImageBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  backgroundImage: {
     flex: 1,
-    backgroundColor: '#0F0F13', // very dark background
+    width: '100%',
+    height: '100%',
+  },
+  overlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.4)', // oscurece la imagen ligeramente
+  },
+  safeArea: {
+    flex: 1,
   },
   keyboardView: {
     flex: 1,
@@ -245,42 +259,50 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   card: {
-    backgroundColor: '#1C1C22', // Card color
+    backgroundColor: 'rgba(38, 44, 33, 0.88)', // Tono oscuro oliva/translúcido
     width: '100%',
-    maxWidth: 400,
+    maxWidth: 420,
     borderRadius: 24,
     padding: 32,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.3,
+    shadowOpacity: 0.5,
     shadowRadius: 20,
     elevation: 10,
-  },
-  header: {
-    alignItems: 'center',
-    marginBottom: 40,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.05)',
   },
   logoContainer: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: '#26262D',
-    justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 24,
-    borderWidth: 1,
-    borderColor: '#33333A',
+    marginBottom: 32,
   },
-  title: {
+  tabsContainer: {
+    flexDirection: 'row',
+    marginBottom: 32,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255,255,255,0.1)',
+  },
+  activeTab: {
+    flex: 1,
+    paddingVertical: 12,
+    alignItems: 'center',
+    borderBottomWidth: 2,
+    borderBottomColor: '#FFFFFF',
+  },
+  inactiveTab: {
+    flex: 1,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  activeTabText: {
     color: '#FFFFFF',
-    fontSize: 28,
-    fontWeight: '700',
-    marginBottom: 8,
-    fontFamily: Platform.OS === 'ios' ? 'System' : 'sans-serif',
+    fontSize: 16,
+    fontWeight: '600',
   },
-  subtitle: {
+  inactiveTabText: {
     color: '#8A8A8E',
-    fontSize: 14,
+    fontSize: 16,
+    fontWeight: '500',
   },
   formContainer: {
     width: '100%',
@@ -289,19 +311,19 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   label: {
-    color: '#E0E0E0',
+    color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '500',
-    marginBottom: 10,
+    marginBottom: 8,
   },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#141418',
+    backgroundColor: 'rgba(255, 255, 255, 0.03)',
     borderWidth: 1,
-    borderColor: '#2C2C35',
-    borderRadius: 12,
-    height: 56,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
+    borderRadius: 8,
+    height: 52,
   },
   inputIcon: {
     paddingHorizontal: 16,
@@ -325,31 +347,29 @@ const styles = StyleSheet.create({
   },
   forgotPasswordContainer: {
     alignSelf: 'flex-end',
-    marginBottom: 24,
+    marginBottom: 32,
   },
   forgotPasswordText: {
-    color: '#F0B576',
+    color: '#A0A0A0',
     fontSize: 13,
-    fontWeight: '500',
+    textDecorationLine: 'underline',
   },
   loginButton: {
-    backgroundColor: '#F0B576',
-    height: 56,
-    borderRadius: 12,
-    flexDirection: 'row',
+    backgroundColor: '#EAE3D2', // Cream color
+    height: 52,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#F0B576',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 3,
   },
   loginButtonText: {
     color: '#1A1A1A',
     fontSize: 16,
     fontWeight: '700',
-    marginRight: 8,
   },
   dividerContainer: {
     flexDirection: 'row',
@@ -359,33 +379,32 @@ const styles = StyleSheet.create({
   dividerLine: {
     flex: 1,
     height: 1,
-    backgroundColor: '#2C2C35',
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
   },
   dividerText: {
-    color: '#66666E',
+    color: '#8A8A8E',
     paddingHorizontal: 16,
     fontSize: 13,
     fontWeight: '500',
   },
   socialContainer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 20,
+    width: '100%',
     marginBottom: 40,
   },
-  socialButton: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: '#141418',
+  googleButton: {
+    flexDirection: 'row',
+    height: 52,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255, 255, 255, 0.03)',
     borderWidth: 1,
-    borderColor: '#2C2C35',
+    borderColor: 'rgba(255, 255, 255, 0.15)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  socialIconImage: {
-    width: 24,
-    height: 24,
+  googleButtonText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '500',
   },
   footerLinks: {
     flexDirection: 'row',
@@ -397,19 +416,8 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   registerLink: {
-    color: '#F0B576',
+    color: '#EAE3D2',
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: 'bold',
   },
-  secureFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 32,
-  },
-  secureText: {
-    color: '#66666E',
-    fontSize: 12,
-    marginLeft: 6,
-  }
 });

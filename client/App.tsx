@@ -69,18 +69,26 @@ export default function App() {
   }
 
   return (
-    <NavigationContainer linking={linking}>
+    <NavigationContainer 
+      linking={linking}
+      documentTitle={{
+        formatter: (options, route) => {
+          const title = options?.title ?? route?.name;
+          return title ? `AmigoLector - ${title}` : 'AmigoLector';
+        },
+      }}
+    >
       <Stack.Navigator initialRouteName={initialRoute} screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="Login" component={LoginScreen} />
-        <Stack.Screen name="Register" component={RegisterScreen} />
-        <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
-        <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} />
-        <Stack.Screen name="MainTabs" component={MainTabNavigator} />
-        <Stack.Screen name="Chat" component={ChatScreen} />
-        <Stack.Screen name="EditProfile" component={EditProfileScreen} />
-        <Stack.Screen name="RoomDetail" component={RoomDetailScreen} />
+        <Stack.Screen name="Login" component={LoginScreen} options={{ title: 'Inicio de Sesión' }} />
+        <Stack.Screen name="Register" component={RegisterScreen} options={{ title: 'Registro' }} />
+        <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} options={{ title: 'Recuperar Contraseña' }} />
+        <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} options={{ title: 'Restablecer Contraseña' }} />
+        <Stack.Screen name="MainTabs" component={MainTabNavigator} options={{ title: 'Inicio' }} />
+        <Stack.Screen name="Chat" component={ChatScreen} options={{ title: 'Chat' }} />
+        <Stack.Screen name="EditProfile" component={EditProfileScreen} options={{ title: 'Editar Perfil' }} />
+        <Stack.Screen name="RoomDetail" component={RoomDetailScreen} options={{ title: 'Detalle de Sala' }} />
       </Stack.Navigator>
-      <StatusBar style="dark" />
+      <StatusBar style="light" />
     </NavigationContainer>
   );
 }

@@ -1,6 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, Alert, Image, Platform } from 'react-native';
+import { 
+  View, 
+  Text, 
+  StyleSheet, 
+  Modal, 
+  TouchableOpacity, 
+  Alert, 
+  Image, 
+  Platform,
+  ActivityIndicator 
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { colors, borderRadius, shadows } from '../theme/colors';
 
 interface Book {
   id: number;
@@ -36,6 +47,7 @@ export default function BookOptionsModal({ visible, onClose, onSuccess, userToke
     if (userBook) {
       setStatus(userBook.status);
       setRating(userBook.rating || 0);
+      setShowDeleteConfirm(false);
     }
   }, [userBook]);
 
@@ -43,7 +55,7 @@ export default function BookOptionsModal({ visible, onClose, onSuccess, userToke
     if (!userBook) return;
 
     if (status === 'COMPLETED' && rating === 0) {
-      Alert.alert('Valoración requerida', 'Por favor, asigna una valoración al libro terminado.');
+      Alert.alert('Calificación requerida', 'Por favor, asigna una calificación en estrellas al libro terminado.');
       return;
     }
 
@@ -65,7 +77,7 @@ export default function BookOptionsModal({ visible, onClose, onSuccess, userToke
 
       const data = await res.json();
       if (res.ok) {
-        Alert.alert('Éxito', 'Estado actualizado correctamente');
+        Alert.alert('Éxito', 'Estado del libro actualizado');
         onSuccess();
         onClose();
       } else {
@@ -76,10 +88,6 @@ export default function BookOptionsModal({ visible, onClose, onSuccess, userToke
     } finally {
       setIsSaving(false);
     }
-  };
-
-  const handleDeleteClick = () => {
-    setShowDeleteConfirm(true);
   };
 
   const performDelete = async () => {
@@ -96,7 +104,7 @@ export default function BookOptionsModal({ visible, onClose, onSuccess, userToke
       if (res.ok) {
         onSuccess();
         onClose();
-        setShowDeleteConfirm(false); // Reset state
+        setShowDeleteConfirm(false);
       } else {
         const data = await res.json();
         Alert.alert('Error', data.error || data.message || 'No se pudo eliminar el libro');
@@ -110,140 +118,153 @@ export default function BookOptionsModal({ visible, onClose, onSuccess, userToke
     }
   };
 
-  const renderStars = () => {
-    return (
-      <View style={styles.ratingContainer}>
-        <Text style={styles.ratingLabel}>Valora tu lectura:</Text>
-        <View style={styles.starsRow}>
-          {[1, 2, 3, 4, 5].map((star) => {
-            let iconName: 'star' | 'star-half-outline' | 'star-outline' = 'star-outline';
-            if (rating >= star) iconName = 'star';
-            else if (rating >= star - 0.5) iconName = 'star-half-outline';
-
-            return (
-              <View key={star} style={styles.starWrapper}>
-                <Ionicons 
-                  name={iconName} 
-                  size={36} 
-                  color={rating >= star - 0.5 ? '#F5A623' : '#E6E3D6'} 
-                  style={styles.starIcon}
-                />
-                <TouchableOpacity 
-                  style={styles.starHalfLeft} 
-                  onPress={() => setRating(star - 0.5)} 
-                />
-                <TouchableOpacity 
-                  style={styles.starHalfRight} 
-                  onPress={() => setRating(star)} 
-                />
-              </View>
-            );
-          })}
-        </View>
-      </View>
-    );
-  };
-
   if (!userBook) return null;
 
   return (
     <Modal visible={visible} animationType="slide" transparent>
       <View style={styles.modalOverlay}>
-        <View style={styles.modalContent}>
-          {showDeleteConfirm ? (
-            <View style={styles.confirmContainer}>
-              <View style={styles.warningIconContainer}>
-                <Ionicons name="warning-outline" size={48} color="#FF3B30" />
-              </View>
-              <Text style={styles.confirmTitle}>¿Eliminar libro?</Text>
-              <Text style={styles.confirmText}>
-                Estás a punto de eliminar "{userBook.book.title}" de tu colección. Esta acción no se puede deshacer.
-              </Text>
-              <View style={styles.confirmButtons}>
-                <TouchableOpacity 
-                  style={styles.cancelConfirmButton} 
-                  onPress={() => setShowDeleteConfirm(false)}
-                  disabled={isDeleting}
-                >
-                  <Text style={styles.cancelConfirmText}>Cancelar</Text>
-                </TouchableOpacity>
-                <TouchableOpacity 
-                  style={styles.deleteConfirmButton} 
-                  onPress={performDelete}
-                  disabled={isDeleting}
-                >
-                  <Text style={styles.deleteConfirmText}>{isDeleting ? 'Eliminando...' : 'Sí, eliminar'}</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          ) : (
-            <>
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>Opciones del Libro</Text>
-                <TouchableOpacity onPress={() => { onClose(); setShowDeleteConfirm(false); }}>
-                  <Text style={styles.closeButton}>✕</Text>
-                </TouchableOpacity>
-              </View>
-          
-          <View style={styles.bookInfoContainer}>
+        <View style={styles.modalCard}>
+          {/* Header */}
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalHeading}>Gestionar Lectura</Text>
+            <TouchableOpacity onPress={onClose} style={styles.closeBtn} activeOpacity={0.8}>
+              <Ionicons name="close" size={20} color={colors.muted} />
+            </TouchableOpacity>
+          </View>
+
+          {/* Book Info Summary */}
+          <View style={styles.bookSummaryRow}>
             {userBook.book.coverUrl ? (
-              <Image source={{ uri: userBook.book.coverUrl }} style={styles.bookCover} />
+              <Image source={{ uri: userBook.book.coverUrl }} style={styles.coverImg} />
             ) : (
-              <View style={[styles.bookCover, styles.bookCoverPlaceholder]}>
-                <Ionicons name="book" size={32} color="#A0A0A0" />
+              <View style={styles.coverFallback}>
+                <Ionicons name="book-outline" size={24} color={colors.primary} />
               </View>
             )}
-            <View style={styles.bookTextInfo}>
-              <Text style={styles.bookTitle} numberOfLines={2}>{userBook.book.title}</Text>
-              <Text style={styles.bookAuthor} numberOfLines={1}>{userBook.book.author}</Text>
+            <View style={styles.summaryMeta}>
+              <Text style={styles.summaryTitle} numberOfLines={2}>{userBook.book.title}</Text>
+              <Text style={styles.summaryAuthor} numberOfLines={1}>{userBook.book.author}</Text>
             </View>
           </View>
 
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>Cambiar estado:</Text>
-            <View style={styles.statusContainer}>
-              <TouchableOpacity 
-                style={[styles.statusButton, status === 'WANT_TO_READ' && styles.statusButtonActive]}
-                onPress={() => setStatus('WANT_TO_READ')}
-              >
-                <Text style={[styles.statusText, status === 'WANT_TO_READ' && styles.statusTextActive]}>Quiero Leer</Text>
-              </TouchableOpacity>
-              <TouchableOpacity 
-                style={[styles.statusButton, status === 'READING' && styles.statusButtonActive]}
-                onPress={() => setStatus('READING')}
-              >
-                <Text style={[styles.statusText, status === 'READING' && styles.statusTextActive]}>Leyendo</Text>
-              </TouchableOpacity>
-              <TouchableOpacity 
-                style={[styles.statusButton, status === 'COMPLETED' && styles.statusButtonActive]}
-                onPress={() => setStatus('COMPLETED')}
-              >
-                <Text style={[styles.statusText, status === 'COMPLETED' && styles.statusTextActive]}>Terminado</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
+          {!showDeleteConfirm ? (
+            <>
+              {/* Status Chips */}
+              <Text style={styles.fieldLabel}>Cambiar Estado de Lectura</Text>
+              <View style={styles.statusChipsRow}>
+                <TouchableOpacity 
+                  style={[styles.statusChip, status === 'WANT_TO_READ' && styles.statusChipActive]}
+                  onPress={() => setStatus('WANT_TO_READ')}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[styles.statusChipText, status === 'WANT_TO_READ' && styles.statusChipTextActive]}>
+                    Por Leer
+                  </Text>
+                </TouchableOpacity>
 
-          {status === 'COMPLETED' && renderStars()}
+                <TouchableOpacity 
+                  style={[styles.statusChip, status === 'READING' && styles.statusChipActive]}
+                  onPress={() => setStatus('READING')}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[styles.statusChipText, status === 'READING' && styles.statusChipTextActive]}>
+                    Leyendo
+                  </Text>
+                </TouchableOpacity>
 
-          <View style={styles.footer}>
-            <TouchableOpacity 
-              style={[styles.submitButton, isSaving && { opacity: 0.7 }]} 
-              onPress={handleUpdateStatus}
-              disabled={isSaving || isDeleting}
-            >
-              <Text style={styles.submitButtonText}>{isSaving ? 'Guardando...' : 'Guardar Cambios'}</Text>
-            </TouchableOpacity>
-            
-            <TouchableOpacity 
-              style={[styles.deleteButton, isDeleting && { opacity: 0.7 }]} 
-              onPress={handleDeleteClick}
-              disabled={isSaving || isDeleting}
-            >
-              <Ionicons name="trash-outline" size={20} color="#FF3B30" style={{ marginRight: 8 }} />
-              <Text style={styles.deleteButtonText}>Eliminar de mi colección</Text>
-            </TouchableOpacity>
-          </View>
+                <TouchableOpacity 
+                  style={[styles.statusChip, status === 'COMPLETED' && styles.statusChipActive]}
+                  onPress={() => setStatus('COMPLETED')}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[styles.statusChipText, status === 'COMPLETED' && styles.statusChipTextActive]}>
+                    Terminado
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* Rating Stars (If Completed) */}
+              {status === 'COMPLETED' && (
+                <View style={styles.ratingSection}>
+                  <Text style={styles.fieldLabel}>Calificación personal</Text>
+                  <View style={styles.starsWrapper}>
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <TouchableOpacity 
+                        key={star} 
+                        onPress={() => setRating(star)} 
+                        style={{ padding: 4 }}
+                        activeOpacity={0.8}
+                      >
+                        <Ionicons 
+                          name={star <= rating ? 'star' : 'star-outline'} 
+                          size={28} 
+                          color={colors.primary} 
+                        />
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+              )}
+
+              {/* Primary Actions */}
+              <TouchableOpacity 
+                style={[styles.saveBtn, isSaving && { opacity: 0.7 }]} 
+                onPress={handleUpdateStatus}
+                disabled={isSaving}
+                activeOpacity={0.85}
+              >
+                {isSaving ? (
+                  <ActivityIndicator color="#0B0E0B" />
+                ) : (
+                  <Text style={styles.saveBtnText}>Actualizar Estado</Text>
+                )}
+              </TouchableOpacity>
+
+              {/* Delete Trigger */}
+              <TouchableOpacity 
+                style={styles.deleteTriggerBtn} 
+                onPress={() => setShowDeleteConfirm(true)}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="trash-outline" size={16} color={colors.danger} style={{ marginRight: 6 }} />
+                <Text style={styles.deleteTriggerText}>Quitar de mi estantería</Text>
+              </TouchableOpacity>
             </>
+          ) : (
+            /* Delete Confirmation Box */
+            <View style={styles.deleteConfirmBox}>
+              <View style={styles.deleteWarningIcon}>
+                <Ionicons name="alert-circle-outline" size={36} color={colors.danger} />
+              </View>
+              <Text style={styles.deleteConfirmTitle}>¿Quitar libro de tu estantería?</Text>
+              <Text style={styles.deleteConfirmSub}>
+                Se eliminará el registro de lectura y tu calificación asociada.
+              </Text>
+
+              <View style={styles.deleteActionsRow}>
+                <TouchableOpacity 
+                  style={styles.cancelDeleteBtn} 
+                  onPress={() => setShowDeleteConfirm(false)}
+                  disabled={isDeleting}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.cancelDeleteText}>Cancelar</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity 
+                  style={[styles.confirmDeleteBtn, isDeleting && { opacity: 0.7 }]} 
+                  onPress={performDelete}
+                  disabled={isDeleting}
+                  activeOpacity={0.85}
+                >
+                  {isDeleting ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.confirmDeleteText}>Sí, quitar</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </View>
           )}
         </View>
       </View>
@@ -254,230 +275,198 @@ export default function BookOptionsModal({ visible, onClose, onSuccess, userToke
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: 'rgba(0, 0, 0, 0.75)',
     justifyContent: 'flex-end',
+    alignItems: 'center',
   },
-  modalContent: {
-    backgroundColor: '#161913',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+  modalCard: {
+    width: '100%',
+    maxWidth: Platform.OS === 'web' ? 560 : '100%',
+    backgroundColor: colors.surfaceElevated,
+    borderTopLeftRadius: borderRadius.xl,
+    borderTopRightRadius: borderRadius.xl,
     padding: 24,
-    maxHeight: '90%',
+    borderWidth: 1,
+    borderColor: colors.glassBorder,
+    ...shadows.lg,
   },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    marginBottom: 16,
+  },
+  modalHeading: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: colors.cream,
+  },
+  closeBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: colors.surfaceHover,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  bookSummaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#0E130E',
+    borderRadius: borderRadius.lg,
+    padding: 12,
     marginBottom: 20,
-  },
-  modalTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-    flex: 1,
-  },
-  closeButton: {
-    fontSize: 24,
-    color: '#A0A59A',
-    padding: 8,
-  },
-  bookInfoContainer: {
-    flexDirection: 'row',
-    marginBottom: 24,
-    backgroundColor: '#262C21',
-    padding: 16,
-    borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#353A2F',
+    borderColor: 'rgba(255, 255, 255, 0.06)',
   },
-  bookCover: {
-    width: 60,
-    height: 90,
-    borderRadius: 6,
+  coverImg: {
+    width: 48,
+    height: 72,
+    borderRadius: borderRadius.xs,
+    backgroundColor: colors.surfaceHover,
   },
-  bookCoverPlaceholder: {
-    backgroundColor: '#1F241C',
+  coverFallback: {
+    width: 48,
+    height: 72,
+    borderRadius: borderRadius.xs,
+    backgroundColor: colors.surfaceHover,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  bookTextInfo: {
+  summaryMeta: {
     flex: 1,
-    marginLeft: 16,
-    justifyContent: 'center',
+    marginLeft: 14,
   },
-  bookTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-    marginBottom: 4,
-  },
-  bookAuthor: {
-    fontSize: 14,
-    color: '#A0A59A',
-  },
-  inputGroup: {
-    marginBottom: 16,
-  },
-  label: {
-    color: '#FFFFFF',
+  summaryTitle: {
     fontSize: 15,
+    fontWeight: '700',
+    color: colors.cream,
+  },
+  summaryAuthor: {
+    fontSize: 12,
+    color: colors.muted,
+    marginTop: 2,
+  },
+  fieldLabel: {
+    fontSize: 12,
     fontWeight: '600',
-    marginBottom: 12,
-  },
-  statusContainer: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  statusButton: {
-    flex: 1,
-    paddingVertical: 12,
-    borderWidth: 1,
-    borderColor: '#353A2F',
-    borderRadius: 10,
-    alignItems: 'center',
-    backgroundColor: '#262C21',
-  },
-  statusButtonActive: {
-    backgroundColor: '#EAE3D2',
-    borderColor: '#5C6053',
-  },
-  statusText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#FFFFFF',
-  },
-  statusTextActive: {
-    color: '#FFFFFF',
-  },
-  ratingContainer: {
-    marginTop: 8,
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  ratingLabel: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#FFFFFF',
+    color: colors.creamSoft,
     marginBottom: 8,
   },
-  starsRow: {
+  statusChipsRow: {
     flexDirection: 'row',
-    justifyContent: 'center',
     gap: 8,
-  },
-  starIcon: {
-    marginHorizontal: 0,
-  },
-  starWrapper: {
-    position: 'relative',
-    width: 36,
-    height: 36,
-    marginHorizontal: 4,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  starHalfLeft: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    width: '50%',
-    zIndex: 1,
-  },
-  starHalfRight: {
-    position: 'absolute',
-    right: 0,
-    top: 0,
-    bottom: 0,
-    width: '50%',
-    zIndex: 1,
-  },
-  footer: {
-    marginTop: 16,
-    borderTopWidth: 1,
-    borderTopColor: '#353A2F',
-    paddingTop: 16,
-  },
-  submitButton: {
-    backgroundColor: '#4A5043',
-    padding: 16,
-    borderRadius: 12,
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  submitButtonText: {
-    color: '#FFF',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  deleteButton: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 16,
-    backgroundColor: '#FFF0F0',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#FFD6D6',
-  },
-  deleteButtonText: {
-    color: '#FF3B30',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  confirmContainer: {
-    alignItems: 'center',
-    paddingVertical: 20,
-  },
-  warningIconContainer: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: '#FFF0F0',
-    justifyContent: 'center',
-    alignItems: 'center',
     marginBottom: 20,
   },
-  confirmTitle: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
+  statusChip: {
+    flex: 1,
+    paddingVertical: 10,
+    backgroundColor: '#0E120E',
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    alignItems: 'center',
+  },
+  statusChipActive: {
+    backgroundColor: colors.surfaceHover,
+    borderColor: colors.primary,
+  },
+  statusChipText: {
+    fontSize: 12,
+    color: colors.muted,
+    fontWeight: '600',
+  },
+  statusChipTextActive: {
+    color: colors.primary,
+    fontWeight: '700',
+  },
+  ratingSection: {
+    marginBottom: 20,
+    alignItems: 'center',
+  },
+  starsWrapper: {
+    flexDirection: 'row',
+    marginTop: 6,
+  },
+  saveBtn: {
+    backgroundColor: colors.primary,
+    borderRadius: borderRadius.md,
+    height: 46,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 12,
+    ...shadows.glow,
+  },
+  saveBtnText: {
+    color: '#0B0E0B',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  deleteTriggerBtn: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 10,
+  },
+  deleteTriggerText: {
+    color: colors.danger,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  deleteConfirmBox: {
+    alignItems: 'center',
+    paddingVertical: 12,
+  },
+  deleteWarningIcon: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: 'rgba(217, 83, 79, 0.15)',
+    justifyContent: 'center',
+    alignItems: 'center',
     marginBottom: 12,
   },
-  confirmText: {
-    fontSize: 15,
-    color: '#A0A59A',
-    textAlign: 'center',
-    marginBottom: 32,
-    lineHeight: 22,
+  deleteConfirmTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.cream,
+    marginBottom: 6,
   },
-  confirmButtons: {
+  deleteConfirmSub: {
+    fontSize: 12,
+    color: colors.muted,
+    textAlign: 'center',
+    lineHeight: 18,
+    marginBottom: 20,
+    maxWidth: 280,
+  },
+  deleteActionsRow: {
     flexDirection: 'row',
     gap: 12,
     width: '100%',
   },
-  cancelConfirmButton: {
+  cancelDeleteBtn: {
     flex: 1,
-    paddingVertical: 16,
-    backgroundColor: '#1F241C',
-    borderRadius: 12,
+    paddingVertical: 12,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.surfaceHover,
     alignItems: 'center',
   },
-  cancelConfirmText: {
-    fontSize: 16,
+  cancelDeleteText: {
+    color: colors.muted,
+    fontSize: 13,
     fontWeight: '600',
-    color: '#FFFFFF',
   },
-  deleteConfirmButton: {
+  confirmDeleteBtn: {
     flex: 1,
-    paddingVertical: 16,
-    backgroundColor: '#FF3B30',
-    borderRadius: 12,
+    paddingVertical: 12,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.danger,
     alignItems: 'center',
   },
-  deleteConfirmText: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#FFF',
+  confirmDeleteText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
   },
 });

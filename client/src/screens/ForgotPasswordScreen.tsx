@@ -1,11 +1,19 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, KeyboardAvoidingView, Platform, Alert, ScrollView } from 'react-native';
-
-const BookIcon = () => (
-  <View style={styles.iconContainer}>
-    <Text style={styles.iconText}>📖</Text>
-  </View>
-);
+import { 
+  View, 
+  Text, 
+  TextInput, 
+  TouchableOpacity, 
+  StyleSheet, 
+  KeyboardAvoidingView, 
+  Platform, 
+  Alert, 
+  ScrollView,
+  ActivityIndicator
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import ScreenWrapper from '../components/ScreenWrapper';
+import { colors, borderRadius, shadows } from '../theme/colors';
 
 export default function ForgotPasswordScreen({ navigation }: any) {
   const [email, setEmail] = useState('');
@@ -14,7 +22,7 @@ export default function ForgotPasswordScreen({ navigation }: any) {
 
   const handleRequestReset = async () => {
     if (!email) {
-      Alert.alert('Error', 'Por favor, ingresa tu correo electrónico.');
+      Alert.alert('Aviso', 'Por favor, ingresa tu correo electrónico.');
       return;
     }
 
@@ -30,12 +38,12 @@ export default function ForgotPasswordScreen({ navigation }: any) {
       const data = await res.json();
       
       if (res.ok) {
-        setSuccessMessage(data.message || '¡Email enviado con éxito! Revisa tu bandeja de entrada.');
+        setSuccessMessage(data.message || 'Código enviado. Revisa tu bandeja de entrada.');
         setTimeout(() => {
           navigation.navigate('ResetPassword', { email });
-        }, 2500);
+        }, 1800);
       } else {
-        Alert.alert('Error', data.error || 'Hubo un problema.');
+        Alert.alert('Error', data.error || 'Hubo un problema al procesar tu solicitud.');
       }
     } catch (error) {
       console.error(error);
@@ -46,161 +54,199 @@ export default function ForgotPasswordScreen({ navigation }: any) {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <ScreenWrapper>
       <KeyboardAvoidingView 
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}
       >
-        <ScrollView contentContainerStyle={styles.content}>
-          <View style={styles.header}>
-            <BookIcon />
-            <Text style={styles.title}>Recuperar</Text>
-            <Text style={styles.subtitle}>Te enviaremos un código de 6 dígitos.</Text>
-          </View>
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+          {/* Back button */}
+          <TouchableOpacity 
+            style={styles.backButton} 
+            onPress={() => navigation.goBack()}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="arrow-back" size={20} color={colors.cream} />
+            <Text style={styles.backButtonText}>Volver</Text>
+          </TouchableOpacity>
 
-          <View style={styles.formContainer}>
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Correo electrónico</Text>
-              <TextInput 
-                style={styles.input} 
-                placeholder="tucorreo@ejemplo.com"
-                placeholderTextColor="#8A8A8E"
-                autoCapitalize="none"
-                keyboardType="email-address"
-                value={email}
-                onChangeText={setEmail}
-              />
+          <View style={styles.card}>
+            <View style={styles.header}>
+              <View style={styles.iconCircle}>
+                <Ionicons name="key-outline" size={28} color={colors.primary} />
+              </View>
+              <Text style={styles.title}>Recuperar Contraseña</Text>
+              <Text style={styles.subtitle}>
+                Ingresa tu correo y te enviaremos un código de seguridad para restablecer tu acceso.
+              </Text>
             </View>
 
-            <TouchableOpacity 
-              style={[styles.button, isLoading && styles.buttonDisabled]} 
-              onPress={handleRequestReset}
-              disabled={isLoading}
-            >
-              <Text style={styles.buttonText}>
-                {isLoading ? 'Enviando...' : 'Enviar Código'}
-              </Text>
-            </TouchableOpacity>
-
-            {successMessage ? (
-              <View style={styles.successMessageContainer}>
-                <Text style={styles.successMessageText}>{successMessage}</Text>
+            <View style={styles.formContainer}>
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>Correo Electrónico</Text>
+                <View style={styles.inputContainer}>
+                  <Ionicons name="mail-outline" size={18} color={colors.muted} style={styles.fieldIcon} />
+                  <TextInput 
+                    style={[styles.inputField, Platform.OS === 'web' && { outlineStyle: 'none' } as any]} 
+                    placeholder="ejemplo@correo.com"
+                    placeholderTextColor={colors.darkMuted}
+                    autoCapitalize="none"
+                    keyboardType="email-address"
+                    value={email}
+                    onChangeText={setEmail}
+                  />
+                </View>
               </View>
-            ) : null}
-          </View>
 
-          <View style={styles.footerLinks}>
-            <TouchableOpacity onPress={() => navigation.goBack()}>
-              <Text style={styles.linkText}>Volver al Login</Text>
-            </TouchableOpacity>
+              <TouchableOpacity 
+                style={[styles.primaryButton, isLoading && styles.buttonDisabled]} 
+                onPress={handleRequestReset}
+                disabled={isLoading}
+                activeOpacity={0.85}
+              >
+                {isLoading ? (
+                  <ActivityIndicator color="#0B0E0B" />
+                ) : (
+                  <Text style={styles.primaryButtonText}>Enviar Código</Text>
+                )}
+              </TouchableOpacity>
+
+              {successMessage ? (
+                <View style={styles.successBanner}>
+                  <Ionicons name="checkmark-circle-outline" size={20} color={colors.success} style={{ marginRight: 8 }} />
+                  <Text style={styles.successText}>{successMessage}</Text>
+                </View>
+              ) : null}
+            </View>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </ScreenWrapper>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#161913', 
-  },
   keyboardView: {
     flex: 1,
   },
   content: {
-    padding: 32,
+    padding: 24,
     flexGrow: 1,
     justifyContent: 'center',
   },
+  backButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 20,
+    alignSelf: 'flex-start',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.surfaceHover,
+  },
+  backButtonText: {
+    color: colors.cream,
+    fontSize: 13,
+    fontWeight: '600',
+    marginLeft: 6,
+  },
+  card: {
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: borderRadius.xl,
+    padding: 28,
+    borderWidth: 1,
+    borderColor: colors.glassBorder,
+    ...shadows.md,
+  },
   header: {
     alignItems: 'center',
-    marginBottom: 40,
+    marginBottom: 24,
   },
-  iconContainer: {
-    backgroundColor: '#1F241C',
-    padding: 16,
-    borderRadius: 16,
-    marginBottom: 16,
+  iconCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: colors.primaryMuted,
     borderWidth: 1,
-    borderColor: '#353A2F',
-  },
-  iconText: {
-    fontSize: 32,
+    borderColor: 'rgba(229, 169, 59, 0.3)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 16,
   },
   title: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
-    marginBottom: 8,
+    fontSize: 22,
+    fontWeight: '700',
+    color: colors.cream,
+    letterSpacing: 0.3,
   },
   subtitle: {
-    color: '#A0A59A',
-    fontSize: 15,
+    color: colors.muted,
+    fontSize: 13,
+    textAlign: 'center',
+    marginTop: 8,
+    lineHeight: 18,
   },
   formContainer: {
     width: '100%',
   },
-  inputGroup: {
+  fieldGroup: {
     marginBottom: 20,
   },
-  label: {
-    color: '#FFFFFF',
-    fontSize: 14,
+  fieldLabel: {
+    fontSize: 12,
     fontWeight: '600',
-    marginBottom: 8,
-    marginLeft: 4,
+    color: colors.creamSoft,
+    marginBottom: 6,
+    letterSpacing: 0.3,
   },
-  input: {
-    backgroundColor: '#1F241C',
-    borderWidth: 1,
-    borderColor: '#353A2F',
-    borderRadius: 12,
-    padding: 16,
-    color: '#FFFFFF',
-    fontSize: 16,
-  },
-  button: {
-    backgroundColor: '#EAE3D2',
-    padding: 18,
-    borderRadius: 12,
+  inputContainer: {
+    flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
+    backgroundColor: '#0E120E',
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    paddingHorizontal: 14,
+    height: 48,
+  },
+  fieldIcon: {
+    marginRight: 10,
+  },
+  inputField: {
+    flex: 1,
+    color: colors.cream,
+    fontSize: 14,
+  },
+  primaryButton: {
+    backgroundColor: colors.primary,
+    borderRadius: borderRadius.md,
+    height: 48,
+    justifyContent: 'center',
+    alignItems: 'center',
+    ...shadows.glow,
   },
   buttonDisabled: {
-    opacity: 0.7,
+    opacity: 0.65,
   },
-  buttonText: { color: '#1A1A1A',
-    fontSize: 16,
-    fontWeight: '600',
+  primaryButtonText: {
+    color: '#0B0E0B',
+    fontSize: 14,
+    fontWeight: '700',
   },
-  successMessageContainer: {
-    marginTop: 16,
-    padding: 12,
-    backgroundColor: '#D1E7DD',
-    borderRadius: 8,
+  successBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(78, 154, 104, 0.15)',
     borderWidth: 1,
-    borderColor: '#BADBCC',
-    alignItems: 'center',
+    borderColor: 'rgba(78, 154, 104, 0.3)',
+    borderRadius: borderRadius.md,
+    padding: 12,
+    marginTop: 16,
   },
-  successMessageText: {
-    color: '#0F5132',
-    fontSize: 15,
-    fontWeight: 'bold',
-  },
-  footerLinks: {
-    alignItems: 'center',
-    marginTop: 40,
-  },
-  linkText: {
-    color: '#A0A59A',
-    fontSize: 15,
-    fontWeight: 'bold'
+  successText: {
+    flex: 1,
+    color: colors.success,
+    fontSize: 13,
+    fontWeight: '600',
   },
 });

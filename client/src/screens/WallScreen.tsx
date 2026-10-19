@@ -1,10 +1,24 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, FlatList, ActivityIndicator, Image, SafeAreaView, Platform, RefreshControl, TouchableOpacity } from 'react-native';
+import { 
+  View, 
+  Text, 
+  StyleSheet, 
+  FlatList, 
+  ActivityIndicator, 
+  Image, 
+  Platform, 
+  RefreshControl, 
+  TouchableOpacity 
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import * as SecureStore from 'expo-secure-store';
 import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
+import ScreenWrapper from '../components/ScreenWrapper';
+import FeedbackModal from '../components/FeedbackModal';
+import { colors, borderRadius, shadows } from '../theme/colors';
+import { useAuth } from '../context/AuthContext';
 
 interface Activity {
   id: number;
@@ -24,10 +38,27 @@ interface Activity {
 }
 
 export default function WallScreen({ navigation }: any) {
+  const { logout } = useAuth();
   const [activities, setActivities] = useState<Activity[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [notificationCount, setNotificationCount] = useState(0);
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
+
+  const confirmLogout = async () => {
+    setShowLogoutModal(false);
+    await logout();
+    try {
+      const parent = navigation.getParent();
+      if (parent) {
+        parent.reset({ index: 0, routes: [{ name: 'Login' }] });
+      } else {
+        navigation.navigate('Login');
+      }
+    } catch (e) {
+      // Fallback
+    }
+  };
 
   const fetchFeed = async () => {
     try {
@@ -44,7 +75,7 @@ export default function WallScreen({ navigation }: any) {
 
       const feedJson = await feedRes.json();
       if (feedJson.success) {
-        setActivities(feedJson.data);
+        setActivities(feedJson.data || []);
       }
 
       const notifJson = await notifRes.json();
@@ -52,7 +83,7 @@ export default function WallScreen({ navigation }: any) {
         setNotificationCount(notifJson.data.total || 0);
       }
     } catch (error) {
-      console.error(error);
+      console.error('Error fetching feed:', error);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -74,121 +105,157 @@ export default function WallScreen({ navigation }: any) {
     switch (item.type) {
       case 'FRIEND_ADDED':
         return (
-          <View style={styles.activityContentRow}>
-            <View style={styles.iconContainer}>
-              <Ionicons name="people" size={20} color="#95AF9A" />
+          <View style={styles.activityContentBox}>
+            <View style={styles.activityBadgeRow}>
+              <View style={[styles.badgeIcon, { backgroundColor: 'rgba(138, 166, 133, 0.15)' }]}>
+                <Ionicons name="people" size={16} color={colors.sage} />
+              </View>
+              <Text style={styles.activityMainText}>
+                <Text style={styles.boldWhite}>{item.user.name}</Text> y{' '}
+                <Text style={styles.boldWhite}>{item.friend?.name}</Text> ahora son amigos.
+              </Text>
             </View>
-            <Text style={styles.activityText}>
-              <Text style={styles.boldText}>{item.user.name}</Text> y <Text style={styles.boldText}>{item.friend?.name}</Text> ahora son amigos.
-            </Text>
           </View>
         );
+
       case 'ROOM_JOINED':
         return (
-          <View style={styles.activityContentRow}>
-            <View style={styles.iconContainer}>
-              <Ionicons name="chatbubbles" size={20} color="#F48342" />
+          <View style={styles.activityContentBox}>
+            <View style={styles.activityBadgeRow}>
+              <View style={[styles.badgeIcon, { backgroundColor: 'rgba(212, 115, 85, 0.15)' }]}>
+                <Ionicons name="chatbubbles" size={16} color={colors.terracotta} />
+              </View>
+              <Text style={styles.activityMainText}>
+                <Text style={styles.boldWhite}>{item.user.name}</Text> se ha unido a la sala{' '}
+                <Text style={styles.boldAmber}>{item.room?.name}</Text>
+              </Text>
             </View>
-            <Text style={styles.activityText}>
-              <Text style={styles.boldText}>{item.user.name}</Text> se ha unido a la sala <Text style={styles.boldText}>{item.room?.name}</Text>.
-            </Text>
           </View>
         );
+
       case 'BOOK_STARTED':
         return (
-          <View style={styles.activityCard}>
-            <View style={styles.activityContentRow}>
-              <View style={styles.iconContainer}>
-                <Ionicons name="book" size={20} color="#2196F3" />
+          <View style={styles.activityContentBox}>
+            <View style={styles.activityBadgeRow}>
+              <View style={[styles.badgeIcon, { backgroundColor: 'rgba(91, 146, 121, 0.15)' }]}>
+                <Ionicons name="bookmark" size={16} color={colors.status.reading} />
               </View>
-              <Text style={styles.activityText}>
-                <Text style={styles.boldText}>{item.user.name}</Text> ha empezado a leer:
+              <Text style={styles.activityMainText}>
+                <Text style={styles.boldWhite}>{item.user.name}</Text> comenzó a leer:
               </Text>
             </View>
+
             {item.book && (
-              <View style={styles.bookSnippet}>
+              <View style={styles.bookCardPreview}>
                 {item.book.coverUrl ? (
-                  <Image source={{ uri: item.book.coverUrl }} style={styles.bookSnippetCover} />
+                  <Image source={{ uri: item.book.coverUrl }} style={styles.bookCover} />
                 ) : (
-                  <View style={styles.bookSnippetCoverPlaceholder}>
-                    <Ionicons name="book-outline" size={24} color="#8A8A8E" />
+                  <View style={styles.bookCoverFallback}>
+                    <Ionicons name="book-outline" size={24} color={colors.muted} />
                   </View>
                 )}
-                <View style={styles.bookSnippetInfo}>
-                  <Text style={styles.bookSnippetTitle}>{item.book.title}</Text>
-                  <Text style={styles.bookSnippetAuthor}>{item.book.author}</Text>
+                <View style={styles.bookInfo}>
+                  <Text style={styles.bookTitle} numberOfLines={2}>{item.book.title}</Text>
+                  <Text style={styles.bookAuthor}>{item.book.author}</Text>
+                  <View style={[styles.statusTag, { backgroundColor: colors.status.readingBg }]}>
+                    <Text style={[styles.statusTagText, { color: colors.status.reading }]}>En progreso</Text>
+                  </View>
                 </View>
               </View>
             )}
           </View>
         );
+
       case 'BOOK_COMPLETED':
         return (
-          <View style={styles.activityCard}>
-            <View style={styles.activityContentRow}>
-              <View style={styles.iconContainer}>
-                <Ionicons name="checkmark-circle" size={20} color="#4CAF50" />
+          <View style={styles.activityContentBox}>
+            <View style={styles.activityBadgeRow}>
+              <View style={[styles.badgeIcon, { backgroundColor: 'rgba(229, 169, 59, 0.15)' }]}>
+                <Ionicons name="checkmark-done" size={16} color={colors.primary} />
               </View>
-              <Text style={styles.activityText}>
-                <Text style={styles.boldText}>{item.user.name}</Text> ha terminado de leer:
+              <Text style={styles.activityMainText}>
+                <Text style={styles.boldWhite}>{item.user.name}</Text> completó la lectura de:
               </Text>
             </View>
+
             {item.book && (
-              <View style={styles.bookSnippet}>
+              <View style={styles.bookCardPreview}>
                 {item.book.coverUrl ? (
-                  <Image source={{ uri: item.book.coverUrl }} style={styles.bookSnippetCover} />
+                  <Image source={{ uri: item.book.coverUrl }} style={styles.bookCover} />
                 ) : (
-                  <View style={styles.bookSnippetCoverPlaceholder}>
-                    <Ionicons name="book-outline" size={24} color="#8A8A8E" />
+                  <View style={styles.bookCoverFallback}>
+                    <Ionicons name="book-outline" size={24} color={colors.muted} />
                   </View>
                 )}
-                <View style={styles.bookSnippetInfo}>
-                  <Text style={styles.bookSnippetTitle}>{item.book.title}</Text>
-                  <Text style={styles.bookSnippetAuthor}>{item.book.author}</Text>
+                <View style={styles.bookInfo}>
+                  <Text style={styles.bookTitle} numberOfLines={2}>{item.book.title}</Text>
+                  <Text style={styles.bookAuthor}>{item.book.author}</Text>
+                  <View style={[styles.statusTag, { backgroundColor: colors.status.completedBg }]}>
+                    <Text style={[styles.statusTagText, { color: colors.primary }]}>¡Libro leído!</Text>
+                  </View>
                 </View>
               </View>
             )}
           </View>
         );
+
       case 'BOOK_RATED':
         return (
-          <View style={styles.activityCard}>
-            <View style={styles.activityContentRow}>
-              <View style={styles.iconContainer}>
-                <Ionicons name="star" size={20} color="#FFC107" />
+          <View style={styles.activityContentBox}>
+            <View style={styles.activityBadgeRow}>
+              <View style={[styles.badgeIcon, { backgroundColor: 'rgba(229, 169, 59, 0.15)' }]}>
+                <Ionicons name="star" size={16} color={colors.primary} />
               </View>
-              <Text style={styles.activityText}>
-                <Text style={styles.boldText}>{item.user.name}</Text> ha valorado un libro con {item.rating} {item.rating === 1 ? 'estrella' : 'estrellas'}:
+              <Text style={styles.activityMainText}>
+                <Text style={styles.boldWhite}>{item.user.name}</Text> valoró con{' '}
+                <Text style={styles.boldAmber}>{item.rating} {item.rating === 1 ? 'estrella' : 'estrellas'}</Text>
               </Text>
             </View>
+
             {item.book && (
-              <View style={styles.bookSnippet}>
+              <View style={styles.bookCardPreview}>
                 {item.book.coverUrl ? (
-                  <Image source={{ uri: item.book.coverUrl }} style={styles.bookSnippetCover} />
+                  <Image source={{ uri: item.book.coverUrl }} style={styles.bookCover} />
                 ) : (
-                  <View style={styles.bookSnippetCoverPlaceholder}>
-                    <Ionicons name="book-outline" size={24} color="#8A8A8E" />
+                  <View style={styles.bookCoverFallback}>
+                    <Ionicons name="book-outline" size={24} color={colors.muted} />
                   </View>
                 )}
-                <View style={styles.bookSnippetInfo}>
-                  <Text style={styles.bookSnippetTitle}>{item.book.title}</Text>
-                  <Text style={styles.bookSnippetAuthor}>{item.book.author}</Text>
+                <View style={styles.bookInfo}>
+                  <Text style={styles.bookTitle} numberOfLines={2}>{item.book.title}</Text>
+                  <Text style={styles.bookAuthor}>{item.book.author}</Text>
+                  <View style={styles.starsRow}>
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <Ionicons 
+                        key={star} 
+                        name={star <= (item.rating || 0) ? 'star' : 'star-outline'} 
+                        size={14} 
+                        color={colors.primary} 
+                        style={{ marginRight: 2 }}
+                      />
+                    ))}
+                  </View>
                 </View>
               </View>
             )}
           </View>
         );
+
       case 'USER_POST':
         return (
-          <View style={styles.activityCard}>
-            {item.imageUrl && (
-              <Image source={{ uri: item.imageUrl }} style={styles.postImage} />
-            )}
+          <View style={styles.postBody}>
             {item.content ? (
-              <Text style={styles.postContent}>{item.content}</Text>
+              <Text style={styles.postText}>{item.content}</Text>
             ) : null}
+
+            {item.imageUrl && (
+              <View style={styles.postImageContainer}>
+                <Image source={{ uri: item.imageUrl }} style={styles.postImage} />
+              </View>
+            )}
           </View>
         );
+
       default:
         return null;
     }
@@ -201,253 +268,374 @@ export default function WallScreen({ navigation }: any) {
     } catch(e) {}
 
     return (
-      <View style={styles.feedItem}>
-        <View style={styles.feedHeader}>
+      <View style={styles.feedCard}>
+        {/* User Card Header */}
+        <View style={styles.cardHeader}>
           <Image 
-            source={{ uri: item.user.profilePhoto || 'https://ui-avatars.com/api/?name=' + item.user.name + '&background=141418&color=FFFFFF' }} 
-            style={styles.avatar} 
+            source={{ 
+              uri: item.user.profilePhoto || 
+              `https://ui-avatars.com/api/?name=${encodeURIComponent(item.user.name)}&background=1A201A&color=F4EFE6` 
+            }} 
+            style={styles.authorAvatar} 
           />
-          <View style={styles.feedHeaderInfo}>
+          <View style={styles.authorMeta}>
+            <Text style={styles.authorName}>{item.user.name}</Text>
             <Text style={styles.timeAgo}>{timeAgo}</Text>
           </View>
         </View>
-        
+
+        {/* Content Body */}
         {renderActivityContent(item)}
       </View>
     );
   };
 
-  if (loading) {
-    return (
-      <SafeAreaView style={[styles.safeArea, { justifyContent: 'center', alignItems: 'center' }]}>
-        <ActivityIndicator size="large" color="#FFFFFF" />
-      </SafeAreaView>
-    );
-  }
-
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Amigo Lector</Text>
-        <TouchableOpacity style={{ position: 'relative' }}>
-          <Ionicons name="notifications-outline" size={24} color="#FFFFFF" />
-          {notificationCount > 0 && (
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>
-                {notificationCount > 9 ? '9+' : notificationCount}
-              </Text>
-            </View>
-          )}
-        </TouchableOpacity>
-      </View>
-      
-      {activities.length === 0 ? (
-        <View style={styles.emptyContainer}>
-          <Ionicons name="compass-outline" size={64} color="#C4C4C4" />
-          <Text style={styles.emptyTitle}>Tu muro está vacío</Text>
-          <Text style={styles.emptyText}>Agrega amigos en la sección "Amigos" para ver su actividad aquí.</Text>
+    <ScreenWrapper>
+      {/* Top Editorial Navigation Bar */}
+      <View style={styles.topBar}>
+        <View style={styles.topBrand}>
+          <Text style={styles.brandTitle}>AmigoLector</Text>
+          <Text style={styles.brandSubtitle}>Comunidad Literaria</Text>
+        </View>
+
+        <View style={styles.topRightActions}>
           <TouchableOpacity 
-            style={styles.addFriendsButton}
+            style={styles.notifButton} 
+            activeOpacity={0.8}
             onPress={() => navigation.navigate('Amigos')}
           >
-            <Text style={styles.addFriendsButtonText}>Buscar amigos</Text>
+            <Ionicons name="notifications-outline" size={20} color={colors.cream} />
+            {notificationCount > 0 && (
+              <View style={styles.notifBadge}>
+                <Text style={styles.notifBadgeText}>
+                  {notificationCount > 9 ? '9+' : notificationCount}
+                </Text>
+              </View>
+            )}
           </TouchableOpacity>
+
+          <TouchableOpacity 
+            style={[styles.notifButton, { marginLeft: 8 }]} 
+            activeOpacity={0.8}
+            onPress={() => setShowLogoutModal(true)}
+          >
+            <Ionicons name="log-out-outline" size={20} color={colors.danger} />
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* Main Feed Content */}
+      {loading ? (
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Text style={styles.loadingText}>Cargando publicaciones...</Text>
         </View>
       ) : (
         <FlatList
           data={activities}
           keyExtractor={(item) => item.id.toString()}
           renderItem={renderItem}
-          contentContainerStyle={styles.listContainer}
+          contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#4A5043" />
+            <RefreshControl 
+              refreshing={refreshing} 
+              onRefresh={onRefresh} 
+              tintColor={colors.primary}
+              colors={[colors.primary]}
+            />
+          }
+          ListEmptyComponent={
+            <View style={styles.emptyStateContainer}>
+              <View style={styles.emptyIconCircle}>
+                <Ionicons name="compass-outline" size={40} color={colors.primary} />
+              </View>
+              <Text style={styles.emptyTitle}>Tu muro está en calma</Text>
+              <Text style={styles.emptyText}>
+                Conecta con otros lectores para descubrir sus lecturas en curso, opiniones y recomendaciones.
+              </Text>
+              <TouchableOpacity 
+                style={styles.emptyActionButton}
+                onPress={() => navigation.navigate('Amigos')}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="person-add-outline" size={18} color="#0B0E0B" style={{ marginRight: 8 }} />
+                <Text style={styles.emptyActionButtonText}>Descubrir lectores</Text>
+              </TouchableOpacity>
+            </View>
           }
         />
       )}
-    </SafeAreaView>
+
+      <FeedbackModal 
+        visible={showLogoutModal}
+        type="confirm"
+        title="Cerrar sesión"
+        message="¿Estás seguro de que deseas cerrar tu sesión en AmigoLector?"
+        confirmText="Salir"
+        cancelText="Cancelar"
+        onConfirm={confirmLogout}
+        onCancel={() => setShowLogoutModal(false)}
+      />
+    </ScreenWrapper>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: '#161913', // Crema
-  },
-  header: {
+  topBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingTop: Platform.OS === 'android' ? 40 : 20,
-    paddingBottom: 20,
-    backgroundColor: '#161913',
+    paddingTop: 12,
+    paddingBottom: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#EBE9E1',
+    borderBottomColor: colors.glassBorder,
+    backgroundColor: colors.surface,
   },
-  headerTitle: {
+  topBrand: {
+    justifyContent: 'center',
+  },
+  brandTitle: {
     fontSize: 22,
-    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
-    fontWeight: 'bold',
-    color: '#FFFFFF',
+    fontWeight: '800',
+    color: colors.cream,
+    letterSpacing: 0.4,
   },
-  badge: {
+  brandSubtitle: {
+    fontSize: 11,
+    color: colors.muted,
+    fontWeight: '500',
+    letterSpacing: 0.2,
+    marginTop: 1,
+  },
+  topRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  notifButton: {
+    position: 'relative',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.surfaceHover,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  notifBadge: {
     position: 'absolute',
-    top: -4,
-    right: -4,
-    backgroundColor: '#E53935',
-    borderRadius: 10,
+    top: 6,
+    right: 6,
+    backgroundColor: colors.primary,
+    borderRadius: 9,
     minWidth: 18,
     height: 18,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 4,
-    borderWidth: 1.5,
-    borderColor: '#F9F8F3',
   },
-  badgeText: {
-    color: '#FFF',
+  notifBadgeText: {
+    color: '#0B0E0B',
     fontSize: 10,
-    fontWeight: 'bold',
+    fontWeight: '800',
   },
-  listContainer: {
+  listContent: {
     padding: 16,
-    paddingBottom: 40,
+    paddingBottom: 36,
   },
-  feedItem: {
-    backgroundColor: '#262C21',
-    borderRadius: 16,
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  loadingText: {
+    color: colors.muted,
+    fontSize: 13,
+    marginTop: 12,
+  },
+  feedCard: {
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: borderRadius.lg,
     padding: 16,
     marginBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
     borderWidth: 1,
-    borderColor: '#353A2F',
+    borderColor: colors.glassBorder,
+    ...shadows.sm,
   },
-  feedHeader: {
+  cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: 12,
   },
-  avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    marginRight: 12,
+  authorAvatar: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: colors.surfaceHover,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
   },
-  feedHeaderInfo: {
+  authorMeta: {
+    marginLeft: 12,
     flex: 1,
+  },
+  authorName: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.cream,
   },
   timeAgo: {
-    fontSize: 12,
-    color: '#A0A59A',
+    fontSize: 11,
+    color: colors.muted,
+    marginTop: 2,
   },
-  activityContentRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    marginBottom: 4,
-  },
-  iconContainer: {
-    width: 24,
-    marginRight: 8,
-    alignItems: 'center',
-  },
-  activityText: {
-    flex: 1,
-    fontSize: 15,
-    color: '#FFFFFF',
-    lineHeight: 22,
-  },
-  boldText: {
-    fontWeight: 'bold',
-  },
-  activityCard: {
+  activityContentBox: {
     marginTop: 4,
   },
-  bookSnippet: {
+  activityBadgeRow: {
     flexDirection: 'row',
-    backgroundColor: '#161913',
-    borderRadius: 12,
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  badgeIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 10,
+  },
+  activityMainText: {
+    fontSize: 14,
+    color: colors.creamSoft,
+    flex: 1,
+    lineHeight: 20,
+  },
+  boldWhite: {
+    color: colors.cream,
+    fontWeight: '700',
+  },
+  boldAmber: {
+    color: colors.primary,
+    fontWeight: '700',
+  },
+  bookCardPreview: {
+    flexDirection: 'row',
+    backgroundColor: '#0F130F',
+    borderRadius: borderRadius.md,
     padding: 12,
-    marginTop: 12,
-    marginLeft: 32, // Indent to align with text
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.05)',
+    alignItems: 'center',
   },
-  bookSnippetCover: {
-    width: 40,
-    height: 60,
-    borderRadius: 4,
-    backgroundColor: '#1F241C',
+  bookCover: {
+    width: 50,
+    height: 74,
+    borderRadius: borderRadius.xs,
+    backgroundColor: colors.surfaceHover,
   },
-  bookSnippetCoverPlaceholder: {
-    width: 40,
-    height: 60,
-    borderRadius: 4,
-    backgroundColor: '#1F241C',
+  bookCoverFallback: {
+    width: 50,
+    height: 74,
+    borderRadius: borderRadius.xs,
+    backgroundColor: colors.surfaceHover,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  bookSnippetInfo: {
+  bookInfo: {
     flex: 1,
-    marginLeft: 12,
-    justifyContent: 'center',
+    marginLeft: 14,
   },
-  bookSnippetTitle: {
+  bookTitle: {
     fontSize: 15,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-    marginBottom: 4,
+    fontWeight: '700',
+    color: colors.cream,
+    lineHeight: 20,
   },
-  bookSnippetAuthor: {
-    fontSize: 13,
-    color: '#A0A59A',
+  bookAuthor: {
+    fontSize: 12,
+    color: colors.muted,
+    marginTop: 3,
   },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 40,
+  statusTag: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: borderRadius.xs,
+    marginTop: 6,
   },
-  emptyTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-    marginTop: 16,
-    marginBottom: 8,
+  statusTagText: {
+    fontSize: 11,
+    fontWeight: '600',
   },
-  emptyText: {
-    fontSize: 15,
-    color: '#A0A59A',
-    textAlign: 'center',
-    marginBottom: 24,
+  starsRow: {
+    flexDirection: 'row',
+    marginTop: 6,
+  },
+  postBody: {
+    marginTop: 4,
+  },
+  postText: {
+    fontSize: 14,
+    color: colors.creamSoft,
     lineHeight: 22,
+    marginBottom: 10,
   },
-  addFriendsButton: {
-    backgroundColor: '#EAE3D2',
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-    borderRadius: 24,
-  },
-  addFriendsButtonText: {
-    color: '#1A1A1A',
-    fontWeight: 'bold',
-    fontSize: 15,
+  postImageContainer: {
+    borderRadius: borderRadius.md,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
   },
   postImage: {
     width: '100%',
-    height: 350,
+    height: 320,
     resizeMode: 'cover',
-    borderRadius: 8,
-    marginTop: 8,
-    marginBottom: 8,
-    backgroundColor: '#1F241C',
+    backgroundColor: colors.surfaceHover,
   },
-  postContent: {
-    fontSize: 15,
-    color: '#FFFFFF',
-    lineHeight: 22,
-    marginTop: 4,
-  }
+  emptyStateContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 64,
+    paddingHorizontal: 28,
+  },
+  emptyIconCircle: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: colors.primaryMuted,
+    borderWidth: 1,
+    borderColor: 'rgba(229, 169, 59, 0.25)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 18,
+  },
+  emptyTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: colors.cream,
+    marginBottom: 8,
+  },
+  emptyText: {
+    fontSize: 13,
+    color: colors.muted,
+    textAlign: 'center',
+    lineHeight: 20,
+    marginBottom: 24,
+  },
+  emptyActionButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.primary,
+    paddingVertical: 12,
+    paddingHorizontal: 22,
+    borderRadius: borderRadius.md,
+    ...shadows.glow,
+  },
+  emptyActionButtonText: {
+    color: '#0B0E0B',
+    fontSize: 14,
+    fontWeight: '700',
+  },
 });

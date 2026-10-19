@@ -1,9 +1,21 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, FlatList, TextInput, TouchableOpacity, SafeAreaView, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
+import { 
+  View, 
+  Text, 
+  StyleSheet, 
+  FlatList, 
+  TextInput, 
+  TouchableOpacity, 
+  KeyboardAvoidingView, 
+  Platform, 
+  ActivityIndicator 
+} from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { useRoute, useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import ScreenWrapper from '../components/ScreenWrapper';
+import { colors, borderRadius, shadows } from '../theme/colors';
 
 interface Message {
   id: number;
@@ -27,10 +39,11 @@ export default function ChatScreen() {
 
   useEffect(() => {
     const init = async () => {
-      let storedToken = Platform.OS === 'web' ? localStorage.getItem('userToken') : await SecureStore.getItemAsync('userToken');
+      let storedToken = Platform.OS === 'web' 
+        ? localStorage.getItem('userToken') 
+        : await SecureStore.getItemAsync('userToken');
       setToken(storedToken);
       if (storedToken) {
-        // Decode token to get my user ID
         try {
           const base64Url = storedToken.split('.')[1];
           const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
@@ -76,7 +89,6 @@ export default function ChatScreen() {
   const handleSend = async () => {
     if (!inputText.trim() || !token) return;
     
-    // Optimistic UI update
     const tempMsg: Message = {
       id: Date.now(),
       senderId: myUserId || 0,
@@ -87,7 +99,6 @@ export default function ChatScreen() {
     setMessages(prev => [...prev, tempMsg]);
     setInputText('');
     
-    // Scroll to bottom
     setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 100);
 
     try {
@@ -96,7 +107,6 @@ export default function ChatScreen() {
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({ receiverId: friendId, content: tempMsg.content })
       });
-      // Will be refreshed by polling anyway
     } catch (error) {
       console.error('Error sending message:', error);
     }
@@ -106,27 +116,38 @@ export default function ChatScreen() {
     const isMe = item.senderId === myUserId;
     
     return (
-      <View style={[styles.messageBubble, isMe ? styles.myMessage : styles.theirMessage]}>
-        <Text style={[styles.messageText, isMe ? styles.myMessageText : styles.theirMessageText]}>
-          {item.content}
-        </Text>
-        <Text style={[styles.timeText, isMe ? styles.myTimeText : styles.theirTimeText]}>
-          {new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-        </Text>
+      <View style={[styles.bubbleWrapper, isMe ? styles.myBubbleWrapper : styles.theirBubbleWrapper]}>
+        <View style={[styles.messageBubble, isMe ? styles.myMessage : styles.theirMessage]}>
+          <Text style={[styles.messageText, isMe ? styles.myMessageText : styles.theirMessageText]}>
+            {item.content}
+          </Text>
+          <Text style={[styles.timeText, isMe ? styles.myTimeText : styles.theirTimeText]}>
+            {new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          </Text>
+        </View>
       </View>
     );
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <ScreenWrapper>
+      {/* Top Bar Header */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
+        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()} activeOpacity={0.8}>
+          <Ionicons name="arrow-back" size={20} color={colors.cream} />
         </TouchableOpacity>
-        <View style={styles.avatarPlaceholder}>
-          <Text style={styles.avatarText}>{friendName.charAt(0).toUpperCase()}</Text>
+
+        <View style={styles.avatarCircle}>
+          <Text style={styles.avatarInitials}>{(friendName || 'L').charAt(0).toUpperCase()}</Text>
         </View>
-        <Text style={styles.headerTitle}>{friendName}</Text>
+
+        <View style={styles.friendInfo}>
+          <Text style={styles.friendName} numberOfLines={1}>{friendName}</Text>
+          <View style={styles.onlineStatusRow}>
+            <View style={styles.statusDot} />
+            <Text style={styles.statusText}>Amigo lector</Text>
+          </View>
+        </View>
       </View>
 
       <KeyboardAvoidingView 
@@ -135,161 +156,235 @@ export default function ChatScreen() {
       >
         {isLoading ? (
           <View style={styles.centerContainer}>
-            <ActivityIndicator size="large" color="#FFFFFF" />
+            <ActivityIndicator size="large" color={colors.primary} />
+            <Text style={styles.loadingText}>Cargando conversación...</Text>
           </View>
         ) : (
           <FlatList
             ref={flatListRef}
             data={messages}
-            keyExtractor={item => item.id.toString()}
+            keyExtractor={(item) => item.id.toString()}
             renderItem={renderMessage}
             contentContainerStyle={styles.messagesList}
             onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: false })}
-            onLayout={() => flatListRef.current?.scrollToEnd({ animated: false })}
+            showsVerticalScrollIndicator={false}
+            ListEmptyComponent={
+              <View style={styles.emptyConversation}>
+                <Ionicons name="chatbubbles-outline" size={44} color={colors.primary} />
+                <Text style={styles.emptyConvTitle}>Comienza la conversación</Text>
+                <Text style={styles.emptyConvSubtitle}>
+                  Saluda a {friendName} y comparte qué libro estás leyendo.
+                </Text>
+              </View>
+            }
           />
         )}
 
+        {/* Input Bar */}
         <View style={styles.inputContainer}>
-          <TextInput
-            style={styles.input}
-            placeholder="Escribe un mensaje..."
-            value={inputText}
-            onChangeText={setInputText}
-            multiline
-          />
+          <View style={styles.inputBox}>
+            <TextInput
+              style={[styles.textInput, Platform.OS === 'web' && { outlineStyle: 'none' } as any]}
+              placeholder="Escribe un mensaje..."
+              placeholderTextColor={colors.darkMuted}
+              value={inputText}
+              onChangeText={setInputText}
+              onSubmitEditing={handleSend}
+              returnKeyType="send"
+            />
+          </View>
           <TouchableOpacity 
             style={[styles.sendButton, !inputText.trim() && styles.sendButtonDisabled]} 
             onPress={handleSend}
             disabled={!inputText.trim()}
+            activeOpacity={0.85}
           >
-            <Ionicons name="send" size={20} color="#FFF" />
+            <Ionicons name="send" size={16} color="#0B0E0B" />
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </ScreenWrapper>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#161913',
-  },
   flex1: {
     flex: 1,
-  },
-  centerContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingTop: Platform.OS === 'android' ? 40 : 20,
-    paddingBottom: 16,
-    backgroundColor: '#262C21',
+    paddingVertical: 12,
+    backgroundColor: colors.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#353A2F',
+    borderBottomColor: colors.glassBorder,
   },
   backButton: {
-    marginRight: 16,
-    padding: 4,
-  },
-  avatarPlaceholder: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#EAE3D2',
+    backgroundColor: colors.surfaceHover,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 10,
+  },
+  avatarCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.primaryMuted,
+    borderWidth: 1,
+    borderColor: 'rgba(229, 169, 59, 0.3)',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
   },
-  avatarText: {
-    color: '#FFF',
+  avatarInitials: {
+    color: colors.primary,
     fontSize: 16,
-    fontWeight: 'bold',
+    fontWeight: '800',
   },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
+  friendInfo: {
+    flex: 1,
+  },
+  friendName: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.cream,
+  },
+  onlineStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 2,
+  },
+  statusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.status.reading,
+    marginRight: 5,
+  },
+  statusText: {
+    fontSize: 11,
+    color: colors.muted,
   },
   messagesList: {
     padding: 16,
+    paddingBottom: 24,
+  },
+  bubbleWrapper: {
+    marginVertical: 4,
+    maxWidth: '80%',
+  },
+  myBubbleWrapper: {
+    alignSelf: 'flex-end',
+  },
+  theirBubbleWrapper: {
+    alignSelf: 'flex-start',
   },
   messageBubble: {
-    maxWidth: '80%',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 20,
-    marginBottom: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 18,
   },
   myMessage: {
-    alignSelf: 'flex-end',
-    backgroundColor: '#4A5043',
+    backgroundColor: colors.primary,
     borderBottomRightRadius: 4,
+    ...shadows.sm,
   },
   theirMessage: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#262C21',
+    backgroundColor: colors.surfaceElevated,
     borderBottomLeftRadius: 4,
     borderWidth: 1,
-    borderColor: '#353A2F',
+    borderColor: colors.glassBorder,
   },
   messageText: {
-    fontSize: 15,
-    lineHeight: 22,
+    fontSize: 14,
+    lineHeight: 20,
   },
   myMessageText: {
-    color: '#FFF',
+    color: '#0B0E0B',
+    fontWeight: '500',
   },
   theirMessageText: {
-    color: '#FFFFFF',
+    color: colors.cream,
   },
   timeText: {
-    fontSize: 11,
-    marginTop: 4,
+    fontSize: 10,
     alignSelf: 'flex-end',
+    marginTop: 4,
   },
   myTimeText: {
-    color: 'rgba(255, 255, 255, 0.7)',
+    color: 'rgba(11, 14, 11, 0.65)',
   },
   theirTimeText: {
-    color: '#A0A0A0',
+    color: colors.darkMuted,
   },
   inputContainer: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
-    padding: 16,
-    backgroundColor: '#262C21',
+    alignItems: 'center',
+    padding: 12,
+    backgroundColor: colors.surface,
     borderTopWidth: 1,
-    borderTopColor: '#353A2F',
+    borderTopColor: colors.glassBorder,
   },
-  input: {
+  inputBox: {
     flex: 1,
-    backgroundColor: '#161913',
-    borderRadius: 20,
+    backgroundColor: '#0E120E',
+    borderRadius: borderRadius.full,
     paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 12,
-    maxHeight: 100,
-    fontSize: 15,
-    color: '#FFFFFF',
-    marginRight: 12,
+    height: 44,
+    justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#353A2F',
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  textInput: {
+    color: colors.cream,
+    fontSize: 14,
   },
   sendButton: {
+    backgroundColor: colors.primary,
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#EAE3D2',
     justifyContent: 'center',
     alignItems: 'center',
+    marginLeft: 10,
+    ...shadows.glow,
   },
   sendButtonDisabled: {
-    backgroundColor: '#A0A0A0',
-  }
+    opacity: 0.45,
+  },
+  centerContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 32,
+  },
+  loadingText: {
+    color: colors.muted,
+    fontSize: 13,
+    marginTop: 12,
+  },
+  emptyConversation: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 64,
+    paddingHorizontal: 28,
+  },
+  emptyConvTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: colors.cream,
+    marginTop: 14,
+    marginBottom: 6,
+  },
+  emptyConvSubtitle: {
+    fontSize: 13,
+    color: colors.muted,
+    textAlign: 'center',
+    lineHeight: 18,
+    maxWidth: 240,
+  },
 });

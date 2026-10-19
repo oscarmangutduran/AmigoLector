@@ -1,7 +1,22 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, KeyboardAvoidingView, Platform, Alert, Image, ScrollView, ImageBackground, StatusBar } from 'react-native';
+import { 
+  View, 
+  Text, 
+  TextInput, 
+  TouchableOpacity, 
+  StyleSheet, 
+  KeyboardAvoidingView, 
+  Platform, 
+  Alert, 
+  Image, 
+  ScrollView, 
+  ImageBackground, 
+  StatusBar,
+  ActivityIndicator
+} from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
+import { colors, borderRadius, shadows } from '../theme/colors';
 
 export default function RegisterScreen({ navigation }: any) {
   const [formData, setFormData] = useState({
@@ -39,7 +54,7 @@ export default function RegisterScreen({ navigation }: any) {
 
   const handleRegister = async () => {
     if (!formData.name || !formData.lastName || !formData.email || !formData.password) {
-      Alert.alert('Error', 'Por favor, rellena todos los campos obligatorios.');
+      Alert.alert('Campos requeridos', 'Por favor, completa los campos obligatorios (Nombre, Apellido, Correo y Contraseña).');
       return;
     }
 
@@ -58,7 +73,7 @@ export default function RegisterScreen({ navigation }: any) {
       const data = await res.json();
       
       if (res.ok) {
-        Alert.alert('¡Éxito!', 'Cuenta creada correctamente.');
+        Alert.alert('¡Bienvenido!', 'Tu cuenta ha sido creada con éxito.');
         navigation.navigate('Login');
       } else {
         Alert.alert('Error', data.error || 'No se pudo crear la cuenta.');
@@ -72,160 +87,186 @@ export default function RegisterScreen({ navigation }: any) {
   };
 
   return (
-    <ImageBackground source={require('../../assets/login_bg.jpg')} style={styles.backgroundImage}>
+    <ImageBackground 
+      source={require('../../assets/login_bg.jpg')} 
+      style={styles.backgroundImage}
+      resizeMode="cover"
+    >
       <View style={styles.overlay}>
-        <SafeAreaView style={styles.safeArea}>
-          <StatusBar barStyle="light-content" />
-          <KeyboardAvoidingView 
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-            style={styles.keyboardView}
+        <StatusBar barStyle="light-content" />
+        <KeyboardAvoidingView 
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.keyboardView}
+        >
+          <ScrollView 
+            contentContainerStyle={styles.scrollContent} 
+            showsVerticalScrollIndicator={false}
           >
-            <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-              
-              <View style={styles.card}>
-                <View style={styles.logoContainer}>
+            <View style={styles.cardContainer}>
+              {/* Brand Header */}
+              <View style={styles.brandHeader}>
+                <View style={styles.logoBadge}>
                   <Image source={require('../../assets/logo.png')} style={styles.logoImage} />
                 </View>
-
-                {/* Tabs */}
-                <View style={styles.tabsContainer}>
-                  <TouchableOpacity style={styles.inactiveTab} onPress={() => navigation.navigate('Login')}>
-                    <Text style={styles.inactiveTabText}>Iniciar Sesión</Text>
-                  </TouchableOpacity>
-                  <View style={styles.activeTab}>
-                    <Text style={styles.activeTabText}>Regístrate</Text>
-                  </View>
-                </View>
-
-                <View style={styles.photoContainer}>
-                  <TouchableOpacity onPress={handlePickImage} style={styles.photoButton}>
-                    {profilePhoto ? (
-                      <Image source={{ uri: profilePhoto }} style={styles.photo} />
-                    ) : (
-                      <View style={styles.photoPlaceholder}>
-                        <MaterialCommunityIcons name="camera-plus-outline" size={32} color="#8A8A8E" />
-                      </View>
-                    )}
-                  </TouchableOpacity>
-                  <Text style={styles.photoLabel}>Foto de perfil (opcional)</Text>
-                </View>
-
-                <View style={styles.formContainer}>
-                  <View style={styles.row}>
-                    <View style={[styles.inputGroup, { flex: 1, marginRight: 8 }]}>
-                      <Text style={styles.label}>Nombre</Text>
-                      <View style={styles.inputContainer}>
-                        <TextInput 
-                          style={[styles.input, Platform.OS === 'web' && { outlineStyle: 'none' } as any]} 
-                          placeholder="Juan"
-                          placeholderTextColor="#A0A0A0"
-                          value={formData.name}
-                          onChangeText={(t) => setFormData({...formData, name: t})}
-                        />
-                      </View>
-                    </View>
-                    <View style={[styles.inputGroup, { flex: 1, marginLeft: 8 }]}>
-                      <Text style={styles.label}>Apellido</Text>
-                      <View style={styles.inputContainer}>
-                        <TextInput 
-                          style={[styles.input, Platform.OS === 'web' && { outlineStyle: 'none' } as any]} 
-                          placeholder="Pérez"
-                          placeholderTextColor="#A0A0A0"
-                          value={formData.lastName}
-                          onChangeText={(t) => setFormData({...formData, lastName: t})}
-                        />
-                      </View>
-                    </View>
-                  </View>
-
-                  <View style={styles.inputGroup}>
-                    <Text style={styles.label}>Nombre de usuario</Text>
-                    <View style={styles.inputContainer}>
-                      <MaterialCommunityIcons name="account-outline" size={20} color="#A0A0A0" style={styles.inputIcon} />
-                      <TextInput 
-                        style={[styles.input, Platform.OS === 'web' && { outlineStyle: 'none' } as any]} 
-                        placeholder="@juanperez"
-                        placeholderTextColor="#A0A0A0"
-                        autoCapitalize="none"
-                        value={formData.username}
-                        onChangeText={(t) => setFormData({...formData, username: t})}
-                      />
-                    </View>
-                  </View>
-
-                  <View style={styles.inputGroup}>
-                    <Text style={styles.label}>Correo electrónico</Text>
-                    <View style={styles.inputContainer}>
-                      <MaterialCommunityIcons name="email-outline" size={20} color="#A0A0A0" style={styles.inputIcon} />
-                      <TextInput 
-                        style={[styles.input, Platform.OS === 'web' && { outlineStyle: 'none' } as any]} 
-                        placeholder="tu@ejemplo.com"
-                        placeholderTextColor="#A0A0A0"
-                        autoCapitalize="none"
-                        keyboardType="email-address"
-                        value={formData.email}
-                        onChangeText={(t) => setFormData({...formData, email: t})}
-                      />
-                    </View>
-                  </View>
-                  
-                  <View style={styles.inputGroup}>
-                    <Text style={styles.label}>Localidad (Opcional)</Text>
-                    <View style={styles.inputContainer}>
-                      <MaterialCommunityIcons name="map-marker-outline" size={20} color="#A0A0A0" style={styles.inputIcon} />
-                      <TextInput 
-                        style={[styles.input, Platform.OS === 'web' && { outlineStyle: 'none' } as any]} 
-                        placeholder="Ej. Madrid, España"
-                        placeholderTextColor="#A0A0A0"
-                        value={formData.location}
-                        onChangeText={(t) => setFormData({...formData, location: t})}
-                      />
-                    </View>
-                  </View>
-
-                  <View style={styles.inputGroup}>
-                    <Text style={styles.label}>Contraseña</Text>
-                    <View style={styles.inputContainer}>
-                      <MaterialCommunityIcons name="lock-outline" size={20} color="#A0A0A0" style={styles.inputIcon} />
-                      <TextInput 
-                        style={[styles.passwordInput, Platform.OS === 'web' && { outlineStyle: 'none' } as any]} 
-                        placeholder="••••••••"
-                        placeholderTextColor="#A0A0A0"
-                        secureTextEntry={!showPassword}
-                        value={formData.password}
-                        onChangeText={(t) => setFormData({...formData, password: t})}
-                      />
-                      <TouchableOpacity 
-                        style={styles.eyeIconContainer} 
-                        onPress={() => setShowPassword(!showPassword)}
-                      >
-                        <MaterialCommunityIcons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color="#A0A0A0" />
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-
-                  <TouchableOpacity 
-                    style={[styles.registerButton, isLoading && styles.registerButtonDisabled]} 
-                    onPress={handleRegister}
-                    disabled={isLoading}
-                  >
-                    <Text style={styles.registerButtonText}>
-                      {isLoading ? 'Creando...' : 'Crear Cuenta'}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-
-                <View style={styles.footerLinks}>
-                  <Text style={styles.footerText}>¿Ya tienes una cuenta? </Text>
-                  <TouchableOpacity onPress={() => navigation.navigate('Login')}>
-                    <Text style={styles.loginLink}>Iniciar Sesión</Text>
-                  </TouchableOpacity>
-                </View>
-
+                <Text style={styles.brandTitle}>Únete a AmigoLector</Text>
+                <Text style={styles.brandSubtitle}>Crea tu perfil y comparte tu pasión por la lectura</Text>
               </View>
-            </ScrollView>
-          </KeyboardAvoidingView>
-        </SafeAreaView>
+
+              {/* Navigation Tabs */}
+              <View style={styles.tabBar}>
+                <TouchableOpacity 
+                  style={styles.tabInactive} 
+                  onPress={() => navigation.navigate('Login')}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.tabInactiveText}>Iniciar Sesión</Text>
+                </TouchableOpacity>
+                <View style={styles.tabActive}>
+                  <Text style={styles.tabActiveText}>Registrarse</Text>
+                </View>
+              </View>
+
+              {/* Avatar Selector */}
+              <View style={styles.avatarSection}>
+                <TouchableOpacity onPress={handlePickImage} style={styles.avatarButton} activeOpacity={0.8}>
+                  {profilePhoto ? (
+                    <Image source={{ uri: profilePhoto }} style={styles.avatarImage} />
+                  ) : (
+                    <View style={styles.avatarPlaceholder}>
+                      <Ionicons name="camera-outline" size={26} color={colors.primary} />
+                    </View>
+                  )}
+                  <View style={styles.avatarBadgeAdd}>
+                    <Ionicons name="add" size={14} color="#0B0E0B" />
+                  </View>
+                </TouchableOpacity>
+                <Text style={styles.avatarHint}>Foto de perfil (opcional)</Text>
+              </View>
+
+              {/* Form Inputs */}
+              <View style={styles.formContainer}>
+                <View style={styles.rowFields}>
+                  <View style={[styles.fieldGroup, { flex: 1, marginRight: 6 }]}>
+                    <Text style={styles.fieldLabel}>Nombre *</Text>
+                    <View style={styles.inputContainer}>
+                      <TextInput 
+                        style={[styles.inputField, Platform.OS === 'web' && { outlineStyle: 'none' } as any]} 
+                        placeholder="Juan"
+                        placeholderTextColor={colors.darkMuted}
+                        value={formData.name}
+                        onChangeText={(t) => setFormData({...formData, name: t})}
+                      />
+                    </View>
+                  </View>
+                  <View style={[styles.fieldGroup, { flex: 1, marginLeft: 6 }]}>
+                    <Text style={styles.fieldLabel}>Apellido *</Text>
+                    <View style={styles.inputContainer}>
+                      <TextInput 
+                        style={[styles.inputField, Platform.OS === 'web' && { outlineStyle: 'none' } as any]} 
+                        placeholder="Pérez"
+                        placeholderTextColor={colors.darkMuted}
+                        value={formData.lastName}
+                        onChangeText={(t) => setFormData({...formData, lastName: t})}
+                      />
+                    </View>
+                  </View>
+                </View>
+
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>Nombre de usuario</Text>
+                  <View style={styles.inputContainer}>
+                    <Ionicons name="at-outline" size={18} color={colors.muted} style={styles.fieldIcon} />
+                    <TextInput 
+                      style={[styles.inputField, Platform.OS === 'web' && { outlineStyle: 'none' } as any]} 
+                      placeholder="juanperez"
+                      placeholderTextColor={colors.darkMuted}
+                      autoCapitalize="none"
+                      value={formData.username}
+                      onChangeText={(t) => setFormData({...formData, username: t})}
+                    />
+                  </View>
+                </View>
+
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>Correo Electrónico *</Text>
+                  <View style={styles.inputContainer}>
+                    <Ionicons name="mail-outline" size={18} color={colors.muted} style={styles.fieldIcon} />
+                    <TextInput 
+                      style={[styles.inputField, Platform.OS === 'web' && { outlineStyle: 'none' } as any]} 
+                      placeholder="ejemplo@correo.com"
+                      placeholderTextColor={colors.darkMuted}
+                      autoCapitalize="none"
+                      keyboardType="email-address"
+                      value={formData.email}
+                      onChangeText={(t) => setFormData({...formData, email: t})}
+                    />
+                  </View>
+                </View>
+
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>Localidad (Opcional)</Text>
+                  <View style={styles.inputContainer}>
+                    <Ionicons name="location-outline" size={18} color={colors.muted} style={styles.fieldIcon} />
+                    <TextInput 
+                      style={[styles.inputField, Platform.OS === 'web' && { outlineStyle: 'none' } as any]} 
+                      placeholder="Ej. Madrid, España"
+                      placeholderTextColor={colors.darkMuted}
+                      value={formData.location}
+                      onChangeText={(t) => setFormData({...formData, location: t})}
+                    />
+                  </View>
+                </View>
+
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>Contraseña *</Text>
+                  <View style={styles.inputContainer}>
+                    <Ionicons name="lock-closed-outline" size={18} color={colors.muted} style={styles.fieldIcon} />
+                    <TextInput 
+                      style={[styles.inputField, Platform.OS === 'web' && { outlineStyle: 'none' } as any]} 
+                      placeholder="Mínimo 6 caracteres"
+                      placeholderTextColor={colors.darkMuted}
+                      secureTextEntry={!showPassword}
+                      value={formData.password}
+                      onChangeText={(t) => setFormData({...formData, password: t})}
+                    />
+                    <TouchableOpacity 
+                      onPress={() => setShowPassword(!showPassword)}
+                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    >
+                      <Ionicons 
+                        name={showPassword ? 'eye-off-outline' : 'eye-outline'} 
+                        size={18} 
+                        color={colors.muted} 
+                      />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                {/* Primary Button */}
+                <TouchableOpacity 
+                  style={[styles.primaryButton, isLoading && styles.buttonDisabled]} 
+                  onPress={handleRegister}
+                  disabled={isLoading}
+                  activeOpacity={0.85}
+                >
+                  {isLoading ? (
+                    <ActivityIndicator color="#0B0E0B" />
+                  ) : (
+                    <Text style={styles.primaryButtonText}>Crear mi cuenta</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+
+              {/* Footer */}
+              <View style={styles.cardFooter}>
+                <Text style={styles.footerPrompt}>¿Ya tienes una cuenta? </Text>
+                <TouchableOpacity onPress={() => navigation.navigate('Login')}>
+                  <Text style={styles.footerLink}>Inicia Sesión</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </View>
     </ImageBackground>
   );
@@ -239,185 +280,204 @@ const styles = StyleSheet.create({
   },
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.4)',
-  },
-  safeArea: {
-    flex: 1,
+    backgroundColor: 'rgba(11, 14, 11, 0.86)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   keyboardView: {
     flex: 1,
+    width: '100%',
   },
-  content: {
-    padding: 24,
+  scrollContent: {
     flexGrow: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingVertical: 40,
+    paddingVertical: 32,
+    paddingHorizontal: 16,
   },
-  card: {
-    backgroundColor: 'rgba(38, 44, 33, 0.88)', 
+  cardContainer: {
     width: '100%',
-    maxWidth: 420,
-    borderRadius: 24,
-    padding: 32,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.5,
-    shadowRadius: 20,
-    elevation: 10,
+    maxWidth: 460,
+    backgroundColor: 'rgba(19, 24, 19, 0.94)',
+    borderRadius: borderRadius.xl,
+    padding: 28,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
+    borderColor: colors.glassBorder,
+    ...shadows.lg,
   },
-  logoContainer: {
+  brandHeader: {
     alignItems: 'center',
-    marginBottom: 32,
+    marginBottom: 20,
   },
-  logoImage: {
-    width: 64,
-    height: 64,
-    borderRadius: 16,
-  },
-  tabsContainer: {
-    flexDirection: 'row',
-    marginBottom: 32,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.1)',
-  },
-  activeTab: {
-    flex: 1,
-    paddingVertical: 12,
-    alignItems: 'center',
-    borderBottomWidth: 2,
-    borderBottomColor: '#FFFFFF',
-  },
-  inactiveTab: {
-    flex: 1,
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  activeTabText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  inactiveTabText: {
-    color: '#8A8A8E',
-    fontSize: 16,
-    fontWeight: '500',
-  },
-  photoContainer: {
-    alignItems: 'center',
-    marginBottom: 24,
-  },
-  photoButton: {
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  photoPlaceholder: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+  logoBadge: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: 'rgba(229, 169, 59, 0.1)',
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.15)',
+    borderColor: 'rgba(229, 169, 59, 0.25)',
+    marginBottom: 10,
   },
-  photo: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.3)',
+  logoImage: {
+    width: 38,
+    height: 38,
+    resizeMode: 'contain',
   },
-  photoLabel: {
-    marginTop: 8,
-    color: '#A0A0A0',
+  brandTitle: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: colors.cream,
+    letterSpacing: 0.4,
+  },
+  brandSubtitle: {
+    fontSize: 12,
+    color: colors.muted,
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  tabBar: {
+    flexDirection: 'row',
+    backgroundColor: '#0F130F',
+    borderRadius: borderRadius.md,
+    padding: 4,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.05)',
+  },
+  tabActive: {
+    flex: 1,
+    backgroundColor: colors.surfaceHover,
+    paddingVertical: 9,
+    borderRadius: borderRadius.sm,
+    alignItems: 'center',
+  },
+  tabActiveText: {
+    color: colors.primary,
     fontSize: 13,
+    fontWeight: '700',
+  },
+  tabInactive: {
+    flex: 1,
+    paddingVertical: 9,
+    alignItems: 'center',
+  },
+  tabInactiveText: {
+    color: colors.muted,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  avatarSection: {
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  avatarButton: {
+    position: 'relative',
+    width: 74,
+    height: 74,
+    borderRadius: 37,
+  },
+  avatarImage: {
+    width: 74,
+    height: 74,
+    borderRadius: 37,
+  },
+  avatarPlaceholder: {
+    width: 74,
+    height: 74,
+    borderRadius: 37,
+    backgroundColor: '#161C16',
+    borderWidth: 1,
+    borderColor: 'rgba(229, 169, 59, 0.3)',
+    borderStyle: 'dashed',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  avatarBadgeAdd: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: colors.primary,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  avatarHint: {
+    fontSize: 11,
+    color: colors.muted,
+    marginTop: 6,
   },
   formContainer: {
     width: '100%',
   },
-  row: {
+  rowFields: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
   },
-  inputGroup: {
-    marginBottom: 20,
+  fieldGroup: {
+    marginBottom: 16,
   },
-  label: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '500',
-    marginBottom: 8,
+  fieldLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.creamSoft,
+    marginBottom: 6,
+    letterSpacing: 0.3,
   },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+    backgroundColor: '#0E120E',
+    borderRadius: borderRadius.md,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.15)',
-    borderRadius: 8,
-    height: 52,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    paddingHorizontal: 14,
+    height: 46,
   },
-  inputIcon: {
-    paddingHorizontal: 16,
+  fieldIcon: {
+    marginRight: 10,
   },
-  input: {
+  inputField: {
     flex: 1,
-    color: '#FFFFFF',
-    fontSize: 15,
-    height: '100%',
-    paddingHorizontal: 12, // fallback para los inputs sin icono
+    color: colors.cream,
+    fontSize: 14,
   },
-  passwordInput: {
-    flex: 1,
-    color: '#FFFFFF',
-    fontSize: 15,
-    height: '100%',
-  },
-  eyeIconContainer: {
-    paddingHorizontal: 16,
-    height: '100%',
+  primaryButton: {
+    backgroundColor: colors.primary,
+    borderRadius: borderRadius.md,
+    height: 48,
     justifyContent: 'center',
-  },
-  registerButton: {
-    backgroundColor: '#EAE3D2',
-    height: 52,
-    borderRadius: 8,
     alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 3,
+    marginTop: 8,
+    ...shadows.glow,
   },
-  registerButtonDisabled: {
-    opacity: 0.7,
+  buttonDisabled: {
+    opacity: 0.65,
   },
-  registerButtonText: { 
-    color: '#1A1A1A',
-    fontSize: 16,
+  primaryButtonText: {
+    color: '#0B0E0B',
+    fontSize: 14,
     fontWeight: '700',
+    letterSpacing: 0.3,
   },
-  footerLinks: {
+  cardFooter: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 32,
+    alignItems: 'center',
+    marginTop: 20,
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.06)',
   },
-  footerText: {
-    color: '#8A8A8E',
-    fontSize: 14,
+  footerPrompt: {
+    fontSize: 13,
+    color: colors.muted,
   },
-  loginLink: {
-    color: '#EAE3D2',
-    fontSize: 14,
-    fontWeight: 'bold',
+  footerLink: {
+    fontSize: 13,
+    color: colors.primary,
+    fontWeight: '700',
   },
 });

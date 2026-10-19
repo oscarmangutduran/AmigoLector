@@ -1,16 +1,29 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, SafeAreaView, Platform, Image } from 'react-native';
+import React, { useState, useCallback, useMemo } from 'react';
+import { 
+  View, 
+  Text, 
+  StyleSheet, 
+  FlatList, 
+  TouchableOpacity, 
+  ActivityIndicator, 
+  Platform, 
+  Image,
+  ScrollView
+} from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { useFocusEffect } from '@react-navigation/native';
+import { Ionicons } from '@expo/vector-icons';
+import ScreenWrapper from '../components/ScreenWrapper';
 import AddBookModal from '../components/AddBookModal';
 import BookOptionsModal from '../components/BookOptionsModal';
-import { Ionicons } from '@expo/vector-icons';
+import { colors, borderRadius, shadows } from '../theme/colors';
 
 interface Book {
   id: number;
   title: string;
   author: string;
   coverUrl?: string;
+  pages?: number;
 }
 
 interface UserBook {
@@ -21,9 +34,12 @@ interface UserBook {
   book: Book;
 }
 
+type FilterStatus = 'ALL' | 'READING' | 'WANT_TO_READ' | 'COMPLETED';
+
 export default function BooksScreen() {
   const [books, setBooks] = useState<UserBook[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [activeFilter, setActiveFilter] = useState<FilterStatus>('ALL');
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [selectedBookForOptions, setSelectedBookForOptions] = useState<UserBook | null>(null);
   const [token, setToken] = useState<string | null>(null);
@@ -67,82 +83,222 @@ export default function BooksScreen() {
     }, [])
   );
 
-  const getStatusText = (status: string) => {
-    switch(status) {
-      case 'WANT_TO_READ': return 'Quiero Leer';
-      case 'READING': return 'Leyendo';
-      case 'COMPLETED': return 'Terminado';
-      default: return status;
+  const filteredBooks = useMemo(() => {
+    if (activeFilter === 'ALL') return books;
+    return books.filter(b => b.status === activeFilter);
+  }, [books, activeFilter]);
+
+  const counts = useMemo(() => {
+    return {
+      all: books.length,
+      reading: books.filter(b => b.status === 'READING').length,
+      wantToRead: books.filter(b => b.status === 'WANT_TO_READ').length,
+      completed: books.filter(b => b.status === 'COMPLETED').length,
+    };
+  }, [books]);
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case 'READING':
+        return {
+          label: 'Leyendo',
+          color: colors.status.reading,
+          bg: colors.status.readingBg,
+          icon: 'bookmark' as const,
+        };
+      case 'COMPLETED':
+        return {
+          label: 'Terminado',
+          color: colors.primary,
+          bg: colors.status.completedBg,
+          icon: 'checkmark-circle' as const,
+        };
+      case 'WANT_TO_READ':
+      default:
+        return {
+          label: 'Quiero Leer',
+          color: colors.status.wantToRead,
+          bg: colors.status.wantToReadBg,
+          icon: 'time' as const,
+        };
     }
   };
 
-  const getStatusColor = (status: string) => {
-    switch(status) {
-      case 'WANT_TO_READ': return '#A0A0A0';
-      case 'READING': return '#F5A623';
-      case 'COMPLETED': return '#4A5043';
-      default: return '#5C6053';
-    }
-  };
+  const renderBookItem = ({ item }: { item: UserBook }) => {
+    const badge = getStatusBadge(item.status);
 
-  const renderBookItem = ({ item }: { item: UserBook }) => (
-    <TouchableOpacity style={styles.bookCard} onPress={() => setSelectedBookForOptions(item)}>
-      {item.book.coverUrl ? (
-        <Image source={{ uri: item.book.coverUrl }} style={styles.bookCover} />
-      ) : (
-        <View style={styles.bookCoverPlaceholder}>
-          <Ionicons name="book" size={32} color="#A0A0A0" />
-        </View>
-      )}
-      <View style={styles.bookInfo}>
-        <Text style={styles.bookTitle}>{item.book.title}</Text>
-        <Text style={styles.bookAuthor}>{item.book.author}</Text>
-        <View style={styles.statusBadgeContainer}>
-          <View style={[styles.statusBadge, { backgroundColor: getStatusColor(item.status) }]}>
-            <Text style={styles.statusBadgeText}>{getStatusText(item.status)}</Text>
-          </View>
-          {item.status === 'COMPLETED' && item.rating ? (
-            <View style={styles.ratingBadge}>
-              <Ionicons name="star" size={14} color="#F5A623" />
-              <Text style={styles.ratingText}>{item.rating}</Text>
+    return (
+      <TouchableOpacity 
+        style={styles.bookCard} 
+        onPress={() => setSelectedBookForOptions(item)}
+        activeOpacity={0.85}
+      >
+        {/* Cover with realistic book shadow */}
+        <View style={styles.coverWrapper}>
+          {item.book.coverUrl ? (
+            <Image source={{ uri: item.book.coverUrl }} style={styles.bookCover} />
+          ) : (
+            <View style={styles.bookCoverFallback}>
+              <Ionicons name="book-outline" size={26} color={colors.primary} />
             </View>
-          ) : null}
+          )}
         </View>
-      </View>
-    </TouchableOpacity>
-  );
+
+        {/* Book Details */}
+        <View style={styles.bookDetails}>
+          <View style={styles.titleRow}>
+            <Text style={styles.bookTitle} numberOfLines={2}>{item.book.title}</Text>
+            <TouchableOpacity 
+              style={styles.optionsIconBtn} 
+              onPress={() => setSelectedBookForOptions(item)}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <Ionicons name="ellipsis-vertical" size={16} color={colors.muted} />
+            </TouchableOpacity>
+          </View>
+          <Text style={styles.bookAuthor} numberOfLines={1}>{item.book.author}</Text>
+
+          {/* Status & Rating */}
+          <View style={styles.metaRow}>
+            <View style={[styles.statusBadge, { backgroundColor: badge.bg }]}>
+              <Ionicons name={badge.icon} size={11} color={badge.color} style={{ marginRight: 4 }} />
+              <Text style={[styles.statusBadgeText, { color: badge.color }]}>{badge.label}</Text>
+            </View>
+
+            {item.rating ? (
+              <View style={styles.ratingBadge}>
+                <Ionicons name="star" size={12} color={colors.primary} />
+                <Text style={styles.ratingValue}>{item.rating}</Text>
+              </View>
+            ) : null}
+          </View>
+
+          {/* Progress Bar (if reading) */}
+          {item.status === 'READING' && (
+            <View style={styles.progressContainer}>
+              <View style={styles.progressBarBackground}>
+                <View 
+                  style={[
+                    styles.progressBarFill, 
+                    { width: `${Math.min(100, Math.max(10, item.progress || 25))}%` }
+                  ]} 
+                />
+              </View>
+              <Text style={styles.progressText}>
+                {item.progress ? `${item.progress}%` : 'En progreso'}
+              </Text>
+            </View>
+          )}
+        </View>
+      </TouchableOpacity>
+    );
+  };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <ScreenWrapper>
+      {/* Top Header */}
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Mis Libros</Text>
-        <TouchableOpacity style={styles.addButton} onPress={() => setIsModalVisible(true)}>
-          <Ionicons name="add" size={24} color="#FFF" />
+        <View>
+          <Text style={styles.headerTitle}>Mi Biblioteca</Text>
+          <Text style={styles.headerSubtitle}>{books.length} {books.length === 1 ? 'libro registrado' : 'libros registrados'}</Text>
+        </View>
+        <TouchableOpacity 
+          style={styles.addButton} 
+          onPress={() => setIsModalVisible(true)}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="add" size={20} color="#0B0E0B" />
+          <Text style={styles.addButtonText}>Añadir</Text>
         </TouchableOpacity>
       </View>
 
+      {/* Filter Chips Bar */}
+      <View style={styles.filtersWrapper}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filtersScroll}>
+          <TouchableOpacity 
+            style={[styles.filterChip, activeFilter === 'ALL' && styles.filterChipActive]}
+            onPress={() => setActiveFilter('ALL')}
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.filterChipText, activeFilter === 'ALL' && styles.filterChipTextActive]}>
+              Todos ({counts.all})
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity 
+            style={[styles.filterChip, activeFilter === 'READING' && styles.filterChipActive]}
+            onPress={() => setActiveFilter('READING')}
+            activeOpacity={0.8}
+          >
+            <View style={[styles.filterDot, { backgroundColor: colors.status.reading }]} />
+            <Text style={[styles.filterChipText, activeFilter === 'READING' && styles.filterChipTextActive]}>
+              Leyendo ({counts.reading})
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity 
+            style={[styles.filterChip, activeFilter === 'WANT_TO_READ' && styles.filterChipActive]}
+            onPress={() => setActiveFilter('WANT_TO_READ')}
+            activeOpacity={0.8}
+          >
+            <View style={[styles.filterDot, { backgroundColor: colors.status.wantToRead }]} />
+            <Text style={[styles.filterChipText, activeFilter === 'WANT_TO_READ' && styles.filterChipTextActive]}>
+              Por leer ({counts.wantToRead})
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity 
+            style={[styles.filterChip, activeFilter === 'COMPLETED' && styles.filterChipActive]}
+            onPress={() => setActiveFilter('COMPLETED')}
+            activeOpacity={0.8}
+          >
+            <View style={[styles.filterDot, { backgroundColor: colors.primary }]} />
+            <Text style={[styles.filterChipText, activeFilter === 'COMPLETED' && styles.filterChipTextActive]}>
+              Leídos ({counts.completed})
+            </Text>
+          </TouchableOpacity>
+        </ScrollView>
+      </View>
+
+      {/* Book List / States */}
       {isLoading ? (
         <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color="#FFFFFF" />
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Text style={styles.loadingText}>Cargando tu estantería...</Text>
         </View>
-      ) : books.length === 0 ? (
+      ) : filteredBooks.length === 0 ? (
         <View style={styles.centerContainer}>
-          <Ionicons name="library-outline" size={64} color="#E6E3D6" />
-          <Text style={styles.emptyText}>No tienes libros en tu colección.</Text>
-          <Text style={styles.emptySubText}>¡Agrega tu primer libro para empezar a leer!</Text>
-          <TouchableOpacity style={styles.addFirstButton} onPress={() => setIsModalVisible(true)}>
-            <Text style={styles.addFirstButtonText}>Agregar Libro</Text>
+          <View style={styles.emptyIconCircle}>
+            <Ionicons name="book-outline" size={38} color={colors.primary} />
+          </View>
+          <Text style={styles.emptyTitle}>
+            {activeFilter === 'ALL' ? 'Tu estantería está vacía' : 'Sin libros en esta sección'}
+          </Text>
+          <Text style={styles.emptySubText}>
+            {activeFilter === 'ALL' 
+              ? 'Busca libros en nuestro catálogo o agrégalos manualmente para llevar el seguimiento de tu lectura.'
+              : 'Cambia el estado de tus libros para verlos aquí.'}
+          </Text>
+          <TouchableOpacity 
+            style={styles.addFirstButton} 
+            onPress={() => setIsModalVisible(true)}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="add-circle-outline" size={18} color="#0B0E0B" style={{ marginRight: 6 }} />
+            <Text style={styles.addFirstButtonText}>Añadir mi primer libro</Text>
           </TouchableOpacity>
         </View>
       ) : (
         <FlatList
-          data={books}
+          data={filteredBooks}
           keyExtractor={(item) => item.id.toString()}
           renderItem={renderBookItem}
           contentContainerStyle={styles.listContainer}
+          showsVerticalScrollIndicator={false}
         />
       )}
 
+      {/* Modals */}
       {token && (
         <>
           <AddBookModal 
@@ -160,150 +316,254 @@ export default function BooksScreen() {
           />
         </>
       )}
-    </SafeAreaView>
+    </ScreenWrapper>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#161913',
-  },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingTop: Platform.OS === 'android' ? 40 : 20,
-    paddingBottom: 20,
-    backgroundColor: '#262C21',
+    paddingTop: 14,
+    paddingBottom: 16,
+    backgroundColor: colors.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#353A2F',
+    borderBottomColor: colors.glassBorder,
   },
   headerTitle: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
+    fontSize: 22,
+    fontWeight: '800',
+    color: colors.cream,
+    letterSpacing: 0.3,
+  },
+  headerSubtitle: {
+    fontSize: 12,
+    color: colors.muted,
+    marginTop: 2,
   },
   addButton: {
-    backgroundColor: '#4A5043',
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.primary,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: borderRadius.md,
+    ...shadows.glow,
+  },
+  addButtonText: {
+    color: '#0B0E0B',
+    fontSize: 13,
+    fontWeight: '700',
+    marginLeft: 4,
+  },
+  filtersWrapper: {
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.glassBorder,
+  },
+  filtersScroll: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  filterChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#0E120E',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: borderRadius.full,
+    marginRight: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  filterChipActive: {
+    backgroundColor: colors.surfaceHover,
+    borderColor: colors.primary,
+  },
+  filterDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    marginRight: 6,
+  },
+  filterChipText: {
+    fontSize: 12,
+    color: colors.muted,
+    fontWeight: '600',
+  },
+  filterChipTextActive: {
+    color: colors.cream,
+    fontWeight: '700',
+  },
+  listContainer: {
+    padding: 16,
+    paddingBottom: 40,
+  },
+  bookCard: {
+    flexDirection: 'row',
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: borderRadius.lg,
+    padding: 14,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: colors.glassBorder,
+    ...shadows.sm,
+  },
+  coverWrapper: {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.4,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  bookCover: {
+    width: 68,
+    height: 100,
+    borderRadius: borderRadius.xs,
+    backgroundColor: colors.surfaceHover,
+  },
+  bookCoverFallback: {
+    width: 68,
+    height: 100,
+    borderRadius: borderRadius.xs,
+    backgroundColor: '#0F140F',
+    borderWidth: 1,
+    borderColor: 'rgba(229, 169, 59, 0.2)',
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
+  },
+  bookDetails: {
+    flex: 1,
+    marginLeft: 14,
+    justifyContent: 'space-between',
+  },
+  titleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+  },
+  bookTitle: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.cream,
+    lineHeight: 20,
+    marginRight: 8,
+  },
+  optionsIconBtn: {
+    padding: 2,
+  },
+  bookAuthor: {
+    fontSize: 12,
+    color: colors.muted,
+    marginTop: 2,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  statusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: borderRadius.xs,
+  },
+  statusBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  ratingBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: 10,
+    backgroundColor: 'rgba(229, 169, 59, 0.12)',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: borderRadius.xs,
+  },
+  ratingValue: {
+    fontSize: 11,
+    color: colors.primary,
+    fontWeight: '700',
+    marginLeft: 3,
+  },
+  progressContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  progressBarBackground: {
+    flex: 1,
+    height: 5,
+    backgroundColor: '#0E120E',
+    borderRadius: 3,
+    overflow: 'hidden',
+    marginRight: 8,
+  },
+  progressBarFill: {
+    height: '100%',
+    backgroundColor: colors.status.reading,
+    borderRadius: 3,
+  },
+  progressText: {
+    fontSize: 11,
+    color: colors.muted,
+    fontWeight: '600',
+    minWidth: 32,
   },
   centerContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 20,
+    padding: 32,
   },
-  emptyText: {
+  loadingText: {
+    color: colors.muted,
+    fontSize: 13,
+    marginTop: 12,
+  },
+  emptyIconCircle: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    backgroundColor: colors.primaryMuted,
+    borderWidth: 1,
+    borderColor: 'rgba(229, 169, 59, 0.3)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  emptyTitle: {
     fontSize: 18,
-    fontWeight: '600',
-    color: '#FFFFFF',
-    marginTop: 16,
-  },
-  emptySubText: {
-    fontSize: 14,
-    color: '#A0A59A',
-    marginTop: 8,
+    fontWeight: '700',
+    color: colors.cream,
+    marginBottom: 6,
     textAlign: 'center',
   },
+  emptySubText: {
+    fontSize: 13,
+    color: colors.muted,
+    textAlign: 'center',
+    lineHeight: 19,
+    marginBottom: 20,
+    maxWidth: 280,
+  },
   addFirstButton: {
-    backgroundColor: '#EAE3D2',
-    paddingHorizontal: 24,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.primary,
     paddingVertical: 12,
-    borderRadius: 12,
-    marginTop: 24,
+    paddingHorizontal: 20,
+    borderRadius: borderRadius.md,
+    ...shadows.glow,
   },
   addFirstButtonText: {
-    color: '#FFF',
-    fontWeight: 'bold',
-    fontSize: 16,
-  },
-  listContainer: {
-    padding: 16,
-  },
-  bookCard: {
-    flexDirection: 'row',
-    backgroundColor: '#262C21',
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
-    borderWidth: 1,
-    borderColor: '#353A2F',
-  },
-  bookCoverPlaceholder: {
-    width: 70,
-    height: 100,
-    backgroundColor: '#1F241C',
-    borderRadius: 8,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  bookCover: {
-    width: 70,
-    height: 100,
-    borderRadius: 8,
-    backgroundColor: '#1F241C',
-  },
-  bookInfo: {
-    flex: 1,
-    marginLeft: 16,
-    justifyContent: 'center',
-  },
-  bookTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-    marginBottom: 4,
-  },
-  bookAuthor: {
+    color: '#0B0E0B',
     fontSize: 14,
-    color: '#A0A59A',
-    marginBottom: 12,
-  },
-  statusBadgeContainer: {
-    flexDirection: 'row',
-  },
-  statusBadge: {
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  statusBadgeText: {
-    color: '#FFF',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  ratingBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFF8E7',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-    marginLeft: 8,
-    borderWidth: 1,
-    borderColor: '#FFECC2',
-  },
-  ratingText: {
-    color: '#D48806',
-    fontSize: 12,
-    fontWeight: 'bold',
-    marginLeft: 4,
+    fontWeight: '700',
   },
 });

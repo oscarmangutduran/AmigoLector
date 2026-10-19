@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from 'react';
-import { Platform, View, ActivityIndicator } from 'react-native';
-import * as SecureStore from 'expo-secure-store';
+import React from 'react';
+import { View, ActivityIndicator } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, DarkTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { colors } from './src/theme/colors';
+import { AuthProvider, useAuth } from './src/context/AuthContext';
+
 import LoginScreen from './src/screens/LoginScreen';
 import RegisterScreen from './src/screens/RegisterScreen';
 import ForgotPasswordScreen from './src/screens/ForgotPasswordScreen';
@@ -11,7 +13,6 @@ import ResetPasswordScreen from './src/screens/ResetPasswordScreen';
 import ChatScreen from './src/screens/ChatScreen';
 import EditProfileScreen from './src/screens/EditProfileScreen';
 import RoomDetailScreen from './src/screens/RoomDetailScreen';
-
 import MainTabNavigator from './src/navigation/MainTabNavigator';
 
 const linking = {
@@ -27,6 +28,7 @@ const linking = {
         screens: {
           Muro: 'muro',
           Libros: 'libros',
+          Publicar: 'publicar',
           Amigos: 'amigos',
           Salas: 'salas',
           Perfil: 'perfil',
@@ -39,37 +41,34 @@ const linking = {
   }
 };
 
+const navigationTheme = {
+  ...DarkTheme,
+  colors: {
+    ...DarkTheme.colors,
+    background: colors.background,
+    card: colors.surface,
+    text: colors.cream,
+    border: colors.glassBorder,
+    primary: colors.primary,
+  },
+};
+
 const Stack = createNativeStackNavigator();
 
-export default function App() {
-  const [initialRoute, setInitialRoute] = useState<string | null>(null);
+function NavigationRoutes() {
+  const { userToken, isLoading } = useAuth();
 
-  useEffect(() => {
-    const checkAuth = async () => {
-      try {
-        const token = Platform.OS === 'web' ? localStorage.getItem('userToken') : await SecureStore.getItemAsync('userToken');
-        if (token) {
-          setInitialRoute('MainTabs');
-        } else {
-          setInitialRoute('Login');
-        }
-      } catch (e) {
-        setInitialRoute('Login');
-      }
-    };
-    checkAuth();
-  }, []);
-
-  if (!initialRoute) {
+  if (isLoading) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F9F8F3' }}>
-        <ActivityIndicator size="large" color="#4A5043" />
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background }}>
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
 
   return (
     <NavigationContainer 
+      theme={navigationTheme}
       linking={linking}
       documentTitle={{
         formatter: (options, route) => {
@@ -78,8 +77,11 @@ export default function App() {
         },
       }}
     >
-      <Stack.Navigator initialRouteName={initialRoute} screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="Login" component={LoginScreen} options={{ title: 'Inicio de Sesión' }} />
+      <Stack.Navigator 
+        initialRouteName={userToken ? 'MainTabs' : 'Login'} 
+        screenOptions={{ headerShown: false }}
+      >
+        <Stack.Screen name="Login" component={LoginScreen} options={{ title: 'Iniciar Sesión' }} />
         <Stack.Screen name="Register" component={RegisterScreen} options={{ title: 'Registro' }} />
         <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} options={{ title: 'Recuperar Contraseña' }} />
         <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} options={{ title: 'Restablecer Contraseña' }} />
@@ -90,5 +92,13 @@ export default function App() {
       </Stack.Navigator>
       <StatusBar style="light" />
     </NavigationContainer>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <NavigationRoutes />
+    </AuthProvider>
   );
 }

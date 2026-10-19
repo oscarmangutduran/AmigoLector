@@ -1,9 +1,22 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, ActivityIndicator, SafeAreaView, Platform, Image, Alert } from 'react-native';
+import { 
+  View, 
+  Text, 
+  StyleSheet, 
+  FlatList, 
+  TouchableOpacity, 
+  TextInput, 
+  ActivityIndicator, 
+  Platform, 
+  Image, 
+  Alert 
+} from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import ScreenWrapper from '../components/ScreenWrapper';
+import { colors, borderRadius, shadows } from '../theme/colors';
 
 interface User {
   id: number;
@@ -37,7 +50,9 @@ export default function FriendsScreen() {
   const fetchFriendsAndRequests = async () => {
     setIsLoading(true);
     try {
-      let storedToken = Platform.OS === 'web' ? localStorage.getItem('userToken') : await SecureStore.getItemAsync('userToken');
+      let storedToken = Platform.OS === 'web' 
+        ? localStorage.getItem('userToken') 
+        : await SecureStore.getItemAsync('userToken');
       setToken(storedToken);
       if (!storedToken) return;
 
@@ -93,9 +108,9 @@ export default function FriendsScreen() {
       const data = await res.json();
       if (res.ok) {
         Alert.alert('Éxito', 'Solicitud de amistad enviada');
-        setSearchResults(searchResults.filter(u => u.id !== friendId)); // Remove from results
+        setSearchResults(searchResults.filter(u => u.id !== friendId));
       } else {
-        Alert.alert('Error', data.error || 'No se pudo enviar la solicitud');
+        Alert.alert('Aviso', data.error || 'No se pudo enviar la solicitud');
       }
     } catch (error) {
       Alert.alert('Error', 'Error de conexión');
@@ -136,33 +151,56 @@ export default function FriendsScreen() {
     <TouchableOpacity 
       style={styles.userCard}
       onPress={() => navigation.navigate('Chat', { friendId: item.id, friendName: item.name || item.email })}
+      activeOpacity={0.8}
     >
-      <View style={styles.avatarPlaceholder}>
-        <Text style={styles.avatarText}>{(item.name || item.email).charAt(0).toUpperCase()}</Text>
-      </View>
+      {item.profilePhoto ? (
+        <Image source={{ uri: item.profilePhoto }} style={styles.avatarImg} />
+      ) : (
+        <View style={styles.avatarPlaceholder}>
+          <Text style={styles.avatarText}>{(item.name || item.email).charAt(0).toUpperCase()}</Text>
+        </View>
+      )}
+
       <View style={styles.userInfo}>
         <Text style={styles.userName}>{item.name} {item.lastName}</Text>
-        <Text style={styles.userUsername}>{item.username || item.email}</Text>
+        <Text style={styles.userHandle}>@{item.username || item.email.split('@')[0]}</Text>
       </View>
-      <Ionicons name="chatbubble-outline" size={24} color="#FFFFFF" />
+
+      <View style={styles.chatActionBtn}>
+        <Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.primary} />
+      </View>
     </TouchableOpacity>
   );
 
   const renderRequest = ({ item }: { item: FriendshipRequest }) => (
-    <View style={styles.userCard}>
-      <View style={styles.avatarPlaceholder}>
-        <Text style={styles.avatarText}>{(item.user.name || item.user.email).charAt(0).toUpperCase()}</Text>
-      </View>
+    <View style={styles.requestCard}>
+      {item.user.profilePhoto ? (
+        <Image source={{ uri: item.user.profilePhoto }} style={styles.avatarImg} />
+      ) : (
+        <View style={styles.avatarPlaceholder}>
+          <Text style={styles.avatarText}>{(item.user.name || item.user.email).charAt(0).toUpperCase()}</Text>
+        </View>
+      )}
+
       <View style={styles.userInfo}>
         <Text style={styles.userName}>{item.user.name} {item.user.lastName}</Text>
-        <Text style={styles.userUsername}>{item.user.username || item.user.email}</Text>
+        <Text style={styles.userHandle}>@{item.user.username || item.user.email.split('@')[0]}</Text>
       </View>
-      <View style={styles.actionButtons}>
-        <TouchableOpacity style={styles.acceptButton} onPress={() => handleAcceptRequest(item.id)}>
-          <Ionicons name="checkmark" size={20} color="#FFF" />
+
+      <View style={styles.requestActions}>
+        <TouchableOpacity 
+          style={styles.acceptButton} 
+          onPress={() => handleAcceptRequest(item.id)}
+          activeOpacity={0.8}
+        >
+          <Ionicons name="checkmark" size={16} color="#0B0E0B" />
         </TouchableOpacity>
-        <TouchableOpacity style={styles.rejectButton} onPress={() => handleRejectRequest(item.id)}>
-          <Ionicons name="close" size={20} color="#FF3B30" />
+        <TouchableOpacity 
+          style={styles.rejectButton} 
+          onPress={() => handleRejectRequest(item.id)}
+          activeOpacity={0.8}
+        >
+          <Ionicons name="close" size={16} color={colors.danger} />
         </TouchableOpacity>
       </View>
     </View>
@@ -170,257 +208,374 @@ export default function FriendsScreen() {
 
   const renderSearchResult = ({ item }: { item: User }) => (
     <View style={styles.userCard}>
-      <View style={styles.avatarPlaceholder}>
-        <Text style={styles.avatarText}>{(item.name || item.email).charAt(0).toUpperCase()}</Text>
-      </View>
+      {item.profilePhoto ? (
+        <Image source={{ uri: item.profilePhoto }} style={styles.avatarImg} />
+      ) : (
+        <View style={styles.avatarPlaceholder}>
+          <Text style={styles.avatarText}>{(item.name || item.email).charAt(0).toUpperCase()}</Text>
+        </View>
+      )}
+
       <View style={styles.userInfo}>
         <Text style={styles.userName}>{item.name} {item.lastName}</Text>
-        <Text style={styles.userUsername}>{item.username || item.email}</Text>
+        <Text style={styles.userHandle}>@{item.username || item.email.split('@')[0]}</Text>
       </View>
-      <TouchableOpacity style={styles.addButton} onPress={() => handleSendRequest(item.id)}>
-        <Ionicons name="person-add" size={20} color="#FFF" />
+
+      <TouchableOpacity 
+        style={styles.addFriendBtn} 
+        onPress={() => handleSendRequest(item.id)}
+        activeOpacity={0.85}
+      >
+        <Ionicons name="person-add-outline" size={16} color="#0B0E0B" />
+        <Text style={styles.addFriendBtnText}>Conectar</Text>
       </TouchableOpacity>
     </View>
   );
 
-  if (isLoading) {
-    return (
-      <SafeAreaView style={styles.centerContainer}>
-        <ActivityIndicator size="large" color="#FFFFFF" />
-      </SafeAreaView>
-    );
-  }
-
   return (
-    <SafeAreaView style={styles.container}>
+    <ScreenWrapper>
+      {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Amigos</Text>
+        <Text style={styles.headerTitle}>Comunidad & Amigos</Text>
+        <Text style={styles.headerSubtitle}>Descubre lectores afines y comparte lecturas</Text>
       </View>
 
-      <View style={styles.searchContainer}>
-        <Ionicons name="search" size={20} color="#8A8A8E" style={styles.searchIcon} />
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Buscar por @usuario o nombre..."
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          onSubmitEditing={handleSearch}
-          returnKeyType="search"
-          autoCapitalize="none"
-        />
-        {isSearching && <ActivityIndicator size="small" color="#FFFFFF" style={{ marginLeft: 8 }} />}
-      </View>
-
-      <FlatList
-        data={[{ key: 'content' }]}
-        keyExtractor={(item) => item.key}
-        renderItem={() => (
-          <View style={styles.content}>
-            
-            {searchResults.length > 0 && (
-              <View style={styles.section}>
-                <View style={styles.sectionHeader}>
-                  <Text style={styles.sectionTitle}>Resultados de Búsqueda</Text>
-                  <TouchableOpacity onPress={() => { setSearchResults([]); setSearchQuery(''); }}>
-                    <Text style={styles.clearText}>Limpiar</Text>
-                  </TouchableOpacity>
-                </View>
-                {searchResults.map(user => <React.Fragment key={user.id}>{renderSearchResult({ item: user })}</React.Fragment>)}
-              </View>
-            )}
-
-            {requests.length > 0 && (
-              <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Solicitudes Pendientes</Text>
-                {requests.map(req => <React.Fragment key={req.id}>{renderRequest({ item: req })}</React.Fragment>)}
-              </View>
-            )}
-
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Mis Amigos ({friends.length})</Text>
-              {friends.length === 0 ? (
-                <View style={styles.emptyContainer}>
-                  <Ionicons name="people-outline" size={48} color="#E6E3D6" />
-                  <Text style={styles.emptyText}>Aún no tienes amigos agregados.</Text>
-                  <Text style={styles.emptySubText}>Usa el buscador de arriba para encontrar gente.</Text>
-                </View>
+      {/* Search Input Bar */}
+      <View style={styles.searchSection}>
+        <View style={styles.searchContainer}>
+          <Ionicons name="search-outline" size={18} color={colors.muted} style={styles.searchIcon} />
+          <TextInput
+            style={[styles.searchInput, Platform.OS === 'web' && { outlineStyle: 'none' } as any]}
+            placeholder="Buscar por @usuario o nombre..."
+            placeholderTextColor={colors.darkMuted}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            onSubmitEditing={handleSearch}
+            returnKeyType="search"
+            autoCapitalize="none"
+          />
+          {searchQuery ? (
+            <TouchableOpacity onPress={handleSearch} style={styles.searchSubmitBtn}>
+              {isSearching ? (
+                <ActivityIndicator size="small" color="#0B0E0B" />
               ) : (
-                friends.map(friend => <React.Fragment key={friend.id}>{renderFriend({ item: friend })}</React.Fragment>)
+                <Ionicons name="arrow-forward" size={16} color="#0B0E0B" />
               )}
-            </View>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      </View>
 
-          </View>
-        )}
-      />
-    </SafeAreaView>
+      {/* Main Content List */}
+      {isLoading ? (
+        <View style={styles.centerContainer}>
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Text style={styles.loadingText}>Cargando conexiones...</Text>
+        </View>
+      ) : (
+        <FlatList
+          data={[{ key: 'content' }]}
+          keyExtractor={(item) => item.key}
+          contentContainerStyle={styles.contentContainer}
+          showsVerticalScrollIndicator={false}
+          renderItem={() => (
+            <View style={styles.sectionsWrapper}>
+              
+              {/* Search Results */}
+              {searchResults.length > 0 && (
+                <View style={styles.section}>
+                  <View style={styles.sectionHeaderRow}>
+                    <Text style={styles.sectionTitle}>Resultados de Búsqueda ({searchResults.length})</Text>
+                    <TouchableOpacity onPress={() => { setSearchResults([]); setSearchQuery(''); }}>
+                      <Text style={styles.clearText}>Limpiar</Text>
+                    </TouchableOpacity>
+                  </View>
+                  {searchResults.map(user => (
+                    <React.Fragment key={user.id}>{renderSearchResult({ item: user })}</React.Fragment>
+                  ))}
+                </View>
+              )}
+
+              {/* Pending Requests */}
+              {requests.length > 0 && (
+                <View style={styles.section}>
+                  <View style={styles.sectionHeaderRow}>
+                    <Text style={styles.sectionTitle}>Solicitudes Pendientes</Text>
+                    <View style={styles.countBadge}>
+                      <Text style={styles.countBadgeText}>{requests.length}</Text>
+                    </View>
+                  </View>
+                  {requests.map(req => (
+                    <React.Fragment key={req.id}>{renderRequest({ item: req })}</React.Fragment>
+                  ))}
+                </View>
+              )}
+
+              {/* My Friends List */}
+              <View style={styles.section}>
+                <View style={styles.sectionHeaderRow}>
+                  <Text style={styles.sectionTitle}>Mis Amigos ({friends.length})</Text>
+                </View>
+
+                {friends.length === 0 ? (
+                  <View style={styles.emptyContainer}>
+                    <View style={styles.emptyIconCircle}>
+                      <Ionicons name="people-outline" size={36} color={colors.primary} />
+                    </View>
+                    <Text style={styles.emptyTitle}>Aún no tienes amigos agregados</Text>
+                    <Text style={styles.emptySubText}>
+                      Usa el buscador de arriba para encontrar lectores o compañeros de sala.
+                    </Text>
+                  </View>
+                ) : (
+                  friends.map(friend => (
+                    <React.Fragment key={friend.id}>{renderFriend({ item: friend })}</React.Fragment>
+                  ))
+                )}
+              </View>
+
+            </View>
+          )}
+        />
+      )}
+    </ScreenWrapper>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#161913',
-  },
-  centerContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#161913',
-  },
   header: {
     paddingHorizontal: 20,
-    paddingTop: Platform.OS === 'android' ? 40 : 20,
-    paddingBottom: 20,
-    backgroundColor: '#262C21',
-    borderBottomWidth: 1,
-    borderBottomColor: '#353A2F',
+    paddingTop: 14,
+    paddingBottom: 14,
+    backgroundColor: colors.surface,
   },
   headerTitle: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
+    fontSize: 22,
+    fontWeight: '800',
+    color: colors.cream,
+    letterSpacing: 0.3,
+  },
+  headerSubtitle: {
+    fontSize: 12,
+    color: colors.muted,
+    marginTop: 2,
+  },
+  searchSection: {
+    backgroundColor: colors.surface,
+    paddingHorizontal: 16,
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.glassBorder,
   },
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#262C21',
-    margin: 16,
-    paddingHorizontal: 16,
-    height: 50,
-    borderRadius: 25,
+    backgroundColor: '#0E120E',
+    borderRadius: borderRadius.md,
     borderWidth: 1,
-    borderColor: '#353A2F',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    paddingHorizontal: 12,
+    height: 46,
   },
   searchIcon: {
     marginRight: 8,
   },
   searchInput: {
     flex: 1,
-    fontSize: 16,
-    color: '#FFFFFF',
-    ...(Platform.OS === 'web' && { outlineStyle: 'none' })
+    color: colors.cream,
+    fontSize: 13,
   },
-  content: {
-    paddingBottom: 40,
+  searchSubmitBtn: {
+    backgroundColor: colors.primary,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginLeft: 6,
+  },
+  contentContainer: {
+    padding: 16,
+    paddingBottom: 36,
+  },
+  sectionsWrapper: {
+    width: '100%',
   },
   section: {
     marginBottom: 24,
-    paddingHorizontal: 16,
   },
-  sectionHeader: {
+  sectionHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 12,
   },
   sectionTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-    marginBottom: 12,
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.cream,
+    letterSpacing: 0.2,
   },
   clearText: {
-    color: '#A0A59A',
-    fontSize: 14,
+    fontSize: 12,
+    color: colors.primary,
+    fontWeight: '600',
+  },
+  countBadge: {
+    backgroundColor: colors.primary,
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  countBadgeText: {
+    color: '#0B0E0B',
+    fontSize: 11,
+    fontWeight: '800',
   },
   userCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#262C21',
-    padding: 16,
-    borderRadius: 16,
-    marginBottom: 12,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: borderRadius.lg,
+    padding: 14,
+    marginBottom: 10,
     borderWidth: 1,
-    borderColor: '#353A2F',
+    borderColor: colors.glassBorder,
+    ...shadows.sm,
+  },
+  requestCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: borderRadius.lg,
+    padding: 14,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(229, 169, 59, 0.2)',
+    ...shadows.sm,
+  },
+  avatarImg: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.surfaceHover,
   },
   avatarPlaceholder: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#EAE3D2',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.surfaceHover,
+    borderWidth: 1,
+    borderColor: 'rgba(229, 169, 59, 0.3)',
     justifyContent: 'center',
     alignItems: 'center',
   },
   avatarText: {
-    color: '#FFF',
-    fontSize: 20,
-    fontWeight: 'bold',
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.primary,
   },
   userInfo: {
     flex: 1,
-    marginLeft: 16,
+    marginLeft: 14,
   },
   userName: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.cream,
   },
-  userUsername: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: '#789A7A', // Verde pálido para el @usuario
+  userHandle: {
+    fontSize: 12,
+    color: colors.muted,
     marginTop: 2,
   },
-  userEmail: {
-    fontSize: 13,
-    color: '#A0A59A',
-    marginTop: 2,
-  },
-  addButton: {
-    backgroundColor: '#4A5043',
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  actionButtons: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  acceptButton: {
-    backgroundColor: '#4A5043',
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  rejectButton: {
-    backgroundColor: '#FFF0F0',
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+  chatActionBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.primaryMuted,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#FFD6D6',
+    borderColor: 'rgba(229, 169, 59, 0.25)',
+  },
+  requestActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  acceptButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: colors.primary,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 8,
+  },
+  rejectButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: colors.dangerBg,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(217, 83, 79, 0.3)',
+  },
+  addFriendBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.primary,
+    paddingVertical: 7,
+    paddingHorizontal: 12,
+    borderRadius: borderRadius.md,
+  },
+  addFriendBtnText: {
+    color: '#0B0E0B',
+    fontSize: 12,
+    fontWeight: '700',
+    marginLeft: 4,
+  },
+  centerContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 32,
+  },
+  loadingText: {
+    color: colors.muted,
+    fontSize: 13,
+    marginTop: 12,
   },
   emptyContainer: {
     alignItems: 'center',
-    padding: 32,
-    backgroundColor: '#262C21',
-    borderRadius: 16,
+    paddingVertical: 36,
+    paddingHorizontal: 20,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: borderRadius.lg,
     borderWidth: 1,
-    borderColor: '#353A2F',
-    borderStyle: 'dashed',
+    borderColor: colors.glassBorder,
   },
-  emptyText: {
+  emptyIconCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: colors.primaryMuted,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  emptyTitle: {
     fontSize: 16,
-    fontWeight: '600',
-    color: '#FFFFFF',
-    marginTop: 16,
+    fontWeight: '700',
+    color: colors.cream,
+    marginBottom: 6,
   },
   emptySubText: {
-    fontSize: 14,
-    color: '#A0A59A',
-    marginTop: 8,
+    fontSize: 12,
+    color: colors.muted,
     textAlign: 'center',
+    lineHeight: 18,
+    maxWidth: 260,
   },
 });

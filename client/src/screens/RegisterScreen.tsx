@@ -17,8 +17,10 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, borderRadius, shadows } from '../theme/colors';
+import { useSmartBack } from '../hooks/useSmartBack';
 
 export default function RegisterScreen({ navigation }: any) {
+  const handleGoBack = useSmartBack(navigation, 'Login');
   const [formData, setFormData] = useState({
     name: '',
     lastName: '',
@@ -103,6 +105,16 @@ export default function RegisterScreen({ navigation }: any) {
             showsVerticalScrollIndicator={false}
           >
             <View style={styles.cardContainer}>
+              {/* Back Button */}
+              <TouchableOpacity 
+                style={styles.backButton} 
+                onPress={handleGoBack}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="arrow-back" size={18} color={colors.cream} />
+                <Text style={styles.backButtonText}>Volver al Inicio</Text>
+              </TouchableOpacity>
+
               {/* Brand Header */}
               <View style={styles.brandHeader}>
                 <View style={styles.logoBadge}>
@@ -116,7 +128,7 @@ export default function RegisterScreen({ navigation }: any) {
               <View style={styles.tabBar}>
                 <TouchableOpacity 
                   style={styles.tabInactive} 
-                  onPress={() => navigation.navigate('Login')}
+                  onPress={handleGoBack}
                   activeOpacity={0.8}
                 >
                   <Text style={styles.tabInactiveText}>Iniciar Sesión</Text>
@@ -260,7 +272,7 @@ export default function RegisterScreen({ navigation }: any) {
               {/* Footer */}
               <View style={styles.cardFooter}>
                 <Text style={styles.footerPrompt}>¿Ya tienes una cuenta? </Text>
-                <TouchableOpacity onPress={() => navigation.navigate('Login')}>
+                <TouchableOpacity onPress={handleGoBack}>
                   <Text style={styles.footerLink}>Inicia Sesión</Text>
                 </TouchableOpacity>
               </View>
@@ -304,6 +316,22 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.glassBorder,
     ...shadows.lg,
+  },
+  backButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 16,
+    alignSelf: 'flex-start',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: borderRadius.sm,
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+  },
+  backButtonText: {
+    color: colors.cream,
+    fontSize: 12,
+    fontWeight: '600',
+    marginLeft: 6,
   },
   brandHeader: {
     alignItems: 'center',

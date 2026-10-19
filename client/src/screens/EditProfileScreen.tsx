@@ -18,8 +18,10 @@ import * as ImagePicker from 'expo-image-picker';
 import ScreenWrapper from '../components/ScreenWrapper';
 import WebImageCropper from '../components/WebImageCropper';
 import { colors, borderRadius, shadows } from '../theme/colors';
+import { useSmartBack } from '../hooks/useSmartBack';
 
 export default function EditProfileScreen({ navigation, route }: any) {
+  const handleGoBack = useSmartBack(navigation, 'MainTabs', { screen: 'Perfil' });
   const [name, setName] = useState('');
   const [bio, setBio] = useState('');
   const [readingChallengeGoal, setReadingChallengeGoal] = useState('');
@@ -113,7 +115,7 @@ export default function EditProfileScreen({ navigation, route }: any) {
     <ScreenWrapper>
       {/* Top Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton} activeOpacity={0.8}>
+        <TouchableOpacity onPress={handleGoBack} style={styles.backButton} activeOpacity={0.8}>
           <Ionicons name="arrow-back" size={20} color={colors.cream} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Editar Perfil</Text>
@@ -235,7 +237,15 @@ export default function EditProfileScreen({ navigation, route }: any) {
       )}
 
       {/* Success Modal */}
-      <Modal visible={showSuccessModal} transparent animationType="fade">
+      <Modal 
+        visible={showSuccessModal} 
+        transparent 
+        animationType="fade"
+        onRequestClose={() => {
+          setShowSuccessModal(false);
+          handleGoBack();
+        }}
+      >
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
             <View style={styles.successIconBox}>
@@ -247,7 +257,7 @@ export default function EditProfileScreen({ navigation, route }: any) {
               style={styles.modalConfirmBtn}
               onPress={() => {
                 setShowSuccessModal(false);
-                navigation.goBack();
+                handleGoBack();
               }}
               activeOpacity={0.85}
             >
@@ -258,7 +268,12 @@ export default function EditProfileScreen({ navigation, route }: any) {
       </Modal>
 
       {/* Error Modal */}
-      <Modal visible={showErrorModal} transparent animationType="fade">
+      <Modal 
+        visible={showErrorModal} 
+        transparent 
+        animationType="fade"
+        onRequestClose={() => setShowErrorModal(false)}
+      >
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
             <View style={styles.errorIconBox}>

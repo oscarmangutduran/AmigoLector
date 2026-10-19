@@ -7,7 +7,8 @@ import {
   inviteToRoom,
   getMyInvitations,
   respondToInvitation,
-  deleteRoom
+  deleteRoom,
+  leaveRoom
 } from '../controllers/room.controller';
 
 const router = Router();
@@ -24,6 +25,7 @@ router.post('/', createRoom);
 router.get('/', getMyRooms);
 router.get('/:id', getRoomById);
 router.post('/:id/invite', inviteToRoom);
+router.post('/:id/leave', leaveRoom);
 router.delete('/:id', deleteRoom);
 
 export default router;

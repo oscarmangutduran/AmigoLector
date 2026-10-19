@@ -40,7 +40,15 @@ export default function FeedbackModal({
     : (isConfirm ? 'help-circle' : 'checkmark-circle');
 
   return (
-    <Modal visible={visible} transparent animationType="fade">
+    <Modal 
+      visible={visible} 
+      transparent 
+      animationType="fade" 
+      onRequestClose={() => {
+        if (onCancel) onCancel();
+        else if (onClose) onClose();
+      }}
+    >
       <View style={styles.overlay}>
         <View style={styles.modalCard}>
           <View style={[styles.iconCircle, { backgroundColor: `${iconColor}20`, borderColor: `${iconColor}40` }]}>

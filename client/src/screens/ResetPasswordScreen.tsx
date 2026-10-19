@@ -14,9 +14,11 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import ScreenWrapper from '../components/ScreenWrapper';
 import { colors, borderRadius, shadows } from '../theme/colors';
+import { useSmartBack } from '../hooks/useSmartBack';
 
 export default function ResetPasswordScreen({ route, navigation }: any) {
   const { email } = route.params || {};
+  const handleGoBack = useSmartBack(navigation, 'Login');
   
   const [code, setCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -72,7 +74,7 @@ export default function ResetPasswordScreen({ route, navigation }: any) {
           {/* Back button */}
           <TouchableOpacity 
             style={styles.backButton} 
-            onPress={() => navigation.navigate('Login')}
+            onPress={handleGoBack}
             activeOpacity={0.8}
           >
             <Ionicons name="arrow-back" size={20} color={colors.cream} />

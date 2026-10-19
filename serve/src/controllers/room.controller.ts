@@ -11,7 +11,7 @@ export const createRoom = async (req: AuthRequest, res: Response, next: NextFunc
       return;
     }
 
-    const { name, description, bookId } = req.body;
+    const { name, description, bookId, invitedUserIds } = req.body;
 
     if (!name) {
       res.status(400).json({ success: false, error: 'El nombre de la sala es obligatorio' });
@@ -44,6 +44,23 @@ export const createRoom = async (req: AuthRequest, res: Response, next: NextFunc
           roomId: room.id
         }
       });
+
+      // Crear invitaciones iniciales si se seleccionaron usuarios
+      if (Array.isArray(invitedUserIds) && invitedUserIds.length > 0) {
+        for (const targetId of invitedUserIds) {
+          const recId = parseInt(targetId);
+          if (recId && recId !== userId) {
+            await tx.roomInvitation.create({
+              data: {
+                roomId: room.id,
+                senderId: userId,
+                receiverId: recId,
+                status: 'PENDING'
+              }
+            });
+          }
+        }
+      }
 
       return room;
     });
@@ -113,6 +130,10 @@ export const getRoomById = async (req: AuthRequest, res: Response, next: NextFun
           include: {
             user: { select: { id: true, name: true, username: true, profilePhoto: true } }
           }
+        },
+        invitations: {
+          where: { status: 'PENDING' },
+          select: { id: true, receiverId: true, status: true }
         }
       }
     });
@@ -134,21 +155,16 @@ export const getRoomById = async (req: AuthRequest, res: Response, next: NextFun
   }
 };
 
-// 4. Invitar a un amigo a la sala
+// 4. Invitar a un amigo (o múltiples) a la sala
 export const inviteToRoom = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const senderId = req.userId;
     const { id } = req.params; // roomId
     const roomId = parseInt(id);
-    const { receiverId } = req.body;
+    const { receiverId, receiverIds } = req.body;
 
     if (!senderId) {
       res.status(401).json({ success: false, error: 'No autorizado' });
-      return;
-    }
-
-    if (!receiverId) {
-      res.status(400).json({ success: false, error: 'Se requiere el ID del usuario a invitar' });
       return;
     }
 
@@ -162,45 +178,60 @@ export const inviteToRoom = async (req: AuthRequest, res: Response, next: NextFu
       return;
     }
 
-    // Verificar si ya es miembro
-    const receiverMembership = await prisma.roomMember.findUnique({
-      where: { roomId_userId: { roomId, userId: receiverId } }
-    });
+    const idsToInvite: number[] = [];
+    if (receiverId) idsToInvite.push(parseInt(receiverId));
+    if (Array.isArray(receiverIds)) {
+      receiverIds.forEach(rid => {
+        const parsed = parseInt(rid);
+        if (parsed && !idsToInvite.includes(parsed)) idsToInvite.push(parsed);
+      });
+    }
 
-    if (receiverMembership) {
-      res.status(400).json({ success: false, error: 'El usuario ya es miembro de esta sala' });
+    if (idsToInvite.length === 0) {
+      res.status(400).json({ success: false, error: 'Se requiere al menos un usuario para invitar' });
       return;
     }
 
-    // Verificar si ya hay invitación pendiente
-    const existingInvite = await prisma.roomInvitation.findUnique({
-      where: { roomId_receiverId: { roomId, receiverId } }
-    });
+    const results = [];
+    for (const recId of idsToInvite) {
+      // Verificar si ya es miembro
+      const receiverMembership = await prisma.roomMember.findUnique({
+        where: { roomId_userId: { roomId, userId: recId } }
+      });
+      if (receiverMembership) continue;
 
-    if (existingInvite) {
-      if (existingInvite.status === 'PENDING') {
-        res.status(400).json({ success: false, error: 'El usuario ya tiene una invitación pendiente a esta sala' });
-        return;
+      // Verificar si ya hay invitación
+      const existingInvite = await prisma.roomInvitation.findUnique({
+        where: { roomId_receiverId: { roomId, receiverId: recId } }
+      });
+
+      if (existingInvite) {
+        if (existingInvite.status === 'PENDING') {
+          continue;
+        } else {
+          const updated = await prisma.roomInvitation.update({
+            where: { id: existingInvite.id },
+            data: { status: 'PENDING', senderId }
+          });
+          results.push(updated);
+        }
       } else {
-        // Si fue rechazada antes, actualizarla
-        const updatedInvite = await prisma.roomInvitation.update({
-          where: { id: existingInvite.id },
-          data: { status: 'PENDING', senderId }
+        const created = await prisma.roomInvitation.create({
+          data: {
+            roomId,
+            senderId,
+            receiverId: recId
+          }
         });
-        res.status(200).json({ success: true, data: updatedInvite });
-        return;
+        results.push(created);
       }
     }
 
-    const invite = await prisma.roomInvitation.create({
-      data: {
-        roomId,
-        senderId,
-        receiverId
-      }
+    res.status(200).json({ 
+      success: true, 
+      message: `Se enviaron ${results.length} invitación(es) con éxito.`,
+      data: results 
     });
-
-    res.status(201).json({ success: true, data: invite });
   } catch (error) {
     next(error);
   }
@@ -321,11 +352,46 @@ export const deleteRoom = async (req: AuthRequest, res: Response, next: NextFunc
       return;
     }
 
-    await prisma.readingRoom.delete({
-      where: { id: roomId }
+    // Transacción para garantizar que todas las tablas relacionadas se limpian limpiamente
+    await prisma.$transaction(async (tx) => {
+      await tx.activity.deleteMany({ where: { roomId } });
+      await tx.roomInvitation.deleteMany({ where: { roomId } });
+      await tx.roomMember.deleteMany({ where: { roomId } });
+      await tx.readingRoom.delete({ where: { id: roomId } });
     });
 
     res.status(200).json({ success: true, message: 'Sala eliminada exitosamente' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// 8. Salir o abandonar una sala (para miembros)
+export const leaveRoom = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const userId = req.userId;
+    const { id } = req.params;
+    const roomId = parseInt(id);
+
+    if (!userId) {
+      res.status(401).json({ success: false, error: 'No autorizado' });
+      return;
+    }
+
+    const membership = await prisma.roomMember.findUnique({
+      where: { roomId_userId: { roomId, userId } }
+    });
+
+    if (!membership) {
+      res.status(404).json({ success: false, error: 'No eres miembro de esta sala' });
+      return;
+    }
+
+    await prisma.roomMember.delete({
+      where: { roomId_userId: { roomId, userId } }
+    });
+
+    res.status(200).json({ success: true, message: 'Has salido de la sala exitosamente' });
   } catch (error) {
     next(error);
   }

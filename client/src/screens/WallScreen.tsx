@@ -242,15 +242,46 @@ export default function WallScreen({ navigation }: any) {
         );
 
       case 'USER_POST':
+        let images: string[] = [];
+        if (item.imageUrl) {
+          try {
+            if (item.imageUrl.startsWith('[')) {
+              images = JSON.parse(item.imageUrl);
+            } else {
+              images = [item.imageUrl];
+            }
+          } catch {
+            images = [item.imageUrl];
+          }
+        }
+
         return (
           <View style={styles.postBody}>
             {item.content ? (
               <Text style={styles.postText}>{item.content}</Text>
             ) : null}
 
-            {item.imageUrl && (
+            {images.length === 1 && (
               <View style={styles.postImageContainer}>
-                <Image source={{ uri: item.imageUrl }} style={styles.postImage} />
+                <Image source={{ uri: images[0] }} style={styles.postImage} />
+              </View>
+            )}
+
+            {images.length > 1 && (
+              <View style={styles.postMultiGrid}>
+                {images.slice(0, 4).map((img, i) => (
+                  <View 
+                    key={i} 
+                    style={[
+                      styles.multiGridTile,
+                      images.length === 2 && { width: '49%', height: 200 },
+                      images.length === 3 && (i === 0 ? { width: '100%', height: 210, marginBottom: 4 } : { width: '49%', height: 150 }),
+                      images.length >= 4 && { width: '49%', height: 160 },
+                    ]}
+                  >
+                    <Image source={{ uri: img }} style={styles.multiGridImg} />
+                  </View>
+                ))}
               </View>
             )}
           </View>
@@ -593,6 +624,25 @@ const styles = StyleSheet.create({
     height: 320,
     resizeMode: 'cover',
     backgroundColor: colors.surfaceHover,
+  },
+  postMultiGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    borderRadius: borderRadius.md,
+    overflow: 'hidden',
+  },
+  multiGridTile: {
+    borderRadius: borderRadius.sm,
+    overflow: 'hidden',
+    backgroundColor: '#0E130E',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  multiGridImg: {
+    width: '100%',
+    height: '100%',
+    resizeMode: 'cover',
   },
   emptyStateContainer: {
     alignItems: 'center',

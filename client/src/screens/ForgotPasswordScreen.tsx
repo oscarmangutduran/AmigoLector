@@ -14,8 +14,10 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import ScreenWrapper from '../components/ScreenWrapper';
 import { colors, borderRadius, shadows } from '../theme/colors';
+import { useSmartBack } from '../hooks/useSmartBack';
 
 export default function ForgotPasswordScreen({ navigation }: any) {
+  const handleGoBack = useSmartBack(navigation, 'Login');
   const [email, setEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
@@ -63,7 +65,7 @@ export default function ForgotPasswordScreen({ navigation }: any) {
           {/* Back button */}
           <TouchableOpacity 
             style={styles.backButton} 
-            onPress={() => navigation.goBack()}
+            onPress={handleGoBack}
             activeOpacity={0.8}
           >
             <Ionicons name="arrow-back" size={20} color={colors.cream} />

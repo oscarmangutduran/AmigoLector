@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import ScreenWrapper from '../components/ScreenWrapper';
 import { colors, borderRadius, shadows } from '../theme/colors';
+import { useSmartBack } from '../hooks/useSmartBack';
 
 interface Message {
   id: number;
@@ -28,6 +29,7 @@ interface Message {
 export default function ChatScreen() {
   const route = useRoute<any>();
   const navigation = useNavigation<NativeStackNavigationProp<any>>();
+  const handleGoBack = useSmartBack(navigation, 'MainTabs', { screen: 'Amigos' });
   const { friendId, friendName } = route.params;
 
   const [messages, setMessages] = useState<Message[]>([]);
@@ -133,7 +135,7 @@ export default function ChatScreen() {
     <ScreenWrapper>
       {/* Top Bar Header */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()} activeOpacity={0.8}>
+        <TouchableOpacity style={styles.backButton} onPress={handleGoBack} activeOpacity={0.8}>
           <Ionicons name="arrow-back" size={20} color={colors.cream} />
         </TouchableOpacity>
 

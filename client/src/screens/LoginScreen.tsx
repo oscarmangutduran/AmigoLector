@@ -127,6 +127,17 @@ export default function LoginScreen({ navigation }: any) {
         if (token) {
           await login(token);
         }
+        try {
+          navigation.reset({
+            index: 0,
+            routes: [{ name: 'MainTabs' }],
+          });
+        } catch (e) {
+          navigation.navigate('MainTabs');
+        }
+        if (Platform.OS === 'web') {
+          window.location.href = '/muro';
+        }
       } else {
         Alert.alert('Error del Servidor', responseData.message || responseData.error || 'Algo salió mal con Google');
       }
@@ -174,10 +185,17 @@ export default function LoginScreen({ navigation }: any) {
           await login(token);
         }
         
-        navigation.reset({
-          index: 0,
-          routes: [{ name: 'MainTabs' }],
-        });
+        try {
+          navigation.reset({
+            index: 0,
+            routes: [{ name: 'MainTabs' }],
+          });
+        } catch (e) {
+          navigation.navigate('MainTabs');
+        }
+        if (Platform.OS === 'web') {
+          window.location.href = '/muro';
+        }
       } else {
         Alert.alert('Error', responseData.error || responseData.message || 'Credenciales inválidas');
       }

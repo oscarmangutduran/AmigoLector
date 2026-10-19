@@ -73,7 +73,7 @@ export default function WebImageCropper({ imageUri, onCropComplete, onCancel }: 
   if (!imageUri || Platform.OS !== 'web' || !Cropper) return null;
 
   return (
-    <Modal visible={true} transparent={false} animationType="fade">
+    <Modal visible={true} transparent={false} animationType="fade" onRequestClose={onCancel}>
       <View style={styles.container}>
         <View style={styles.cropperContainer}>
           <Cropper

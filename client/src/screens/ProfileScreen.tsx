@@ -8,21 +8,47 @@ import {
   TouchableOpacity, 
   Platform, 
   ActivityIndicator, 
-  Alert 
+  Alert,
+  Modal
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
+import * as ImagePicker from 'expo-image-picker';
 import * as SecureStore from 'expo-secure-store';
 import ScreenWrapper from '../components/ScreenWrapper';
 import FeedbackModal from '../components/FeedbackModal';
 import { colors, borderRadius, shadows } from '../theme/colors';
 import { useAuth } from '../context/AuthContext';
 
+interface UploadedImage {
+  id: string;
+  imageUrl: string;
+  content?: string | null;
+  createdAt: string;
+}
+
+function parsePostImages(rawImageUrl?: string | null): string[] {
+  if (!rawImageUrl) return [];
+  try {
+    if (rawImageUrl.trim().startsWith('[')) {
+      const parsed = JSON.parse(rawImageUrl);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((uri): uri is string => typeof uri === 'string' && uri.trim().length > 0);
+      }
+    }
+  } catch {
+    // Fallback to single URL string
+  }
+  return rawImageUrl.trim().length > 0 ? [rawImageUrl] : [];
+}
+
 export default function ProfileScreen({ navigation }: any) {
   const { logout } = useAuth();
   const [profile, setProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [selectedPostImage, setSelectedPostImage] = useState<UploadedImage | null>(null);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
   const fetchProfile = useCallback(async () => {
     try {
@@ -63,6 +89,69 @@ export default function ProfileScreen({ navigation }: any) {
 
   const handleLogout = () => {
     setShowLogoutModal(true);
+  };
+
+  const handleUploadPhoto = async () => {
+    if (uploadingPhoto) return;
+    try {
+      if (Platform.OS !== 'web') {
+        const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (permission.status !== 'granted') {
+          Alert.alert('Permiso requerido', 'Se necesita permiso para acceder a tus fotos.');
+          return;
+        }
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        quality: 0.7,
+        base64: true,
+      });
+
+      if (result.canceled || !result.assets || result.assets.length === 0) {
+        return;
+      }
+
+      const asset = result.assets[0];
+      const imageUri = asset.base64
+        ? `data:image/jpeg;base64,${asset.base64}`
+        : asset.uri;
+
+      const token = Platform.OS === 'web'
+        ? localStorage.getItem('userToken')
+        : await SecureStore.getItemAsync('userToken');
+
+      if (!token) {
+        Alert.alert('Error', 'No se encontró la sesión activa.');
+        return;
+      }
+
+      setUploadingPhoto(true);
+      const response = await fetch('http://localhost:4000/api/feed/post', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          content: '',
+          imageUrl: imageUri,
+        }),
+      });
+
+      const json = await response.json();
+      if (response.ok && json.success) {
+        await fetchProfile();
+      } else {
+        Alert.alert('Error', json.error || 'No se pudo subir la imagen.');
+      }
+    } catch (error) {
+      console.error('Error al subir imagen desde perfil:', error);
+      Alert.alert('Error', 'No se pudo subir la imagen.');
+    } finally {
+      setUploadingPhoto(false);
+    }
   };
 
   const confirmLogout = async () => {
@@ -123,6 +212,15 @@ export default function ProfileScreen({ navigation }: any) {
   const readingBooks = userBooks.filter((ub: any) => ub.status === 'READING');
   const toReadBooks = userBooks.filter((ub: any) => ub.status === 'WANT_TO_READ');
   const finishedBooks = userBooks.filter((ub: any) => ub.status === 'COMPLETED');
+  const uploadedImages: UploadedImage[] = (profile.uploadedImages || []).flatMap(
+    (item: { id: number; imageUrl?: string | null; content?: string | null; createdAt: string }) =>
+      parsePostImages(item?.imageUrl).map((uri, idx) => ({
+        id: `${item.id}-${idx}`,
+        imageUrl: uri,
+        content: item.content,
+        createdAt: item.createdAt,
+      }))
+  );
 
   const renderShelf = (title: string, books: any[], color: string) => {
     if (books.length === 0) return null;
@@ -293,7 +391,109 @@ export default function ProfileScreen({ navigation }: any) {
           {renderShelf('Por Leer', toReadBooks, colors.status.wantToRead)}
           {renderShelf('Lecturas Finalizadas', finishedBooks, colors.primary)}
         </View>
+
+        {/* Uploaded Images Grid Section */}
+        <View style={styles.galleryContainer}>
+          <View style={styles.galleryBar}>
+            <View style={styles.galleryTitleRow}>
+              <Text style={styles.galleryTitle}>Galería de Fotos</Text>
+              <Ionicons name="chevron-down" size={16} color={colors.primary} style={{ marginLeft: 4 }} />
+              <View style={styles.shelfCountBadge}>
+                <Text style={styles.shelfCountText}>{uploadedImages.length}</Text>
+              </View>
+            </View>
+
+            <TouchableOpacity
+              style={styles.uploadBtn}
+              onPress={handleUploadPhoto}
+              activeOpacity={0.85}
+              disabled={uploadingPhoto}
+            >
+              {uploadingPhoto ? (
+                <ActivityIndicator size="small" color={colors.primary} style={{ marginRight: 6 }} />
+              ) : (
+                <Ionicons name="cloud-upload-outline" size={16} color={colors.primary} style={{ marginRight: 6 }} />
+              )}
+              <Text style={styles.uploadBtnText}>
+                {uploadingPhoto ? 'Subiendo...' : 'Subir archivo'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.imageGrid}>
+            <TouchableOpacity
+              style={styles.addTile}
+              onPress={handleUploadPhoto}
+              activeOpacity={0.85}
+              disabled={uploadingPhoto}
+            >
+              <View style={styles.addTileInner}>
+                {uploadingPhoto ? (
+                  <ActivityIndicator size="small" color={colors.primary} />
+                ) : (
+                  <Ionicons name="camera" size={26} color={colors.primary} />
+                )}
+                <Text style={styles.addTileText}>
+                  {uploadingPhoto ? 'Subiendo...' : 'Subir foto'}
+                </Text>
+              </View>
+            </TouchableOpacity>
+
+            {uploadedImages.map((item) => (
+              <TouchableOpacity
+                key={item.id}
+                style={styles.gridItem}
+                activeOpacity={0.85}
+                onPress={() => setSelectedPostImage(item)}
+              >
+                <Image
+                  source={{ uri: item.imageUrl }}
+                  style={styles.gridImage}
+                  resizeMode="cover"
+                />
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {uploadedImages.length === 0 ? (
+            <View style={styles.emptyShelfCard}>
+              <Text style={styles.emptyShelfText}>Aún no has subido imágenes. Pulsa "Subir foto" para añadir una.</Text>
+            </View>
+          ) : null}
+        </View>
       </ScrollView>
+
+      <Modal
+        visible={Boolean(selectedPostImage)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelectedPostImage(null)}
+      >
+        <View style={styles.imageModalBackdrop}>
+          <TouchableOpacity
+            style={styles.imageModalCloseBtn}
+            onPress={() => setSelectedPostImage(null)}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="close" size={24} color={colors.cream} />
+          </TouchableOpacity>
+
+          {selectedPostImage ? (
+            <View style={styles.imageModalContent}>
+              <Image
+                source={{ uri: selectedPostImage.imageUrl }}
+                style={styles.imageModalFull}
+                resizeMode="contain"
+              />
+              {selectedPostImage.content ? (
+                <View style={styles.imageModalCaptionBox}>
+                  <Text style={styles.imageModalCaption}>{selectedPostImage.content}</Text>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+        </View>
+      </Modal>
 
       <FeedbackModal 
         visible={showLogoutModal}
@@ -665,5 +865,127 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '700',
+  },
+  galleryContainer: {
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: borderRadius.xl,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: colors.glassBorder,
+    marginTop: 16,
+  },
+  galleryBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.glassBorder,
+  },
+  galleryTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  galleryTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.cream,
+  },
+  uploadBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.primaryMuted,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    borderColor: 'rgba(229, 169, 59, 0.3)',
+  },
+  uploadBtnText: {
+    color: colors.primary,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  imageGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    backgroundColor: '#090D09',
+  },
+  addTile: {
+    width: '33.333%',
+    aspectRatio: 1,
+    padding: 1.5,
+  },
+  addTileInner: {
+    flex: 1,
+    backgroundColor: '#121712',
+    borderWidth: 1,
+    borderColor: 'rgba(229, 169, 59, 0.35)',
+    borderStyle: 'dashed',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  addTileText: {
+    color: colors.primary,
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 6,
+  },
+  gridItem: {
+    width: '33.333%',
+    aspectRatio: 1,
+    padding: 1.5,
+    backgroundColor: '#090D09',
+  },
+  gridImage: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: colors.surfaceHover,
+  },
+  imageModalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.9)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  imageModalCloseBtn: {
+    position: 'absolute',
+    top: 44,
+    right: 20,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.surfaceHover,
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 10,
+  },
+  imageModalContent: {
+    width: '100%',
+    maxWidth: 520,
+    alignItems: 'center',
+  },
+  imageModalFull: {
+    width: '100%',
+    height: 420,
+    borderRadius: borderRadius.md,
+  },
+  imageModalCaptionBox: {
+    marginTop: 14,
+    backgroundColor: colors.surfaceElevated,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    borderColor: colors.glassBorder,
+    width: '100%',
+  },
+  imageModalCaption: {
+    color: colors.creamSoft,
+    fontSize: 14,
+    lineHeight: 20,
   },
 });

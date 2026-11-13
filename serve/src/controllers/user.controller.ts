@@ -50,12 +50,29 @@ export const getProfile = async (req: AuthRequest, res: Response, next: NextFunc
     const booksRead = userBooksCompleted.length;
     const pagesRead = userBooksCompleted.reduce((acc, ub) => acc + (ub.book.pages || 0), 0);
 
+    const uploadedImages = await prisma.activity.findMany({
+      where: {
+        userId,
+        imageUrl: { not: null }
+      },
+      select: {
+        id: true,
+        imageUrl: true,
+        content: true,
+        createdAt: true
+      },
+      orderBy: {
+        createdAt: 'desc'
+      }
+    });
+
     res.status(200).json({
       success: true,
       data: {
         ...user,
         booksRead,
-        pagesRead
+        pagesRead,
+        uploadedImages
       }
     });
   } catch (error) {

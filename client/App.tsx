@@ -1280,14 +1280,17 @@ export default function App() {
                 onChangeText={setNewBookPages}
                 keyboardType="numeric"
               />
-              <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+              <View style={styles.modalActionsRow}>
                 <TouchableOpacity
-                  style={[styles.secondaryBtn, { flex: 1 }]}
+                  style={[styles.secondaryBtn, styles.modalHalfBtn]}
                   onPress={() => setShowAddBookModal(false)}
                 >
                   <Text style={styles.secondaryBtnText}>Cancelar</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={[styles.primaryBtn, { flex: 1 }]} onPress={handleAddBook}>
+                <TouchableOpacity
+                  style={[styles.primaryBtn, styles.modalHalfBtn]}
+                  onPress={handleAddBook}
+                >
                   <Text style={styles.primaryBtnText}>Guardar</Text>
                 </TouchableOpacity>
               </View>
@@ -1322,15 +1325,15 @@ export default function App() {
                   {newRoomPrivate ? '🔒 Sala Privada (Solo invitación)' : '🌐 Sala Pública'}
                 </Text>
               </TouchableOpacity>
-              <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+              <View style={styles.modalActionsRow}>
                 <TouchableOpacity
-                  style={[styles.secondaryBtn, { flex: 1 }]}
+                  style={[styles.secondaryBtn, styles.modalHalfBtn]}
                   onPress={() => setShowCreateRoomModal(false)}
                 >
                   <Text style={styles.secondaryBtnText}>Cancelar</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={[styles.primaryBtn, { flex: 1 }]}
+                  style={[styles.primaryBtn, styles.modalHalfBtn]}
                   onPress={handleCreateRoom}
                 >
                   <Text style={styles.primaryBtnText}>Crear Sala</Text>
@@ -1348,15 +1351,15 @@ export default function App() {
               <Text style={[styles.mutedText, { marginVertical: 12, textAlign: 'center' }]}>
                 ¿Estás seguro de que deseas salir de tu cuenta de AmigoLector?
               </Text>
-              <View style={{ flexDirection: 'row', gap: 10 }}>
+              <View style={styles.modalActionsRow}>
                 <TouchableOpacity
-                  style={[styles.secondaryBtn, { flex: 1 }]}
+                  style={[styles.secondaryBtn, styles.modalHalfBtn]}
                   onPress={() => setShowLogoutConfirm(false)}
                 >
                   <Text style={styles.secondaryBtnText}>Cancelar</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={[styles.primaryBtn, { flex: 1, backgroundColor: colors.danger }]}
+                  style={[styles.primaryBtn, styles.modalHalfBtn, { backgroundColor: colors.danger }]}
                   onPress={handleConfirmLogout}
                 >
                   <Text style={styles.primaryBtnText}>Salir</Text>
@@ -1482,8 +1485,9 @@ const styles = StyleSheet.create({
   primaryBtn: {
     backgroundColor: colors.primary,
     borderRadius: radius.md,
-    paddingVertical: 12,
+    height: 44,
     paddingHorizontal: 18,
+    justifyContent: 'center',
     alignItems: 'center',
     marginTop: 16,
   },
@@ -1497,14 +1501,26 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.md,
-    paddingVertical: 11,
-    paddingHorizontal: 16,
+    height: 44,
+    paddingHorizontal: 18,
+    justifyContent: 'center',
     alignItems: 'center',
   },
   secondaryBtnText: {
     color: colors.ink,
     fontWeight: '700',
-    fontSize: 13,
+    fontSize: 14,
+  },
+  modalActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 16,
+  },
+  modalHalfBtn: {
+    flex: 1,
+    marginTop: 0,
+    height: 44,
   },
   dividerLabel: {
     textAlign: 'center',

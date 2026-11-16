@@ -326,72 +326,6 @@ export default function ProfileScreen({ navigation }: any) {
           </View>
         </View>
 
-        {/* Reading Challenge Card */}
-        <View style={styles.challengeBox}>
-          <View style={styles.challengeHeader}>
-            <View style={styles.challengeIconRow}>
-              <View style={styles.trophyIconBox}>
-                <Ionicons name="trophy" size={18} color={colors.primary} />
-              </View>
-              <View>
-                <Text style={styles.challengeTitle}>Reto de Lectura</Text>
-                <Text style={styles.challengeSubtitleText}>
-                  {challengeGoal > 0 ? `Meta: ${challengeGoal} libros` : 'Configura tu objetivo'}
-                </Text>
-              </View>
-            </View>
-            <Text style={styles.challengeNumbers}>
-              <Text style={{ color: colors.primary, fontWeight: '800' }}>{booksRead}</Text> / {challengeGoal > 0 ? challengeGoal : '—'}
-            </Text>
-          </View>
-
-          <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: `${progressPercentage}%` }]} />
-          </View>
-
-          <Text style={styles.challengeMessage}>
-            {challengeGoal > 0 
-              ? (booksRead >= challengeGoal 
-                ? "🎉 ¡Felicidades! Has alcanzado tu meta literaria." 
-                : `Faltan ${challengeGoal - booksRead} libros para completar tu meta.`)
-              : "Establece tu meta anual de libros en Editar Perfil."}
-          </Text>
-        </View>
-
-        {/* Favorite Genres */}
-        <View style={styles.sectionContainer}>
-          <Text style={styles.sectionHeading}>Géneros Favoritos</Text>
-          {genres.length > 0 ? (
-            <View style={styles.genresWrapper}>
-              {genres.map((genre, index) => (
-                <View key={index} style={styles.genrePill}>
-                  <Text style={styles.genrePillText}>{genre}</Text>
-                </View>
-              ))}
-            </View>
-          ) : (
-            <Text style={styles.emptyGenresText}>No has añadido géneros favoritos aún.</Text>
-          )}
-        </View>
-
-        {/* Bookshelf Section */}
-        <View style={styles.bookshelfContainer}>
-          <View style={styles.bookshelfHeader}>
-            <Ionicons name="library" size={20} color={colors.primary} style={{ marginRight: 8 }} />
-            <Text style={styles.bookshelfHeading}>Estantería Personal</Text>
-          </View>
-
-          {userBooks.length === 0 ? (
-            <View style={styles.emptyShelfCard}>
-              <Text style={styles.emptyShelfText}>Aún no tienes libros en tu estantería.</Text>
-            </View>
-          ) : null}
-
-          {renderShelf('Leyendo Actualmente', readingBooks, colors.status.reading)}
-          {renderShelf('Por Leer', toReadBooks, colors.status.wantToRead)}
-          {renderShelf('Lecturas Finalizadas', finishedBooks, colors.primary)}
-        </View>
-
         {/* Uploaded Images Grid Section */}
         <View style={styles.galleryContainer}>
           <View style={styles.galleryBar}>
@@ -460,6 +394,72 @@ export default function ProfileScreen({ navigation }: any) {
               <Text style={styles.emptyShelfText}>Aún no has subido imágenes. Pulsa "Subir foto" para añadir una.</Text>
             </View>
           ) : null}
+        </View>
+
+        {/* Reading Challenge Card */}
+        <View style={styles.challengeBox}>
+          <View style={styles.challengeHeader}>
+            <View style={styles.challengeIconRow}>
+              <View style={styles.trophyIconBox}>
+                <Ionicons name="trophy" size={18} color={colors.primary} />
+              </View>
+              <View>
+                <Text style={styles.challengeTitle}>Reto de Lectura</Text>
+                <Text style={styles.challengeSubtitleText}>
+                  {challengeGoal > 0 ? `Meta: ${challengeGoal} libros` : 'Configura tu objetivo'}
+                </Text>
+              </View>
+            </View>
+            <Text style={styles.challengeNumbers}>
+              <Text style={{ color: colors.primary, fontWeight: '800' }}>{booksRead}</Text> / {challengeGoal > 0 ? challengeGoal : '—'}
+            </Text>
+          </View>
+
+          <View style={styles.progressTrack}>
+            <View style={[styles.progressFill, { width: `${progressPercentage}%` }]} />
+          </View>
+
+          <Text style={styles.challengeMessage}>
+            {challengeGoal > 0 
+              ? (booksRead >= challengeGoal 
+                ? "🎉 ¡Felicidades! Has alcanzado tu meta literaria." 
+                : `Faltan ${challengeGoal - booksRead} libros para completar tu meta.`)
+              : "Establece tu meta anual de libros en Editar Perfil."}
+          </Text>
+        </View>
+
+        {/* Favorite Genres */}
+        <View style={styles.sectionContainer}>
+          <Text style={styles.sectionHeading}>Géneros Favoritos</Text>
+          {genres.length > 0 ? (
+            <View style={styles.genresWrapper}>
+              {genres.map((genre, index) => (
+                <View key={index} style={styles.genrePill}>
+                  <Text style={styles.genrePillText}>{genre}</Text>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <Text style={styles.emptyGenresText}>No has añadido géneros favoritos aún.</Text>
+          )}
+        </View>
+
+        {/* Bookshelf Section */}
+        <View style={styles.bookshelfContainer}>
+          <View style={styles.bookshelfHeader}>
+            <Ionicons name="library" size={20} color={colors.primary} style={{ marginRight: 8 }} />
+            <Text style={styles.bookshelfHeading}>Estantería Personal</Text>
+          </View>
+
+          {userBooks.length === 0 ? (
+            <View style={styles.emptyShelfCard}>
+              <Text style={styles.emptyShelfText}>Aún no tienes libros en tu estantería.</Text>
+            </View>
+          ) : null}
+
+          {renderShelf('Leyendo Actualmente', readingBooks, colors.status.reading)}
+          {renderShelf('Por Leer', toReadBooks, colors.status.wantToRead)}
+          {renderShelf('Lecturas Finalizadas', finishedBooks, colors.primary)}
         </View>
       </ScrollView>
 
@@ -872,7 +872,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: colors.glassBorder,
-    marginTop: 16,
+    marginBottom: 16,
   },
   galleryBar: {
     flexDirection: 'row',

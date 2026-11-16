@@ -141,7 +141,7 @@ export default function ResetPasswordScreen({ route, navigation }: any) {
                 activeOpacity={0.85}
               >
                 {isLoading ? (
-                  <ActivityIndicator color="#0B0E0B" />
+                  <ActivityIndicator color="#FFFFFF" />
                 ) : (
                   <Text style={styles.primaryButtonText}>Actualizar Contraseña</Text>
                 )}
@@ -238,10 +238,10 @@ const styles = StyleSheet.create({
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0E120E',
+    backgroundColor: colors.background,
     borderRadius: borderRadius.md,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: colors.glassBorder,
     paddingHorizontal: 14,
     height: 48,
   },
@@ -270,7 +270,7 @@ const styles = StyleSheet.create({
     opacity: 0.65,
   },
   primaryButtonText: {
-    color: '#0B0E0B',
+    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '700',
   },

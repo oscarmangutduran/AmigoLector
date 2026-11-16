@@ -219,7 +219,7 @@ export default function AddBookModal({ visible, onClose, onSuccess, userToken }:
                   activeOpacity={0.85}
                 >
                   {isSearching ? (
-                    <ActivityIndicator size="small" color="#0B0E0B" />
+                    <ActivityIndicator size="small" color="#FFFFFF" />
                   ) : (
                     <Text style={styles.searchSubmitText}>Buscar</Text>
                   )}
@@ -362,7 +362,7 @@ export default function AddBookModal({ visible, onClose, onSuccess, userToken }:
                 activeOpacity={0.85}
               >
                 {isSaving ? (
-                  <ActivityIndicator color="#0B0E0B" />
+                  <ActivityIndicator color="#FFFFFF" />
                 ) : (
                   <Text style={styles.submitBtnText}>Añadir a mi Colección</Text>
                 )}
@@ -428,10 +428,10 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0E120E',
+    backgroundColor: colors.background,
     borderRadius: borderRadius.md,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: colors.glassBorder,
     paddingHorizontal: 12,
     height: 44,
   },
@@ -451,7 +451,7 @@ const styles = StyleSheet.create({
     ...shadows.glow,
   },
   searchSubmitText: {
-    color: '#0B0E0B',
+    color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '700',
   },
@@ -461,12 +461,12 @@ const styles = StyleSheet.create({
   resultItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0F130F',
+    backgroundColor: colors.background,
     borderRadius: borderRadius.md,
     padding: 10,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.05)',
+    borderColor: colors.glassBorder,
   },
   resultCover: {
     width: 44,
@@ -533,12 +533,12 @@ const styles = StyleSheet.create({
   },
   selectedBookCard: {
     flexDirection: 'row',
-    backgroundColor: '#0E130E',
+    backgroundColor: colors.background,
     borderRadius: borderRadius.lg,
     padding: 14,
     marginBottom: 18,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: colors.glassBorder,
   },
   selectedCover: {
     width: 64,
@@ -587,10 +587,10 @@ const styles = StyleSheet.create({
   pagesInputBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0E120E',
+    backgroundColor: colors.background,
     borderRadius: borderRadius.md,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: colors.glassBorder,
     paddingHorizontal: 12,
     height: 42,
     maxWidth: 140,
@@ -612,10 +612,10 @@ const styles = StyleSheet.create({
   statusChip: {
     flex: 1,
     paddingVertical: 10,
-    backgroundColor: '#0E120E',
+    backgroundColor: colors.background,
     borderRadius: borderRadius.md,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: colors.glassBorder,
     alignItems: 'center',
   },
   statusChipActive: {
@@ -649,7 +649,7 @@ const styles = StyleSheet.create({
     ...shadows.glow,
   },
   submitBtnText: {
-    color: '#0B0E0B',
+    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '700',
   },

@@ -17,7 +17,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as SecureStore from 'expo-secure-store';
 import ScreenWrapper from '../components/ScreenWrapper';
 import FeedbackModal from '../components/FeedbackModal';
-import { colors, borderRadius, shadows } from '../theme/colors';
+import { colors, borderRadius, shadows, fonts } from '../theme/colors';
 import { useAuth } from '../context/AuthContext';
 
 interface UploadedImage {
@@ -185,7 +185,7 @@ export default function ProfileScreen({ navigation }: any) {
       <ScreenWrapper>
         <View style={styles.centerContainer}>
           <Text style={styles.emptyText}>No se pudo cargar la información de perfil.</Text>
-          <TouchableOpacity onPress={handleLogout} style={styles.logoutBtn}>
+          <TouchableOpacity onPress={confirmLogout} style={styles.logoutBtn}>
             <Ionicons name="log-out-outline" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />
             <Text style={styles.logoutBtnText}>Cerrar Sesión</Text>
           </TouchableOpacity>
@@ -461,6 +461,15 @@ export default function ProfileScreen({ navigation }: any) {
           {renderShelf('Por Leer', toReadBooks, colors.status.wantToRead)}
           {renderShelf('Lecturas Finalizadas', finishedBooks, colors.primary)}
         </View>
+
+        <TouchableOpacity
+          style={styles.logoutSectionBtn}
+          onPress={handleLogout}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="log-out-outline" size={18} color={colors.danger} style={{ marginRight: 8 }} />
+          <Text style={styles.logoutSectionBtnText}>Cerrar Sesión</Text>
+        </TouchableOpacity>
       </ScrollView>
 
       <Modal
@@ -524,6 +533,7 @@ const styles = StyleSheet.create({
   topBarTitle: {
     fontSize: 22,
     fontWeight: '800',
+    fontFamily: fonts.serif,
     color: colors.cream,
     letterSpacing: 0.3,
   },
@@ -590,13 +600,13 @@ const styles = StyleSheet.create({
     color: colors.muted,
   },
   bioBox: {
-    backgroundColor: '#0E130E',
+    backgroundColor: colors.surfaceHover,
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: borderRadius.md,
     marginTop: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.05)',
+    borderColor: colors.glassBorder,
   },
   bioText: {
     fontSize: 13,
@@ -698,7 +708,7 @@ const styles = StyleSheet.create({
   },
   progressTrack: {
     height: 8,
-    backgroundColor: '#0E120E',
+    backgroundColor: colors.surfaceHover,
     borderRadius: 4,
     overflow: 'hidden',
     marginBottom: 8,
@@ -738,7 +748,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: borderRadius.full,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: colors.glassBorder,
   },
   genrePillText: {
     fontSize: 12,
@@ -866,6 +876,22 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
+  logoutSectionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 18,
+    paddingVertical: 13,
+    borderRadius: borderRadius.lg,
+    backgroundColor: colors.dangerBg,
+    borderWidth: 1,
+    borderColor: 'rgba(201, 74, 74, 0.35)',
+  },
+  logoutSectionBtnText: {
+    color: colors.danger,
+    fontSize: 14,
+    fontWeight: '700',
+  },
   galleryContainer: {
     backgroundColor: colors.surfaceElevated,
     borderRadius: borderRadius.xl,
@@ -911,7 +937,7 @@ const styles = StyleSheet.create({
   imageGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    backgroundColor: '#090D09',
+    backgroundColor: colors.background,
   },
   addTile: {
     width: '33.333%',
@@ -920,9 +946,9 @@ const styles = StyleSheet.create({
   },
   addTileInner: {
     flex: 1,
-    backgroundColor: '#121712',
+    backgroundColor: colors.surfaceHover,
     borderWidth: 1,
-    borderColor: 'rgba(229, 169, 59, 0.35)',
+    borderColor: 'rgba(200, 90, 50, 0.45)',
     borderStyle: 'dashed',
     justifyContent: 'center',
     alignItems: 'center',
@@ -937,7 +963,7 @@ const styles = StyleSheet.create({
     width: '33.333%',
     aspectRatio: 1,
     padding: 1.5,
-    backgroundColor: '#090D09',
+    backgroundColor: colors.background,
   },
   gridImage: {
     width: '100%',

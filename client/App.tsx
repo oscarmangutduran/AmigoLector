@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, ActivityIndicator } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { NavigationContainer, DarkTheme } from '@react-navigation/native';
+import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { colors } from './src/theme/colors';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
@@ -42,9 +42,9 @@ const linking = {
 };
 
 const navigationTheme = {
-  ...DarkTheme,
+  ...DefaultTheme,
   colors: {
-    ...DarkTheme.colors,
+    ...DefaultTheme.colors,
     background: colors.background,
     card: colors.surface,
     text: colors.cream,
@@ -90,7 +90,7 @@ function NavigationRoutes() {
         <Stack.Screen name="EditProfile" component={EditProfileScreen} options={{ title: 'Editar Perfil' }} />
         <Stack.Screen name="RoomDetail" component={RoomDetailScreen} options={{ title: 'Detalle de Sala' }} />
       </Stack.Navigator>
-      <StatusBar style="light" />
+      <StatusBar style="dark" />
     </NavigationContainer>
   );
 }

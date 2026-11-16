@@ -17,7 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as SecureStore from 'expo-secure-store';
 import ScreenWrapper from '../components/ScreenWrapper';
-import { colors, borderRadius, shadows } from '../theme/colors';
+import { colors, borderRadius, shadows, fonts } from '../theme/colors';
 import { useSmartBack } from '../hooks/useSmartBack';
 
 // Galería predeterminada de imágenes literarias y estéticas de alta resolución
@@ -205,7 +205,7 @@ export default function CreatePostScreen({ navigation }: any) {
           activeOpacity={0.85}
         >
           {loading ? (
-            <ActivityIndicator size="small" color="#0B0E0B" />
+            <ActivityIndicator size="small" color={colors.white} />
           ) : (
             <Text style={styles.publishButtonText}>Publicar</Text>
           )}
@@ -259,11 +259,11 @@ export default function CreatePostScreen({ navigation }: any) {
                   <Ionicons 
                     name="layers-outline" 
                     size={18} 
-                    color={isMultiSelectMode ? '#0B0E0B' : colors.cream} 
+                    color={isMultiSelectMode ? colors.white : colors.cream} 
                   />
                   <Text style={[
                     styles.multiSelectLabel,
-                    isMultiSelectMode && { color: '#0B0E0B' }
+                    isMultiSelectMode && { color: colors.white }
                   ]}>
                     {isMultiSelectMode ? 'Múltiple' : 'Seleccionar varias'}
                   </Text>
@@ -358,7 +358,7 @@ export default function CreatePostScreen({ navigation }: any) {
                       {isMultiSelectMode ? (
                         <Text style={styles.selectionOrderText}>{selectedOrder}</Text>
                       ) : (
-                        <Ionicons name="checkmark" size={14} color="#0B0E0B" />
+                        <Ionicons name="checkmark" size={14} color={colors.white} />
                       )}
                     </View>
                   </View>
@@ -427,8 +427,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   headerTitle: {
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: '700',
+    fontFamily: fonts.serif,
     color: colors.cream,
     letterSpacing: 0.3,
   },
@@ -449,7 +450,7 @@ const styles = StyleSheet.create({
     opacity: 0.4,
   },
   publishButtonText: {
-    color: '#0B0E0B',
+    color: colors.white,
     fontWeight: '700',
     fontSize: 13,
   },
@@ -462,7 +463,7 @@ const styles = StyleSheet.create({
     width: '100%',
     aspectRatio: 1,
     maxHeight: 420,
-    backgroundColor: '#0D110D',
+    backgroundColor: colors.surfaceHover,
     position: 'relative',
     borderBottomWidth: 1,
     borderBottomColor: colors.glassBorder,
@@ -553,7 +554,7 @@ const styles = StyleSheet.create({
   miniThumbBadgeText: {
     fontSize: 9,
     fontWeight: '800',
-    color: '#0B0E0B',
+    color: colors.white,
   },
 
   /* Barra de Galería */
@@ -596,7 +597,7 @@ const styles = StyleSheet.create({
   gridContainer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    backgroundColor: '#090D09',
+    backgroundColor: colors.background,
   },
   addTile: {
     width: '33.333%',
@@ -605,7 +606,7 @@ const styles = StyleSheet.create({
   },
   addTileInner: {
     flex: 1,
-    backgroundColor: '#121712',
+    backgroundColor: colors.surfaceHover,
     borderWidth: 1,
     borderColor: 'rgba(229, 169, 59, 0.35)',
     borderStyle: 'dashed',
@@ -650,7 +651,7 @@ const styles = StyleSheet.create({
     ...shadows.sm,
   },
   selectionOrderText: {
-    color: '#0B0E0B',
+    color: colors.white,
     fontSize: 11,
     fontWeight: '800',
   },
@@ -703,7 +704,7 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: borderRadius.sm,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: colors.glassBorder,
   },
   tagChipText: {
     color: colors.primary,

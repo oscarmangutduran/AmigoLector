@@ -31,7 +31,7 @@ export default function MainTabNavigator() {
               } else if (route.name === 'Publicar') {
                 return (
                   <View style={[styles.createPostBadge, focused && styles.createPostBadgeFocused]}>
-                    <Ionicons name="add" size={24} color="#0B0E0B" />
+                    <Ionicons name="add" size={24} color={colors.white} />
                   </View>
                 );
               } else if (route.name === 'Amigos') {
@@ -53,10 +53,10 @@ export default function MainTabNavigator() {
               height: Platform.OS === 'ios' ? 84 : 64,
               paddingBottom: Platform.OS === 'ios' ? 24 : 8,
               paddingTop: 8,
-              elevation: 10,
-              shadowColor: '#000',
+              elevation: 8,
+              shadowColor: '#1E293B',
               shadowOffset: { width: 0, height: -4 },
-              shadowOpacity: 0.3,
+              shadowOpacity: 0.06,
               shadowRadius: 10,
             },
             tabBarLabelStyle: {
@@ -89,7 +89,7 @@ const styles = StyleSheet.create({
     flex: 1,
     width: '100%',
     alignItems: 'center',
-    backgroundColor: Platform.OS === 'web' ? '#060806' : colors.background,
+    backgroundColor: Platform.OS === 'web' ? '#F2ECE1' : colors.background,
   },
   tabContainer: {
     flex: 1,

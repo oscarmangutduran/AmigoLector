@@ -17,7 +17,7 @@ import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 import ScreenWrapper from '../components/ScreenWrapper';
 import FeedbackModal from '../components/FeedbackModal';
-import { colors, borderRadius, shadows } from '../theme/colors';
+import { colors, borderRadius, shadows, fonts } from '../theme/colors';
 import { useAuth } from '../context/AuthContext';
 
 interface Activity {
@@ -391,7 +391,7 @@ export default function WallScreen({ navigation }: any) {
                 onPress={() => navigation.navigate('Amigos')}
                 activeOpacity={0.85}
               >
-                <Ionicons name="person-add-outline" size={18} color="#0B0E0B" style={{ marginRight: 8 }} />
+                <Ionicons name="person-add-outline" size={18} color={colors.white} style={{ marginRight: 8 }} />
                 <Text style={styles.emptyActionButtonText}>Descubrir lectores</Text>
               </TouchableOpacity>
             </View>
@@ -431,6 +431,7 @@ const styles = StyleSheet.create({
   brandTitle: {
     fontSize: 22,
     fontWeight: '800',
+    fontFamily: fonts.serif,
     color: colors.cream,
     letterSpacing: 0.4,
   },
@@ -467,7 +468,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   notifBadgeText: {
-    color: '#0B0E0B',
+    color: colors.white,
     fontSize: 10,
     fontWeight: '800',
   },
@@ -553,11 +554,11 @@ const styles = StyleSheet.create({
   },
   bookCardPreview: {
     flexDirection: 'row',
-    backgroundColor: '#0F130F',
+    backgroundColor: colors.background,
     borderRadius: borderRadius.md,
     padding: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.05)',
+    borderColor: colors.glassBorder,
     alignItems: 'center',
   },
   bookCover: {
@@ -617,7 +618,7 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.md,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: colors.glassBorder,
   },
   postImage: {
     width: '100%',
@@ -635,9 +636,9 @@ const styles = StyleSheet.create({
   multiGridTile: {
     borderRadius: borderRadius.sm,
     overflow: 'hidden',
-    backgroundColor: '#0E130E',
+    backgroundColor: colors.surfaceHover,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: colors.glassBorder,
   },
   multiGridImg: {
     width: '100%',
@@ -684,7 +685,7 @@ const styles = StyleSheet.create({
     ...shadows.glow,
   },
   emptyActionButtonText: {
-    color: '#0B0E0B',
+    color: colors.white,
     fontSize: 14,
     fontWeight: '700',
   },

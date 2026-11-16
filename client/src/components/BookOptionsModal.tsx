@@ -214,7 +214,7 @@ export default function BookOptionsModal({ visible, onClose, onSuccess, userToke
                 activeOpacity={0.85}
               >
                 {isSaving ? (
-                  <ActivityIndicator color="#0B0E0B" />
+                  <ActivityIndicator color="#FFFFFF" />
                 ) : (
                   <Text style={styles.saveBtnText}>Actualizar Estado</Text>
                 )}
@@ -312,12 +312,12 @@ const styles = StyleSheet.create({
   bookSummaryRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0E130E',
+    backgroundColor: colors.background,
     borderRadius: borderRadius.lg,
     padding: 12,
     marginBottom: 20,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.06)',
+    borderColor: colors.glassBorder,
   },
   coverImg: {
     width: 48,
@@ -361,10 +361,10 @@ const styles = StyleSheet.create({
   statusChip: {
     flex: 1,
     paddingVertical: 10,
-    backgroundColor: '#0E120E',
+    backgroundColor: colors.background,
     borderRadius: borderRadius.md,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: colors.glassBorder,
     alignItems: 'center',
   },
   statusChipActive: {
@@ -398,7 +398,7 @@ const styles = StyleSheet.create({
     ...shadows.glow,
   },
   saveBtnText: {
-    color: '#0B0E0B',
+    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '700',
   },

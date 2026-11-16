@@ -303,7 +303,7 @@ export default function RoomDetailScreen({ route, navigation }: any) {
 
         <View style={styles.headerActions}>
           <TouchableOpacity onPress={openInviteModal} style={styles.headerInviteBtn} activeOpacity={0.85}>
-            <Ionicons name="person-add" size={16} color="#0B0E0B" style={{ marginRight: 6 }} />
+            <Ionicons name="person-add" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
             <Text style={styles.headerInviteBtnText}>Invitar</Text>
           </TouchableOpacity>
           {room.isCreator ? (
@@ -534,10 +534,10 @@ export default function RoomDetailScreen({ route, navigation }: any) {
                           activeOpacity={0.8}
                         >
                           {isProcessing ? (
-                            <ActivityIndicator size="small" color="#0B0E0B" />
+                            <ActivityIndicator size="small" color="#FFFFFF" />
                           ) : (
                             <>
-                              <Ionicons name="send" size={12} color="#0B0E0B" style={{ marginRight: 4 }} />
+                              <Ionicons name="send" size={12} color="#FFFFFF" style={{ marginRight: 4 }} />
                               <Text style={styles.inviteActionBtnText}>Invitar</Text>
                             </>
                           )}
@@ -604,7 +604,7 @@ const styles = StyleSheet.create({
     ...shadows.glow,
   },
   headerInviteBtnText: {
-    color: '#0B0E0B',
+    color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '700',
   },
@@ -671,12 +671,12 @@ const styles = StyleSheet.create({
   metaPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0E120E',
+    backgroundColor: colors.background,
     paddingHorizontal: 14,
     paddingVertical: 6,
     borderRadius: borderRadius.full,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: colors.glassBorder,
   },
   metaPillText: {
     fontSize: 12,
@@ -882,12 +882,12 @@ const styles = StyleSheet.create({
   searchBarContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0A0E0A',
+    backgroundColor: colors.background,
     borderRadius: borderRadius.md,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: colors.glassBorder,
     marginBottom: 12,
   },
   searchInput: {
@@ -907,7 +907,7 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.sm,
     backgroundColor: colors.surfaceHover,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.05)',
+    borderColor: colors.glassBorder,
   },
   modalTabBtnActive: {
     backgroundColor: colors.primaryMuted,
@@ -939,12 +939,12 @@ const styles = StyleSheet.create({
   friendRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0F130F',
+    backgroundColor: colors.background,
     borderRadius: borderRadius.md,
     padding: 10,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.05)',
+    borderColor: colors.glassBorder,
   },
   modalFriendAvatarImg: {
     width: 38,
@@ -988,7 +988,7 @@ const styles = StyleSheet.create({
     ...shadows.sm,
   },
   inviteActionBtnText: {
-    color: '#0B0E0B',
+    color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
   },

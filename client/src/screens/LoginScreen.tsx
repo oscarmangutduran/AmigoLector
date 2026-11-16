@@ -303,7 +303,7 @@ export default function LoginScreen({ navigation }: any) {
                   activeOpacity={0.85}
                 >
                   {isLoading ? (
-                    <ActivityIndicator color="#0B0E0B" />
+                    <ActivityIndicator color="#FFFFFF" />
                   ) : (
                     <Text style={styles.primaryButtonText}>Entrar a mi biblioteca</Text>
                   )}
@@ -435,12 +435,12 @@ const styles = StyleSheet.create({
   },
   tabBar: {
     flexDirection: 'row',
-    backgroundColor: '#0F130F',
+    backgroundColor: colors.background,
     borderRadius: borderRadius.md,
     padding: 4,
     marginBottom: 22,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.05)',
+    borderColor: colors.glassBorder,
   },
   tabActive: {
     flex: 1,
@@ -490,10 +490,10 @@ const styles = StyleSheet.create({
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0E120E',
+    backgroundColor: colors.background,
     borderRadius: borderRadius.md,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: colors.glassBorder,
     paddingHorizontal: 14,
     height: 48,
   },
@@ -518,7 +518,7 @@ const styles = StyleSheet.create({
     opacity: 0.65,
   },
   primaryButtonText: {
-    color: '#0B0E0B',
+    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '700',
     letterSpacing: 0.3,
@@ -531,7 +531,7 @@ const styles = StyleSheet.create({
   dividerLine: {
     flex: 1,
     height: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.07)',
+    backgroundColor: colors.surfaceHover,
   },
   dividerLabel: {
     marginHorizontal: 12,
@@ -542,11 +542,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#161C16',
+    backgroundColor: colors.surfaceHover,
     borderRadius: borderRadius.md,
     height: 46,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: colors.glassBorder,
   },
   googleAuthText: {
     color: colors.creamSoft,
@@ -560,7 +560,7 @@ const styles = StyleSheet.create({
     marginTop: 22,
     paddingTop: 16,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.06)',
+    borderTopColor: colors.glassBorder,
   },
   footerPrompt: {
     fontSize: 13,

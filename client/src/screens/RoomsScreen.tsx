@@ -256,7 +256,7 @@ export default function RoomsScreen({ navigation }: any) {
           onPress={() => handleRespondInvite(item.id, true)}
           activeOpacity={0.85}
         >
-          <Ionicons name="checkmark" size={14} color="#0B0E0B" style={{ marginRight: 4 }} />
+          <Ionicons name="checkmark" size={14} color="#FFFFFF" style={{ marginRight: 4 }} />
           <Text style={styles.btnAcceptText}>Unirme</Text>
         </TouchableOpacity>
       </View>
@@ -338,7 +338,7 @@ export default function RoomsScreen({ navigation }: any) {
           }}
           activeOpacity={0.85}
         >
-          <Ionicons name="add" size={18} color="#0B0E0B" />
+          <Ionicons name="add" size={18} color="#FFFFFF" />
           <Text style={styles.createButtonText}>Nueva Sala</Text>
         </TouchableOpacity>
       </View>
@@ -392,7 +392,7 @@ export default function RoomsScreen({ navigation }: any) {
                 onPress={() => setCreateModalVisible(true)}
                 activeOpacity={0.85}
               >
-                <Ionicons name="add" size={18} color="#0B0E0B" style={{ marginRight: 6 }} />
+                <Ionicons name="add" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />
                 <Text style={styles.emptyCreateBtnText}>Crear tu primera sala</Text>
               </TouchableOpacity>
             </View>
@@ -467,7 +467,7 @@ export default function RoomsScreen({ navigation }: any) {
                           <Text style={styles.friendCheckHandle}>@{friend.username || 'lector'}</Text>
                         </View>
                         <View style={[styles.checkboxCircle, isSelected && styles.checkboxCircleActive]}>
-                          {isSelected && <Ionicons name="checkmark" size={13} color="#0B0E0B" />}
+                          {isSelected && <Ionicons name="checkmark" size={13} color="#FFFFFF" />}
                         </View>
                       </TouchableOpacity>
                     );
@@ -491,7 +491,7 @@ export default function RoomsScreen({ navigation }: any) {
                 activeOpacity={0.85}
               >
                 {isCreating ? (
-                  <ActivityIndicator size="small" color="#0B0E0B" />
+                  <ActivityIndicator size="small" color="#FFFFFF" />
                 ) : (
                   <Text style={styles.modalSubmitText}>
                     Crear {selectedFriendIds.length > 0 ? `e Invitar (${selectedFriendIds.length})` : 'Sala'}
@@ -555,7 +555,7 @@ export default function RoomsScreen({ navigation }: any) {
                             disabled={isQuickInviting}
                             activeOpacity={0.8}
                           >
-                            <Ionicons name="send" size={12} color="#0B0E0B" style={{ marginRight: 4 }} />
+                            <Ionicons name="send" size={12} color="#FFFFFF" style={{ marginRight: 4 }} />
                             <Text style={styles.quickInviteActionText}>Invitar</Text>
                           </TouchableOpacity>
                         )}
@@ -625,7 +625,7 @@ const styles = StyleSheet.create({
     ...shadows.glow,
   },
   createButtonText: {
-    color: '#0B0E0B',
+    color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '700',
     marginLeft: 4,
@@ -647,7 +647,7 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
   invitationBadgeText: {
-    color: '#0B0E0B',
+    color: '#FFFFFF',
     fontSize: 11,
     fontWeight: '800',
   },
@@ -742,7 +742,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
   },
   btnAcceptText: {
-    color: '#0B0E0B',
+    color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
   },
@@ -796,7 +796,7 @@ const styles = StyleSheet.create({
   membersChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0E130E',
+    backgroundColor: colors.background,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: borderRadius.xs,
@@ -822,10 +822,10 @@ const styles = StyleSheet.create({
   },
   roomCardFooter: {
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.05)',
+    borderTopColor: colors.glassBorder,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    backgroundColor: '#0D110D',
+    backgroundColor: colors.surfaceHover,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -903,7 +903,7 @@ const styles = StyleSheet.create({
     ...shadows.glow,
   },
   emptyCreateBtnText: {
-    color: '#0B0E0B',
+    color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '700',
   },
@@ -960,24 +960,24 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   input: {
-    backgroundColor: '#090D09',
+    backgroundColor: colors.background,
     borderRadius: borderRadius.md,
     paddingHorizontal: 12,
     paddingVertical: 10,
     color: colors.cream,
     fontSize: 13,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: colors.glassBorder,
   },
   inputArea: {
-    backgroundColor: '#090D09',
+    backgroundColor: colors.background,
     borderRadius: borderRadius.md,
     paddingHorizontal: 12,
     paddingVertical: 10,
     color: colors.cream,
     fontSize: 13,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: colors.glassBorder,
     minHeight: 70,
     textAlignVertical: 'top',
   },
@@ -999,11 +999,11 @@ const styles = StyleSheet.create({
   },
   friendsCheckList: {
     maxHeight: 130,
-    backgroundColor: '#090D09',
+    backgroundColor: colors.background,
     borderRadius: borderRadius.md,
     padding: 8,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: colors.glassBorder,
   },
   friendCheckRow: {
     flexDirection: 'row',
@@ -1069,7 +1069,7 @@ const styles = StyleSheet.create({
     ...shadows.glow,
   },
   modalSubmitText: {
-    color: '#0B0E0B',
+    color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '700',
   },
@@ -1092,12 +1092,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#0A0E0A',
+    backgroundColor: colors.background,
     borderRadius: borderRadius.md,
     padding: 10,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.05)',
+    borderColor: colors.glassBorder,
   },
   quickInviteInfo: {
     flex: 1,
@@ -1122,7 +1122,7 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.sm,
   },
   quickInviteActionText: {
-    color: '#0B0E0B',
+    color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
   },

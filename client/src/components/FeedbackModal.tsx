@@ -146,7 +146,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.surfaceHover,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: colors.glassBorder,
   },
   cancelBtnText: {
     color: colors.muted,
@@ -161,7 +161,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   confirmBtnText: {
-    color: '#0B0E0B',
+    color: '#FFFFFF',
     fontWeight: '700',
     fontSize: 13,
   },

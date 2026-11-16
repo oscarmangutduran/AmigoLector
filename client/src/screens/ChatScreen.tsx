@@ -201,7 +201,7 @@ export default function ChatScreen() {
             disabled={!inputText.trim()}
             activeOpacity={0.85}
           >
-            <Ionicons name="send" size={16} color="#0B0E0B" />
+            <Ionicons name="send" size={16} color="#FFFFFF" />
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
@@ -306,7 +306,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   myMessageText: {
-    color: '#0B0E0B',
+    color: '#FFFFFF',
     fontWeight: '500',
   },
   theirMessageText: {
@@ -333,13 +333,13 @@ const styles = StyleSheet.create({
   },
   inputBox: {
     flex: 1,
-    backgroundColor: '#0E120E',
+    backgroundColor: colors.background,
     borderRadius: borderRadius.full,
     paddingHorizontal: 16,
     height: 44,
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: colors.glassBorder,
   },
   textInput: {
     color: colors.cream,

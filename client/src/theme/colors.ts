@@ -1,49 +1,60 @@
-// Design tokens for AmigoLector - Dark Luxury & Editorial
+import { Platform } from 'react-native';
+
+// Design tokens for AmigoLector - Papel Cálido & Terracota Editorial
 export const colors = {
   // Backgrounds
-  background: '#0B0E0B',       // Noche profunda
-  surface: '#131813',          // Superficie principal
-  surfaceElevated: '#1A201A',  // Tarjetas elevadas
-  surfaceHover: '#232A23',     // Estado hover / interactivo
-  glass: 'rgba(21, 27, 21, 0.85)',
-  glassBorder: 'rgba(255, 255, 255, 0.08)',
+  background: '#FAF7F2',       // Papel alabastro cálido
+  surface: '#FFFFFF',          // Superficie principal blanca
+  surfaceElevated: '#FFFFFF',  // Tarjetas elevadas
+  surfaceHover: '#F2ECE1',     // Pergamino suave / inputs / hover
+  glass: 'rgba(255, 255, 255, 0.92)',
+  glassBorder: '#E8E0D5',      // Borde cálido sutil
 
   // Brand Accents
-  primary: '#E5A93B',          // Dorado cálido / ámbar literario
-  primaryLight: '#F3C669',     // Dorado claro
-  primaryDark: '#B87E1C',      // Dorado profundo
-  primaryMuted: 'rgba(229, 169, 59, 0.15)', // Fondo translúcido con tinte dorado
+  primary: '#C85A32',          // Terracota quemado
+  primaryLight: '#DF7A54',     // Terracota claro
+  primaryDark: '#A34523',      // Terracota profundo
+  primaryMuted: 'rgba(200, 90, 50, 0.12)', // Fondo translúcido terracota
 
   // Secondary Accents
-  forest: '#263325',           // Verde bosque sutil
-  sage: '#8AA685',             // Verde salvia elegante
-  terracotta: '#D47355',       // Acento cálido tierra
+  forest: '#EAE3D5',           // Pergamino cálido secundario
+  sage: '#5C7A67',             // Verde salvia editorial
+  terracotta: '#C85A32',       // Acento terracota
 
-  // Editorial Paper / Creams
-  cream: '#F4EFE6',            // Texto principal crema pergamino
-  creamSoft: '#E6E0D4',        // Texto secundario crema
-  muted: '#8E948A',            // Texto atenuado / placeholders
-  darkMuted: '#4F554B',        // Bordes suaves y separadores
+  // Ink / Typography
+  cream: '#1E293B',            // Tinta principal azul marino profundo
+  creamSoft: '#334155',        // Tinta secundaria
+  muted: '#64748B',            // Texto atenuado
+  darkMuted: '#94A3B8',        // Placeholders y separadores suaves
 
   // Reading Status Colors
   status: {
-    reading: '#5B9279',        // Salvia vibrante
-    readingBg: 'rgba(91, 146, 121, 0.18)',
-    completed: '#E5A93B',      // Dorado / ámbar
-    completedBg: 'rgba(229, 169, 59, 0.18)',
-    wantToRead: '#6A8CA8',     // Azul grisáceo
-    wantToReadBg: 'rgba(106, 140, 168, 0.18)',
+    reading: '#5C7A67',        // Salvia editorial
+    readingBg: 'rgba(92, 122, 103, 0.14)',
+    completed: '#C85A32',      // Terracota
+    completedBg: 'rgba(200, 90, 50, 0.14)',
+    wantToRead: '#475569',     // Pizarra
+    wantToReadBg: 'rgba(71, 85, 105, 0.12)',
   },
 
   // Feedback
-  success: '#4E9A68',
-  danger: '#D9534F',
-  dangerBg: 'rgba(217, 83, 79, 0.15)',
-  warning: '#E5A93B',
-  info: '#6A8CA8',
-  
+  success: '#4E8C62',
+  danger: '#C94A4A',
+  dangerBg: 'rgba(201, 74, 74, 0.12)',
+  warning: '#D97706',
+  info: '#475569',
+
   white: '#FFFFFF',
   black: '#000000',
+};
+
+export const fonts = {
+  serif: Platform.select({
+    ios: 'Georgia',
+    android: 'serif',
+    web: 'Georgia, "Times New Roman", serif',
+    default: 'serif',
+  }),
 };
 
 export const spacing = {
@@ -66,31 +77,31 @@ export const borderRadius = {
 
 export const shadows = {
   sm: {
-    shadowColor: '#000',
+    shadowColor: '#1E293B',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
     elevation: 2,
   },
   md: {
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
-    elevation: 5,
+    shadowColor: '#1E293B',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 4,
   },
   lg: {
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.45,
-    shadowRadius: 16,
+    shadowColor: '#1E293B',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.12,
+    shadowRadius: 20,
     elevation: 8,
   },
   glow: {
-    shadowColor: '#E5A93B',
+    shadowColor: '#C85A32',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
-    elevation: 6,
+    shadowOpacity: 0.22,
+    shadowRadius: 10,
+    elevation: 5,
   }
 };

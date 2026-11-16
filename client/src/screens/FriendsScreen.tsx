@@ -193,7 +193,7 @@ export default function FriendsScreen() {
           onPress={() => handleAcceptRequest(item.id)}
           activeOpacity={0.8}
         >
-          <Ionicons name="checkmark" size={16} color="#0B0E0B" />
+          <Ionicons name="checkmark" size={16} color="#FFFFFF" />
         </TouchableOpacity>
         <TouchableOpacity 
           style={styles.rejectButton} 
@@ -226,7 +226,7 @@ export default function FriendsScreen() {
         onPress={() => handleSendRequest(item.id)}
         activeOpacity={0.85}
       >
-        <Ionicons name="person-add-outline" size={16} color="#0B0E0B" />
+        <Ionicons name="person-add-outline" size={16} color="#FFFFFF" />
         <Text style={styles.addFriendBtnText}>Conectar</Text>
       </TouchableOpacity>
     </View>
@@ -257,9 +257,9 @@ export default function FriendsScreen() {
           {searchQuery ? (
             <TouchableOpacity onPress={handleSearch} style={styles.searchSubmitBtn}>
               {isSearching ? (
-                <ActivityIndicator size="small" color="#0B0E0B" />
+                <ActivityIndicator size="small" color="#FFFFFF" />
               ) : (
-                <Ionicons name="arrow-forward" size={16} color="#0B0E0B" />
+                <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
               )}
             </TouchableOpacity>
           ) : null}
@@ -370,10 +370,10 @@ const styles = StyleSheet.create({
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0E120E',
+    backgroundColor: colors.background,
     borderRadius: borderRadius.md,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: colors.glassBorder,
     paddingHorizontal: 12,
     height: 46,
   },
@@ -428,7 +428,7 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   countBadgeText: {
-    color: '#0B0E0B',
+    color: '#FFFFFF',
     fontSize: 11,
     fontWeight: '800',
   },
@@ -531,7 +531,7 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.md,
   },
   addFriendBtnText: {
-    color: '#0B0E0B',
+    color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
     marginLeft: 4,

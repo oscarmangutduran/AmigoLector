@@ -11,7 +11,7 @@ interface ScreenWrapperProps {
 export default function ScreenWrapper({ children, style, contentStyle }: ScreenWrapperProps) {
   return (
     <SafeAreaView style={[styles.root, style]}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.background} />
+      <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
       <View style={styles.outerContainer}>
         <View style={[styles.innerAppContainer, contentStyle]}>
           {children}
@@ -30,7 +30,7 @@ const styles = StyleSheet.create({
     flex: 1,
     width: '100%',
     alignItems: 'center',
-    backgroundColor: Platform.OS === 'web' ? '#060806' : colors.background,
+    backgroundColor: Platform.OS === 'web' ? '#F2ECE1' : colors.background,
   },
   innerAppContainer: {
     flex: 1,
@@ -39,9 +39,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
     ...(Platform.OS === 'web'
       ? {
-          shadowColor: '#000',
+          shadowColor: '#1E293B',
           shadowOffset: { width: 0, height: 0 },
-          shadowOpacity: 0.6,
+          shadowOpacity: 0.08,
           shadowRadius: 24,
           borderLeftWidth: 1,
           borderRightWidth: 1,

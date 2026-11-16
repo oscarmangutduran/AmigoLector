@@ -16,7 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import ScreenWrapper from '../components/ScreenWrapper';
 import AddBookModal from '../components/AddBookModal';
 import BookOptionsModal from '../components/BookOptionsModal';
-import { colors, borderRadius, shadows } from '../theme/colors';
+import { colors, borderRadius, shadows, fonts } from '../theme/colors';
 
 interface Book {
   id: number;
@@ -207,7 +207,7 @@ export default function BooksScreen() {
           onPress={() => setIsModalVisible(true)}
           activeOpacity={0.85}
         >
-          <Ionicons name="add" size={20} color="#0B0E0B" />
+          <Ionicons name="add" size={20} color={colors.white} />
           <Text style={styles.addButtonText}>Añadir</Text>
         </TouchableOpacity>
       </View>
@@ -284,7 +284,7 @@ export default function BooksScreen() {
             onPress={() => setIsModalVisible(true)}
             activeOpacity={0.85}
           >
-            <Ionicons name="add-circle-outline" size={18} color="#0B0E0B" style={{ marginRight: 6 }} />
+            <Ionicons name="add-circle-outline" size={18} color={colors.white} style={{ marginRight: 6 }} />
             <Text style={styles.addFirstButtonText}>Añadir mi primer libro</Text>
           </TouchableOpacity>
         </View>
@@ -353,7 +353,7 @@ const styles = StyleSheet.create({
     ...shadows.glow,
   },
   addButtonText: {
-    color: '#0B0E0B',
+    color: colors.white,
     fontSize: 13,
     fontWeight: '700',
     marginLeft: 4,
@@ -370,13 +370,13 @@ const styles = StyleSheet.create({
   filterChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0E120E',
+    backgroundColor: colors.background,
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: borderRadius.full,
     marginRight: 8,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: colors.glassBorder,
   },
   filterChipActive: {
     backgroundColor: colors.surfaceHover,
@@ -428,9 +428,9 @@ const styles = StyleSheet.create({
     width: 68,
     height: 100,
     borderRadius: borderRadius.xs,
-    backgroundColor: '#0F140F',
+    backgroundColor: colors.surfaceHover,
     borderWidth: 1,
-    borderColor: 'rgba(229, 169, 59, 0.2)',
+    borderColor: colors.glassBorder,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -499,7 +499,7 @@ const styles = StyleSheet.create({
   progressBarBackground: {
     flex: 1,
     height: 5,
-    backgroundColor: '#0E120E',
+    backgroundColor: colors.surfaceHover,
     borderRadius: 3,
     overflow: 'hidden',
     marginRight: 8,
@@ -562,7 +562,7 @@ const styles = StyleSheet.create({
     ...shadows.glow,
   },
   addFirstButtonText: {
-    color: '#0B0E0B',
+    color: colors.white,
     fontSize: 14,
     fontWeight: '700',
   },

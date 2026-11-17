@@ -122,6 +122,12 @@ export interface DirectMessage {
   senderId: number;
   receiverId: number;
   content: string;
+  imageUrl?: string;
+  fileAttachment?: {
+    name: string;
+    size: string;
+    dataUrl?: string;
+  };
   roomInvite?: {
     roomId: number;
     roomName: string;

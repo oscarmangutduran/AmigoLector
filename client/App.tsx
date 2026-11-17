@@ -100,7 +100,7 @@ const EXTRA_DIRECTORY_USERS: FriendUser[] = [
   },
 ];
 
-function pickWebImageFile(onResult: (dataUrl: string) => void) {
+function pickWebImageFile(onResult: (dataUrl: string, fileName?: string) => void) {
   if (Platform.OS === 'web' && typeof document !== 'undefined') {
     const input = document.createElement('input');
     input.type = 'file';
@@ -111,14 +111,45 @@ function pickWebImageFile(onResult: (dataUrl: string) => void) {
       const reader = new FileReader();
       reader.onload = () => {
         if (typeof reader.result === 'string') {
-          onResult(reader.result);
+          onResult(reader.result, file.name);
         }
       };
       reader.readAsDataURL(file);
     };
     input.click();
   } else {
-    onResult(GALLERY_PRESETS[Math.floor(Math.random() * GALLERY_PRESETS.length)]);
+    onResult(GALLERY_PRESETS[Math.floor(Math.random() * GALLERY_PRESETS.length)], 'foto.jpg');
+  }
+}
+
+function pickWebAnyFile(
+  accept: string,
+  onResult: (fileInfo: { name: string; size: string; dataUrl: string; isImage: boolean }) => void
+) {
+  if (Platform.OS === 'web' && typeof document !== 'undefined') {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = accept;
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const sizeKb = Math.max(1, Math.round(file.size / 1024));
+      const sizeStr = sizeKb > 1024 ? `${(sizeKb / 1024).toFixed(1)} MB` : `${sizeKb} KB`;
+      const isImage = file.type.startsWith('image/');
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          onResult({
+            name: file.name,
+            size: sizeStr,
+            dataUrl: reader.result,
+            isImage,
+          });
+        }
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
   }
 }
 
@@ -155,6 +186,10 @@ export default function App() {
   const [activeFriend, setActiveFriend] = useState<FriendUser | null>(null);
   const [chatMessages, setChatMessages] = useState<DirectMessage[]>([]);
   const [chatInput, setChatInput] = useState('');
+  const [chatViewMode, setChatViewMode] = useState<'LIST' | 'CONVERSATION'>('LIST');
+  const [chatListSearch, setChatListSearch] = useState('');
+  const [showAttachTray, setShowAttachTray] = useState(false);
+  const [localChatsByFriend, setLocalChatsByFriend] = useState<Record<number, DirectMessage[]>>({});
 
   // Create Post states
   const [postCaption, setPostCaption] = useState('');
@@ -765,21 +800,80 @@ export default function App() {
 
   const openChatWith = async (friend: FriendUser) => {
     setActiveFriend(friend);
-    const msgs = await api.getChat(friend.id);
-    setChatMessages(msgs);
+    setChatViewMode('CONVERSATION');
+    setShowAttachTray(false);
+    const localExtra = localChatsByFriend[friend.id] || [];
+    try {
+      const msgs = await api.getChat(friend.id);
+      setChatMessages([...msgs, ...localExtra]);
+    } catch {
+      setChatMessages(localExtra);
+    }
     setScreen('Chat');
   };
 
-  const handleSendChat = async (extra?: { roomId?: number; bookId?: number }) => {
+  const appendMessageToActiveChat = (newMsg: DirectMessage) => {
+    if (!activeFriend) return;
+    setChatMessages((prev) => [...prev, newMsg]);
+    setLocalChatsByFriend((prev) => ({
+      ...prev,
+      [activeFriend.id]: [...(prev[activeFriend.id] || []), newMsg],
+    }));
+  };
+
+  const handleSendChat = async (extra?: {
+    roomId?: number;
+    bookId?: number;
+    imageUrl?: string;
+    fileAttachment?: { name: string; size: string; dataUrl?: string };
+  }) => {
     if (!activeFriend) return;
     if (!chatInput.trim() && !extra) return;
-    await api.sendChat(activeFriend.id, {
-      content: chatInput.trim(),
-      ...extra,
-    });
-    setChatInput('');
-    const msgs = await api.getChat(activeFriend.id);
-    setChatMessages(msgs);
+
+    const textContent =
+      chatInput.trim() ||
+      (extra?.imageUrl
+        ? '📷 Imagen adjunta'
+        : extra?.fileAttachment
+        ? `📎 Archivo: ${extra.fileAttachment.name}`
+        : '');
+
+    if (extra?.imageUrl || extra?.fileAttachment) {
+      const msg: DirectMessage = {
+        id: Date.now(),
+        senderId: profile?.id || 1,
+        receiverId: activeFriend.id,
+        content: textContent,
+        imageUrl: extra.imageUrl,
+        fileAttachment: extra.fileAttachment,
+        createdAt: new Date().toISOString(),
+      };
+      appendMessageToActiveChat(msg);
+      setChatInput('');
+      setShowAttachTray(false);
+      return;
+    }
+
+    try {
+      await api.sendChat(activeFriend.id, {
+        content: textContent,
+        roomId: extra?.roomId,
+        bookId: extra?.bookId,
+      });
+      setChatInput('');
+      const msgs = await api.getChat(activeFriend.id);
+      const localExtra = localChatsByFriend[activeFriend.id] || [];
+      setChatMessages([...msgs, ...localExtra]);
+    } catch {
+      appendMessageToActiveChat({
+        id: Date.now(),
+        senderId: profile?.id || 1,
+        receiverId: activeFriend.id,
+        content: textContent,
+        createdAt: new Date().toISOString(),
+      });
+      setChatInput('');
+    }
   };
 
   const handleSendRoomMessage = async () => {
@@ -2000,117 +2094,539 @@ export default function App() {
           </>
         )}
 
-        {/* 08_CHAT */}
-        {screen === 'Chat' && activeFriend && (
+        {/* 08_CHAT (LISTA DE CHATS + CONVERSACIÓN + PANEL DE ADJUNTOS DE ARCHIVOS E IMÁGENES) */}
+        {screen === 'Chat' && (
           <>
-            <View style={styles.chatTopHeader}>
-              <TouchableOpacity onPress={() => setScreen('Amigos')} style={styles.iconHitBox}>
-                <Icon name="chevron-left" size={24} color={colors.muted} />
-              </TouchableOpacity>
-              <View style={{ position: 'relative', marginLeft: 6 }}>
-                <Image source={{ uri: activeFriend.profilePhoto }} style={styles.chatHeaderAvatar} />
-                <View style={styles.onlineGreenDot} />
-              </View>
-              <View style={{ flex: 1, marginLeft: 14 }}>
-                <Text style={styles.chatHeaderSerifName}>
-                  {activeFriend.name} {activeFriend.lastName || ''}
-                </Text>
-                <Text style={styles.chatHeaderSub}>@{activeFriend.username} • En línea</Text>
-              </View>
-            </View>
+            {chatViewMode === 'LIST' || !activeFriend ? (
+              <View style={{ flex: 1, position: 'relative', backgroundColor: colors.surface }}>
+                {/* Cabecera estilo referencia: icono menú, título Chats en rojo/terracota, avatar derecha */}
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    paddingHorizontal: 20,
+                    paddingTop: 16,
+                    paddingBottom: 12,
+                  }}
+                >
+                  <Text style={{ fontSize: 22, color: '#C84B31', fontWeight: '700' }}>☰</Text>
+                  <Text
+                    style={{
+                      fontSize: 20,
+                      fontWeight: '800',
+                      color: '#C84B31',
+                      letterSpacing: 0.3,
+                    }}
+                  >
+                    Chats
+                  </Text>
+                  <Image
+                    source={{
+                      uri:
+                        profile?.profilePhoto ||
+                        'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
+                    }}
+                    style={{ width: 34, height: 34, borderRadius: 17 }}
+                  />
+                </View>
 
-            {friends.length > 1 && (
-              <View style={{ paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                  {friends.map((fr) => {
-                    const selected = fr.id === activeFriend.id;
-                    return (
-                      <TouchableOpacity
-                        key={fr.id}
-                        style={[
-                          styles.filterTabPill,
-                          selected && styles.filterTabPillActive,
-                          { paddingVertical: 5, paddingHorizontal: 12 },
-                        ]}
-                        onPress={() => openChatWith(fr)}
-                      >
-                        <Text
-                          style={[
-                            styles.filterTabPillText,
-                            selected && styles.filterTabPillTextActive,
-                            { fontSize: 12 },
-                          ]}
+                {/* Barra de búsqueda redondeada */}
+                <View style={{ paddingHorizontal: 20, marginBottom: 10 }}>
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      backgroundColor: '#F5F4F6',
+                      borderRadius: 999,
+                      paddingHorizontal: 16,
+                      height: 42,
+                    }}
+                  >
+                    <TextInput
+                      style={{ flex: 1, fontSize: 13, color: colors.ink }}
+                      value={chatListSearch}
+                      onChangeText={setChatListSearch}
+                      placeholder="Buscar conversación..."
+                      placeholderTextColor={colors.placeholder}
+                    />
+                    <Icon name="search" size={16} color={colors.muted} />
+                  </View>
+                </View>
+
+                {/* Lista de conversaciones */}
+                <ScrollView
+                  contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 80 }}
+                  showsVerticalScrollIndicator={false}
+                >
+                  {[...friends, ...discoverUsers.slice(0, 3)]
+                    .filter(
+                      (u, idx, arr) =>
+                        arr.findIndex((item) => item.username === u.username) === idx &&
+                        (u.name.toLowerCase().includes(chatListSearch.toLowerCase()) ||
+                          u.username.toLowerCase().includes(chatListSearch.toLowerCase()))
+                    )
+                    .map((contact, idx) => {
+                      const sampleTimes = ['15:30', '15:07', '15:06', '10:00', '09:45'];
+                      const sampleUnread = [2, 5, 0, 0, 2];
+                      const samplePreviews = [
+                        '¡Sí! Te invito a comentarlo en la sala de lectura...',
+                        '¿Qué te pareció el capítulo 4 de Cien años de soledad?',
+                        'Te envié el archivo con las notas del club de lectura.',
+                        'Acabo de empezar Ficciones de Borges.',
+                        '¡Nos vemos mañana en la tertulia literaria!',
+                      ];
+                      const lastLocal = (localChatsByFriend[contact.id] || []).slice(-1)[0];
+                      const previewText = lastLocal
+                        ? lastLocal.content
+                        : samplePreviews[idx % samplePreviews.length];
+                      const unreadCount = sampleUnread[idx % sampleUnread.length];
+
+                      return (
+                        <TouchableOpacity
+                          key={contact.id}
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            paddingVertical: 14,
+                            borderBottomWidth: 1,
+                            borderBottomColor: '#F1EFEA',
+                          }}
+                          onPress={() => openChatWith(contact)}
                         >
-                          {fr.name}
-                        </Text>
-                      </TouchableOpacity>
+                          <Image
+                            source={{ uri: contact.profilePhoto }}
+                            style={{ width: 48, height: 48, borderRadius: 24 }}
+                          />
+                          <View style={{ flex: 1, marginLeft: 14, marginRight: 10 }}>
+                            <Text
+                              style={{ fontSize: 15, fontWeight: '700', color: colors.ink }}
+                            >
+                              {contact.name} {contact.lastName || ''}
+                            </Text>
+                            <Text
+                              style={{ fontSize: 12, color: colors.muted, marginTop: 3 }}
+                              numberOfLines={1}
+                            >
+                              {previewText}
+                            </Text>
+                          </View>
+                          <View style={{ alignItems: 'flex-end', gap: 5 }}>
+                            <Text style={{ fontSize: 11, color: colors.muted }}>
+                              {sampleTimes[idx % sampleTimes.length]}
+                            </Text>
+                            {unreadCount > 0 ? (
+                              <View
+                                style={{
+                                  width: 20,
+                                  height: 20,
+                                  borderRadius: 10,
+                                  backgroundColor: '#C84B31',
+                                  justifyContent: 'center',
+                                  alignItems: 'center',
+                                }}
+                              >
+                                <Text
+                                  style={{
+                                    color: colors.white,
+                                    fontSize: 10,
+                                    fontWeight: '700',
+                                  }}
+                                >
+                                  {unreadCount}
+                                </Text>
+                              </View>
+                            ) : null}
+                          </View>
+                        </TouchableOpacity>
+                      );
+                    })}
+                </ScrollView>
+
+                {/* Botón flotante + inferior derecho */}
+                <TouchableOpacity
+                  style={{
+                    position: 'absolute',
+                    right: 22,
+                    bottom: 20,
+                    width: 50,
+                    height: 50,
+                    borderRadius: 25,
+                    backgroundColor: '#C84B31',
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                    shadowColor: '#C84B31',
+                    shadowOpacity: 0.35,
+                    shadowRadius: 8,
+                    elevation: 5,
+                  }}
+                  onPress={() => setScreen('Amigos')}
+                >
+                  <Icon name="plus" size={24} color={colors.white} />
+                </TouchableOpacity>
+              </View>
+            ) : (
+              /* VISTA DE CONVERSACIÓN CON BANDEJA DE ADJUNTOS (ARCHIVOS E IMÁGENES) */
+              <View style={{ flex: 1, backgroundColor: colors.surface }}>
+                {/* Cabecera de conversación */}
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    paddingHorizontal: 16,
+                    paddingVertical: 12,
+                    borderBottomWidth: 1,
+                    borderBottomColor: '#F1EFEA',
+                  }}
+                >
+                  <TouchableOpacity
+                    onPress={() => {
+                      setShowAttachTray(false);
+                      setChatViewMode('LIST');
+                    }}
+                    style={styles.iconHitBox}
+                  >
+                    <Icon name="chevron-left" size={24} color="#C84B31" />
+                  </TouchableOpacity>
+                  <Image
+                    source={{ uri: activeFriend.profilePhoto }}
+                    style={{ width: 42, height: 42, borderRadius: 21, marginLeft: 6 }}
+                  />
+                  <View style={{ flex: 1, marginLeft: 12 }}>
+                    <Text style={{ fontSize: 16, fontWeight: '800', color: colors.ink }}>
+                      {activeFriend.name} {activeFriend.lastName || ''}
+                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
+                      <View
+                        style={{
+                          width: 7,
+                          height: 7,
+                          borderRadius: 4,
+                          backgroundColor: '#4E9A68',
+                          marginRight: 5,
+                        }}
+                      />
+                      <Text style={{ fontSize: 11, color: colors.muted }}>Online</Text>
+                    </View>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => setShowAttachTray(!showAttachTray)}
+                    style={styles.iconHitBox}
+                  >
+                    <Text style={{ fontSize: 18, color: colors.muted, fontWeight: '800' }}>⋮</Text>
+                  </TouchableOpacity>
+                </View>
+
+                {/* Mensajes */}
+                <ScrollView
+                  contentContainerStyle={{ padding: 16, paddingBottom: 24 }}
+                  showsVerticalScrollIndicator={false}
+                >
+                  {chatMessages.map((msg, i) => {
+                    const isMine = msg.senderId === profile?.id;
+                    const timeStr = `15:${20 + (i % 35)}`;
+                    return (
+                      <View key={msg.id} style={{ marginBottom: 12 }}>
+                        <View
+                          style={{
+                            alignSelf: isMine ? 'flex-end' : 'flex-start',
+                            maxWidth: '80%',
+                            backgroundColor: isMine ? '#C84B31' : '#F7F5F2',
+                            borderRadius: 16,
+                            borderTopRightRadius: isMine ? 4 : 16,
+                            borderTopLeftRadius: isMine ? 16 : 4,
+                            paddingHorizontal: 14,
+                            paddingVertical: 10,
+                          }}
+                        >
+                          {msg.imageUrl ? (
+                            <TouchableOpacity
+                              activeOpacity={0.9}
+                              onPress={() =>
+                                setPreviewModalImage({
+                                  id: msg.id,
+                                  imageUrl: msg.imageUrl!,
+                                  content: msg.content,
+                                  createdAt: msg.createdAt,
+                                })
+                              }
+                            >
+                              <Image
+                                source={{ uri: msg.imageUrl }}
+                                style={{
+                                  width: 220,
+                                  height: 160,
+                                  borderRadius: 10,
+                                  marginBottom: 6,
+                                  backgroundColor: colors.surfaceSecondary,
+                                }}
+                                resizeMode="cover"
+                              />
+                            </TouchableOpacity>
+                          ) : null}
+
+                          {msg.fileAttachment ? (
+                            <View
+                              style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                backgroundColor: isMine
+                                  ? 'rgba(255,255,255,0.18)'
+                                  : colors.surface,
+                                padding: 10,
+                                borderRadius: 10,
+                                marginBottom: 6,
+                              }}
+                            >
+                              <Text style={{ fontSize: 22, marginRight: 8 }}>📄</Text>
+                              <View style={{ flex: 1 }}>
+                                <Text
+                                  style={{
+                                    fontSize: 13,
+                                    fontWeight: '700',
+                                    color: isMine ? colors.white : colors.ink,
+                                  }}
+                                  numberOfLines={1}
+                                >
+                                  {msg.fileAttachment.name}
+                                </Text>
+                                <Text
+                                  style={{
+                                    fontSize: 11,
+                                    color: isMine ? 'rgba(255,255,255,0.8)' : colors.muted,
+                                  }}
+                                >
+                                  {msg.fileAttachment.size} • Documento adjunto
+                                </Text>
+                              </View>
+                            </View>
+                          ) : null}
+
+                          <Text
+                            style={{
+                              fontSize: 13,
+                              lineHeight: 19,
+                              color: isMine ? colors.white : colors.ink,
+                            }}
+                          >
+                            {msg.content}
+                          </Text>
+
+                          <Text
+                            style={{
+                              fontSize: 10,
+                              color: isMine ? 'rgba(255,255,255,0.75)' : colors.muted,
+                              alignSelf: 'flex-end',
+                              marginTop: 4,
+                            }}
+                          >
+                            {!isMine ? '✓✓ ' : ''}
+                            {timeStr}
+                          </Text>
+                        </View>
+
+                        {msg.roomInvite ? (
+                          <View style={styles.chatInviteCard}>
+                            <Image
+                              source={{ uri: msg.roomInvite.coverUrl }}
+                              style={styles.chatInviteCover}
+                            />
+                            <View style={{ flex: 1, marginLeft: 14 }}>
+                              <Text style={styles.chatInviteTitle}>
+                                Invitación a Sala: {msg.roomInvite.roomName}
+                              </Text>
+                              <TouchableOpacity
+                                style={styles.chatInviteSageBtn}
+                                onPress={() => {
+                                  const target = rooms.find(
+                                    (r) => r.id === msg.roomInvite?.roomId
+                                  );
+                                  if (target) {
+                                    setActiveRoom(target);
+                                    setScreen('RoomDetail');
+                                  }
+                                }}
+                              >
+                                <Text style={styles.chatInviteSageBtnText}>Unirse a la sala</Text>
+                              </TouchableOpacity>
+                            </View>
+                          </View>
+                        ) : null}
+                      </View>
                     );
                   })}
                 </ScrollView>
-              </View>
-            )}
 
-            <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
-              {chatMessages.map((msg) => {
-                const isMine = msg.senderId === profile?.id;
-                return (
-                  <View key={msg.id} style={{ marginBottom: 14 }}>
-                    <View
-                      style={[
-                        styles.chatCleanBubble,
-                        isMine ? styles.chatCleanBubbleMine : styles.chatCleanBubbleOther,
-                      ]}
+                {/* Barra de entrada + botón clip para adjuntar archivos/imágenes */}
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    paddingHorizontal: 14,
+                    paddingVertical: 10,
+                    gap: 10,
+                    borderTopWidth: 1,
+                    borderTopColor: '#F1EFEA',
+                  }}
+                >
+                  <View
+                    style={{
+                      flex: 1,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      backgroundColor: '#F5F4F6',
+                      borderRadius: 999,
+                      paddingHorizontal: 14,
+                      height: 44,
+                    }}
+                  >
+                    <Text style={{ fontSize: 16, marginRight: 8, color: colors.muted }}>☺</Text>
+                    <TextInput
+                      style={{ flex: 1, fontSize: 13, color: colors.ink }}
+                      value={chatInput}
+                      onChangeText={setChatInput}
+                      onSubmitEditing={() => handleSendChat()}
+                      placeholder="Escribe un mensaje..."
+                      placeholderTextColor={colors.placeholder}
+                    />
+                    <TouchableOpacity
+                      onPress={() => setShowAttachTray(!showAttachTray)}
+                      style={{ paddingHorizontal: 6 }}
                     >
-                      <Text style={[styles.chatCleanText, isMine && { color: colors.white }]}>
-                        {msg.content}
-                      </Text>
-                    </View>
+                      <Text style={{ fontSize: 17, color: '#C84B31' }}>📎</Text>
+                    </TouchableOpacity>
+                  </View>
 
-                    {msg.roomInvite ? (
-                      <View style={styles.chatInviteCard}>
-                        <Image
-                          source={{ uri: msg.roomInvite.coverUrl }}
-                          style={styles.chatInviteCover}
-                        />
-                        <View style={{ flex: 1, marginLeft: 14 }}>
-                          <Text style={styles.chatInviteTitle}>
-                            Invitación a Sala de Lectura: {msg.roomInvite.roomName}
-                          </Text>
-                          <TouchableOpacity
-                            style={styles.chatInviteSageBtn}
-                            onPress={() => {
-                              const target = rooms.find((r) => r.id === msg.roomInvite?.roomId);
-                              if (target) {
-                                setActiveRoom(target);
-                                setScreen('RoomDetail');
+                  <TouchableOpacity
+                    style={{
+                      width: 44,
+                      height: 44,
+                      borderRadius: 22,
+                      backgroundColor: '#C84B31',
+                      justifyContent: 'center',
+                      alignItems: 'center',
+                    }}
+                    onPress={() => handleSendChat()}
+                  >
+                    <Icon name="send" size={17} color={colors.white} />
+                  </TouchableOpacity>
+                </View>
+
+                {/* Bandeja desplegable de adjuntos (6 iconos circulares: Documento, Cámara, Galería, Audio, Sala, Libro) */}
+                {showAttachTray && (
+                  <View
+                    style={{
+                      marginHorizontal: 14,
+                      marginBottom: 12,
+                      backgroundColor: '#F8F7F9',
+                      borderRadius: 20,
+                      paddingVertical: 18,
+                      paddingHorizontal: 12,
+                      borderWidth: 1,
+                      borderColor: '#ECEAE6',
+                    }}
+                  >
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        flexWrap: 'wrap',
+                        justifyContent: 'space-around',
+                        rowGap: 16,
+                      }}
+                    >
+                      {[
+                        {
+                          label: 'Documento',
+                          icon: '📄',
+                          action: () =>
+                            pickWebAnyFile(
+                              '.pdf,.epub,.doc,.docx,.txt,application/*',
+                              (file) => {
+                                handleSendChat({
+                                  fileAttachment: {
+                                    name: file.name,
+                                    size: file.size,
+                                    dataUrl: file.dataUrl,
+                                  },
+                                });
                               }
+                            ),
+                        },
+                        {
+                          label: 'Cámara',
+                          icon: '📷',
+                          action: () =>
+                            pickWebImageFile((dataUrl) => {
+                              handleSendChat({ imageUrl: dataUrl });
+                            }),
+                        },
+                        {
+                          label: 'Galería',
+                          icon: '🖼️',
+                          action: () =>
+                            pickWebImageFile((dataUrl) => {
+                              handleSendChat({ imageUrl: dataUrl });
+                            }),
+                        },
+                        {
+                          label: 'Audio',
+                          icon: '🎧',
+                          action: () =>
+                            pickWebAnyFile('audio/*', (file) => {
+                              handleSendChat({
+                                fileAttachment: {
+                                  name: file.name,
+                                  size: file.size,
+                                  dataUrl: file.dataUrl,
+                                },
+                              });
+                            }),
+                        },
+                        {
+                          label: 'Sala',
+                          icon: '📍',
+                          action: () => {
+                            setShowAttachTray(false);
+                            handleSendChat({ roomId: rooms[0]?.id || 1 });
+                          },
+                        },
+                        {
+                          label: 'Libro',
+                          icon: '📚',
+                          action: () => {
+                            setShowAttachTray(false);
+                            setRecommendTargetFriend(activeFriend);
+                          },
+                        },
+                      ].map((item) => (
+                        <TouchableOpacity
+                          key={item.label}
+                          style={{ width: '30%', alignItems: 'center' }}
+                          onPress={item.action}
+                        >
+                          <View
+                            style={{
+                              width: 52,
+                              height: 52,
+                              borderRadius: 26,
+                              backgroundColor: '#FADCD6',
+                              justifyContent: 'center',
+                              alignItems: 'center',
+                              marginBottom: 6,
                             }}
                           >
-                            <Text style={styles.chatInviteSageBtnText}>Unirse a la sala</Text>
-                          </TouchableOpacity>
-                        </View>
-                      </View>
-                    ) : null}
+                            <Text style={{ fontSize: 22 }}>{item.icon}</Text>
+                          </View>
+                          <Text style={{ fontSize: 11, color: colors.muted, fontWeight: '600' }}>
+                            {item.label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
                   </View>
-                );
-              })}
-            </ScrollView>
-
-            <View style={styles.chatBottomBar}>
-              <TextInput
-                style={styles.chatPillInput}
-                value={chatInput}
-                onChangeText={setChatInput}
-                placeholder="Escribe un mensaje..."
-                placeholderTextColor={colors.placeholder}
-              />
-              <TouchableOpacity
-                style={styles.chatSendCircle}
-                onPress={() => handleSendChat()}
-              >
-                <Icon name="send" size={18} color={colors.white} />
-              </TouchableOpacity>
-            </View>
+                )}
+              </View>
+            )}
           </>
         )}
 
@@ -2390,7 +2906,12 @@ export default function App() {
                 <TouchableOpacity
                   key={tabName}
                   style={styles.navItem}
-                  onPress={() => setScreen(tabName)}
+                  onPress={() => {
+                    if (tabName === 'Chat') {
+                      setChatViewMode('LIST');
+                    }
+                    setScreen(tabName);
+                  }}
                 >
                   <Icon
                     name={iconName}

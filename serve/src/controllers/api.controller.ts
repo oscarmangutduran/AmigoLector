@@ -162,8 +162,15 @@ export const updateProfile = (req: AuthRequest, res: Response, next: NextFunctio
   }
 };
 
-export const getFeed = (_req: AuthRequest, res: Response): void => {
+export const getFeed = (req: AuthRequest, res: Response): void => {
+  const userId = req.userId!;
+  const accepted = store.db.friendRequests.filter(
+    (fr) => fr.status === 'ACCEPTED' && (fr.fromUserId === userId || fr.toUserId === userId)
+  );
+  const friendIds = accepted.map((fr) => (fr.fromUserId === userId ? fr.toUserId : fr.fromUserId));
+
   const enriched = store.db.activities
+    .filter((act) => friendIds.includes(act.userId))
     .slice()
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     .map((act) => {

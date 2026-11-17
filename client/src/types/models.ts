@@ -43,13 +43,30 @@ export interface UserProfile {
   uploadedImages: UploadedImage[];
 }
 
+export type ActivityType =
+  | 'USER_POST'
+  | 'BOOK_RECOMMENDATION'
+  | 'BOOK_COMPLETED'
+  | 'BOOK_READING'
+  | 'BOOK_FAVORITE'
+  | 'ROOM_JOINED';
+
 export interface ActivityPost {
   id: number;
   userId: number;
-  type: 'USER_POST' | 'BOOK_RECOMMENDATION' | 'BOOK_COMPLETED';
+  type: ActivityType;
   content: string;
   imageUrl?: string | null;
   book?: Book;
+  room?: {
+    id: number;
+    name: string;
+    chapterProgress: string;
+    isPrivate: boolean;
+    memberCount: number;
+    book: Book;
+  };
+  progress?: number;
   rating?: number;
   likes: number;
   createdAt: string;

@@ -181,6 +181,22 @@ export default function App() {
   const [recommendTargetFriend, setRecommendTargetFriend] = useState<FriendUser | null>(null);
   const [rooms, setRooms] = useState<ReadingRoom[]>([]);
   const [roomFilter, setRoomFilter] = useState<'ALL' | 'PUBLIC' | 'PRIVATE'>('ALL');
+  const [roomSearch, setRoomSearch] = useState('');
+  const [requestedPrivateRoomIds, setRequestedPrivateRoomIds] = useState<number[]>([]);
+  const [approvedPrivateRoomIds, setApprovedPrivateRoomIds] = useState<number[]>([]);
+  const [adminRoomJoinRequests, setAdminRoomJoinRequests] = useState<
+    Array<{ id: number; roomId: number; roomName: string; userName: string; username: string; avatar: string }>
+  >([
+    {
+      id: 501,
+      roomId: 2,
+      roomName: 'Tertulia Macondo',
+      userName: 'Sofía Ríos',
+      username: 'sofia_papel',
+      avatar:
+        'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?auto=format&fit=crop&w=300&q=80',
+    },
+  ]);
   const [activeRoom, setActiveRoom] = useState<ReadingRoom | null>(null);
   const [roomInput, setRoomInput] = useState('');
   const [activeFriend, setActiveFriend] = useState<FriendUser | null>(null);
@@ -330,7 +346,40 @@ export default function App() {
       setFriends((prev) => (prev.length > serverFriends.length ? prev : serverFriends));
       setPendingRequests(friendsData.pendingRequests);
       setDiscoverUsers(combinedDiscover);
-      setRooms(roomsData);
+      const serverRooms: ReadingRoom[] = roomsData || [];
+      const extraPrivateRoom: ReadingRoom = {
+        id: 99,
+        name: 'Club Secreto: La sombra del viento',
+        description: 'Sala privada moderada por @elenalee sobre el Cementerio de los Libros Olvidados.',
+        isPrivate: true,
+        chapterProgress: 'Capítulo 12 • Sala Privada',
+        book: {
+          id: 3,
+          title: 'La sombra del viento',
+          author: 'Carlos Ruiz Zafón',
+          genre: 'Misterio / Novela Histórica',
+          coverUrl: 'https://covers.openlibrary.org/b/id/8235116-M.jpg',
+          pages: 576,
+        },
+        creatorId: 2,
+        memberIds: [2, 3],
+        messages: [
+          {
+            id: 901,
+            roomId: 99,
+            userId: 2,
+            userName: 'Elena García (Admin)',
+            userAvatar:
+              'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=300&q=80',
+            content: '¡Bienvenidos a los miembros aprobados en la sala privada!',
+            createdAt: new Date().toISOString(),
+          },
+        ],
+      };
+      const mergedRooms = serverRooms.some((r) => r.id === 99)
+        ? serverRooms
+        : [...serverRooms, extraPrivateRoom];
+      setRooms(mergedRooms);
       if (friendsData.friends?.length > 0) {
         const firstFriend = friendsData.friends[0];
         setActiveFriend((prev) => prev || firstFriend);
@@ -710,15 +759,47 @@ export default function App() {
 
   const handleCreateRoom = async () => {
     if (!newRoomName.trim() || !newRoomBook.trim()) return;
-    await api.createRoom({
-      name: newRoomName.trim(),
-      bookTitle: newRoomBook.trim(),
-      isPrivate: newRoomPrivate,
-    });
+    const roomName = newRoomName.trim();
+    const bookTitle = newRoomBook.trim();
+    const isPriv = newRoomPrivate;
+
+    const optimisticRoom: ReadingRoom = {
+      id: Date.now(),
+      name: roomName,
+      description: isPriv
+        ? 'Sala privada con acceso mediante aceptación del administrador.'
+        : 'Debate literario abierto para toda la comunidad.',
+      isPrivate: isPriv,
+      chapterProgress: 'Lectura en curso • Capítulo 1',
+      book: {
+        id: Date.now(),
+        title: bookTitle,
+        author: 'Autor',
+        genre: 'Novela / Ficción',
+        pages: 320,
+        coverUrl: 'https://covers.openlibrary.org/b/id/8259443-M.jpg',
+      },
+      creatorId: profile?.id || 1,
+      memberIds: [profile?.id || 1],
+      messages: [],
+    };
+
+    setRooms((prev) => [optimisticRoom, ...prev]);
     setNewRoomName('');
     setNewRoomBook('');
+    setNewRoomPrivate(false);
     setShowCreateRoomModal(false);
-    await loadAllData();
+
+    try {
+      await api.createRoom({
+        name: roomName,
+        bookTitle,
+        isPrivate: isPriv,
+      });
+      await loadAllData();
+    } catch {
+      // Mantenido en estado local
+    }
   };
 
   const handleAddFriendByUser = async (targetUser: FriendUser) => {
@@ -1913,6 +1994,18 @@ export default function App() {
             </View>
 
             <View style={{ paddingHorizontal: 18, paddingBottom: 10 }}>
+              {/* Buscador por nombre de la sala */}
+              <View style={[styles.whiteSearchPill, { marginBottom: 12 }]}>
+                <Icon name="search" size={18} color={colors.muted} />
+                <TextInput
+                  style={styles.searchPillInput}
+                  value={roomSearch}
+                  onChangeText={setRoomSearch}
+                  placeholder="Buscar por nombre de la sala..."
+                  placeholderTextColor={colors.placeholder}
+                />
+              </View>
+
               <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                 {(
                   [
@@ -1946,6 +2039,79 @@ export default function App() {
             </View>
 
             <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
+              {/* Panel de solicitudes para el Administrador de salas privadas */}
+              {adminRoomJoinRequests.length > 0 && roomFilter !== 'PUBLIC' && (
+                <View
+                  style={{
+                    backgroundColor: colors.surface,
+                    borderRadius: 16,
+                    padding: 14,
+                    borderWidth: 1,
+                    borderColor: colors.primary,
+                    marginBottom: 14,
+                  }}
+                >
+                  <Text style={{ fontSize: 13, fontWeight: '800', color: colors.primary }}>
+                    🔑 Solicitudes de acceso a tus Salas Privadas (Administrador)
+                  </Text>
+                  {adminRoomJoinRequests.map((req) => (
+                    <View
+                      key={req.id}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        marginTop: 10,
+                        paddingTop: 10,
+                        borderTopWidth: 1,
+                        borderTopColor: colors.border,
+                      }}
+                    >
+                      <Image
+                        source={{ uri: req.avatar }}
+                        style={{ width: 38, height: 38, borderRadius: 19 }}
+                      />
+                      <View style={{ flex: 1, marginLeft: 10 }}>
+                        <Text style={{ fontSize: 13, fontWeight: '700', color: colors.ink }}>
+                          {req.userName} (@{req.username})
+                        </Text>
+                        <Text style={{ fontSize: 11, color: colors.muted }}>
+                          Solicita entrar en: {req.roomName}
+                        </Text>
+                      </View>
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
+                        <TouchableOpacity
+                          style={styles.acceptPillBtn}
+                          onPress={() => {
+                            setRooms((prev) =>
+                              prev.map((r) =>
+                                r.id === req.roomId
+                                  ? { ...r, memberIds: [...r.memberIds, 999] }
+                                  : r
+                              )
+                            );
+                            setAdminRoomJoinRequests((prev) =>
+                              prev.filter((item) => item.id !== req.id)
+                            );
+                          }}
+                        >
+                          <Text style={styles.acceptPillBtnText}>Aceptar</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.rejectPillBtn}
+                          onPress={() =>
+                            setAdminRoomJoinRequests((prev) =>
+                              prev.filter((item) => item.id !== req.id)
+                            )
+                          }
+                        >
+                          <Text style={styles.rejectPillBtnText}>Rechazar</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              )}
+
               {rooms
                 .filter((r) =>
                   roomFilter === 'ALL'
@@ -1954,47 +2120,117 @@ export default function App() {
                     ? r.isPrivate
                     : !r.isPrivate
                 )
-                .map((room) => (
-                  <View key={room.id} style={styles.roomCardBox}>
-                    <View style={{ flexDirection: 'row' }}>
-                      <Image source={{ uri: room.book.coverUrl }} style={styles.roomBookCover} />
-                      <View style={{ flex: 1, marginLeft: 14 }}>
-                        <Text style={styles.roomCardSerifTitle}>{room.name}</Text>
-                        <View style={styles.liveSageBadge}>
-                          <Text style={styles.liveSageBadgeText}>
-                            {room.isPrivate ? 'Privada' : 'En vivo'} • {room.memberIds.length + 9}{' '}
-                            lectores
+                .filter((r) =>
+                  r.name.toLowerCase().includes(roomSearch.trim().toLowerCase())
+                )
+                .map((room) => {
+                  const currentUserId = profile?.id || 1;
+                  const isAdmin = room.creatorId === currentUserId;
+                  const isApprovedMember =
+                    !room.isPrivate ||
+                    isAdmin ||
+                    room.memberIds.includes(currentUserId) ||
+                    approvedPrivateRoomIds.includes(room.id);
+                  const isPendingApproval =
+                    room.isPrivate &&
+                    !isApprovedMember &&
+                    requestedPrivateRoomIds.includes(room.id);
+
+                  return (
+                    <View key={room.id} style={styles.roomCardBox}>
+                      <View style={{ flexDirection: 'row' }}>
+                        <Image source={{ uri: room.book.coverUrl }} style={styles.roomBookCover} />
+                        <View style={{ flex: 1, marginLeft: 14 }}>
+                          <Text style={styles.roomCardSerifTitle}>{room.name}</Text>
+                          <Text style={{ fontSize: 12, color: colors.inkSoft, marginTop: 2 }}>
+                            Libro: {room.book.title}
                           </Text>
+                          <View
+                            style={[
+                              styles.liveSageBadge,
+                              room.isPrivate && { backgroundColor: colors.primary },
+                            ]}
+                          >
+                            <Text style={styles.liveSageBadgeText}>
+                              {room.isPrivate
+                                ? isAdmin
+                                  ? '🔒 Privada (Eres Admin)'
+                                  : '🔒 Privada (Requiere aceptación)'
+                                : '🌐 Pública (Entrada libre)'}{' '}
+                              • {room.memberIds.length + 9} lectores
+                            </Text>
+                          </View>
                         </View>
                       </View>
-                    </View>
 
-                    <View style={styles.roomCardFooterRow}>
-                      <View style={styles.avatarStackRow}>
-                        {MEMBER_AVATARS.map((av, idx) => (
-                          <Image
-                            key={idx}
-                            source={{ uri: av }}
-                            style={[styles.stackAvatar, idx > 0 && { marginLeft: -10 }]}
-                          />
-                        ))}
-                        <View style={[styles.stackAvatarMore, { marginLeft: -10 }]}>
-                          <Text style={styles.stackAvatarMoreText}>+2</Text>
+                      <View style={styles.roomCardFooterRow}>
+                        <View style={styles.avatarStackRow}>
+                          {MEMBER_AVATARS.map((av, idx) => (
+                            <Image
+                              key={idx}
+                              source={{ uri: av }}
+                              style={[styles.stackAvatar, idx > 0 && { marginLeft: -10 }]}
+                            />
+                          ))}
+                          <View style={[styles.stackAvatarMore, { marginLeft: -10 }]}>
+                            <Text style={styles.stackAvatarMoreText}>+2</Text>
+                          </View>
                         </View>
-                      </View>
 
-                      <TouchableOpacity
-                        style={styles.joinRoomPillBtn}
-                        onPress={() => {
-                          setActiveRoom(room);
-                          setScreen('RoomDetail');
-                        }}
-                      >
-                        <Text style={styles.joinRoomPillText}>Unirse</Text>
-                      </TouchableOpacity>
+                        {isApprovedMember ? (
+                          <TouchableOpacity
+                            style={styles.joinRoomPillBtn}
+                            onPress={() => {
+                              setActiveRoom(room);
+                              setScreen('RoomDetail');
+                            }}
+                          >
+                            <Text style={styles.joinRoomPillText}>
+                              {room.isPrivate ? 'Entrar a la sala' : 'Entrar'}
+                            </Text>
+                          </TouchableOpacity>
+                        ) : isPendingApproval ? (
+                          <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                            <View
+                              style={[
+                                styles.joinRoomPillBtn,
+                                { backgroundColor: colors.surfaceSecondary },
+                              ]}
+                            >
+                              <Text style={{ color: colors.inkSoft, fontWeight: '700', fontSize: 12 }}>
+                                ⏳ Pendiente de aceptación
+                              </Text>
+                            </View>
+                            <TouchableOpacity
+                              onPress={() =>
+                                setApprovedPrivateRoomIds((prev) => [...prev, room.id])
+                              }
+                            >
+                              <Text
+                                style={{
+                                  fontSize: 11,
+                                  color: colors.sage,
+                                  fontWeight: '700',
+                                }}
+                              >
+                                ✓ Simular aceptación del admin
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        ) : (
+                          <TouchableOpacity
+                            style={[styles.joinRoomPillBtn, { backgroundColor: '#566F5B' }]}
+                            onPress={() =>
+                              setRequestedPrivateRoomIds((prev) => [...prev, room.id])
+                            }
+                          >
+                            <Text style={styles.joinRoomPillText}>🔒 Solicitar acceso</Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
                     </View>
-                  </View>
-                ))}
+                  );
+                })}
             </ScrollView>
           </View>
         )}
@@ -3204,23 +3440,49 @@ export default function App() {
                 onChangeText={setNewRoomBook}
                 placeholder="Ej. Rayuela"
               />
-              <TouchableOpacity
-                style={[
-                  styles.filterTabPill,
-                  newRoomPrivate && styles.filterTabPillActive,
-                  { marginTop: 14, alignSelf: 'flex-start' },
-                ]}
-                onPress={() => setNewRoomPrivate(!newRoomPrivate)}
-              >
-                <Text
+              <Text style={styles.authFieldLabel}>Tipo de sala</Text>
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <TouchableOpacity
                   style={[
-                    styles.filterTabPillText,
-                    newRoomPrivate && styles.filterTabPillTextActive,
+                    styles.filterTabPill,
+                    !newRoomPrivate && styles.filterTabPillActive,
+                    { flex: 1, marginRight: 0, alignItems: 'center', paddingVertical: 10 },
                   ]}
+                  onPress={() => setNewRoomPrivate(false)}
                 >
-                  {newRoomPrivate ? '🔒 Sala Privada' : '🌐 Sala Pública'}
-                </Text>
-              </TouchableOpacity>
+                  <Text
+                    style={[
+                      styles.filterTabPillText,
+                      !newRoomPrivate && styles.filterTabPillTextActive,
+                    ]}
+                  >
+                    🌐 Sala Pública
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    styles.filterTabPill,
+                    newRoomPrivate && styles.filterTabPillActive,
+                    { flex: 1, marginRight: 0, alignItems: 'center', paddingVertical: 10 },
+                  ]}
+                  onPress={() => setNewRoomPrivate(true)}
+                >
+                  <Text
+                    style={[
+                      styles.filterTabPillText,
+                      newRoomPrivate && styles.filterTabPillTextActive,
+                    ]}
+                  >
+                    🔒 Sala Privada
+                  </Text>
+                </TouchableOpacity>
+              </View>
+              <Text style={[styles.mutedText, { marginTop: 8, fontSize: 12 }]}>
+                {newRoomPrivate
+                  ? 'Necesita aceptación del administrador para que otros lectores puedan entrar.'
+                  : 'Cualquier lector puede entrar directamente sin necesidad de aceptación.'}
+              </Text>
               <View style={styles.modalActionsRow}>
                 <TouchableOpacity
                   style={[styles.secondaryBtn, styles.modalHalfBtn]}

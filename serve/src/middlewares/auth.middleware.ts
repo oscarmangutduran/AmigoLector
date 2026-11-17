@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { store } from '../models/store';
+import prisma from '../models/prisma';
 
 export interface AuthRequest extends Request {
   userId?: number;
@@ -23,7 +23,11 @@ export function parseToken(token: string): number | null {
   return null;
 }
 
-export const authenticate = (req: AuthRequest, res: Response, next: NextFunction): void => {
+export const authenticate = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     res.status(401).json({ success: false, error: 'No autorizado' });
@@ -32,7 +36,13 @@ export const authenticate = (req: AuthRequest, res: Response, next: NextFunction
 
   const token = authHeader.slice(7);
   const userId = parseToken(token);
-  if (!userId || !store.db.users.some((u) => u.id === userId)) {
+  if (!userId) {
+    res.status(401).json({ success: false, error: 'Sesión inválida o expirada' });
+    return;
+  }
+
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
+  if (!user) {
     res.status(401).json({ success: false, error: 'Sesión inválida o expirada' });
     return;
   }

@@ -1,7 +1,70 @@
 import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
+import bcrypt from 'bcryptjs';
+import prisma from '../models/prisma';
 import { store } from '../models/store';
 import { AuthRequest, createToken } from '../middlewares/auth.middleware';
+import { sendWelcomeEmail, sendPasswordResetEmail } from '../services/email.service';
+
+let usersSeeded = false;
+
+async function ensureUsersSeeded(): Promise<void> {
+  if (usersSeeded) return;
+  const count = await prisma.user.count();
+  if (count === 0) {
+    for (const u of store.db.users) {
+      const hashed = await bcrypt.hash(u.passwordHash || '123456', 10);
+      await prisma.user.create({
+        data: {
+          email: u.email,
+          username: u.username,
+          passwordHash: hashed,
+          name: u.name,
+          lastName: u.lastName || null,
+          location: u.location || null,
+          bio: u.bio || null,
+          profilePhoto: u.profilePhoto || null,
+          readingChallengeGoal: u.readingChallengeGoal || 12,
+          favoriteGenres: JSON.stringify(u.favoriteGenres || []),
+        },
+      });
+    }
+  }
+  usersSeeded = true;
+}
+
+function serializeDbUser(u: {
+  id: number;
+  email: string;
+  username: string;
+  name: string;
+  lastName: string | null;
+  location: string | null;
+  bio: string | null;
+  profilePhoto: string | null;
+  readingChallengeGoal: number;
+  favoriteGenres: string;
+}) {
+  let genres: string[] = [];
+  try {
+    const parsed = JSON.parse(u.favoriteGenres);
+    if (Array.isArray(parsed)) genres = parsed;
+  } catch {
+    genres = [];
+  }
+  return {
+    id: u.id,
+    email: u.email,
+    username: u.username,
+    name: u.name,
+    lastName: u.lastName || undefined,
+    location: u.location || undefined,
+    bio: u.bio || undefined,
+    profilePhoto: u.profilePhoto || undefined,
+    readingChallengeGoal: u.readingChallengeGoal,
+    favoriteGenres: genres,
+  };
+}
 
 const LoginSchema = z.object({
   email: z.string().email(),
@@ -54,110 +117,225 @@ const CreateRoomSchema = z.object({
   isPrivate: z.boolean().optional().default(false),
 });
 
-export const login = (req: Request, res: Response, next: NextFunction): void => {
+export const login = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
+    await ensureUsersSeeded();
     const { email, password } = LoginSchema.parse(req.body);
-    const user = store.db.users.find(
-      (u) => u.email.toLowerCase() === email.toLowerCase() && u.passwordHash === password
-    );
+    const user = await prisma.user.findUnique({
+      where: { email: email.trim().toLowerCase() },
+    });
     if (!user) {
       res.status(401).json({ success: false, error: 'Credenciales inválidas' });
       return;
     }
+    const valid = await bcrypt.compare(password, user.passwordHash);
+    if (!valid) {
+      res.status(401).json({ success: false, error: 'Credenciales inválidas' });
+      return;
+    }
     const token = createToken(user.id);
-    const { passwordHash: _, ...safeUser } = user;
-    res.json({ success: true, data: { token, user: safeUser } });
+    res.json({ success: true, data: { token, user: serializeDbUser(user) } });
   } catch (err) {
     next(err);
   }
 };
 
-export const register = (req: Request, res: Response, next: NextFunction): void => {
+export const register = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
+    await ensureUsersSeeded();
     const { name, username, email, password } = RegisterSchema.parse(req.body);
-    const exists = store.db.users.some(
-      (u) => u.email.toLowerCase() === email.toLowerCase() || u.username.toLowerCase() === username.toLowerCase()
-    );
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanUsername = username.replace(/^@/, '').trim().toLowerCase();
+
+    const exists = await prisma.user.findFirst({
+      where: {
+        OR: [{ email: cleanEmail }, { username: cleanUsername }],
+      },
+    });
     if (exists) {
       res.status(400).json({ success: false, error: 'El correo o nombre de usuario ya está registrado' });
       return;
     }
-    const newId = Math.max(0, ...store.db.users.map((u) => u.id)) + 1;
-    const newUser = {
-      id: newId,
-      email,
-      username: username.replace(/^@/, ''),
-      passwordHash: password,
-      name,
-      location: 'España',
-      bio: 'Nuevo lector en AmigoLector.',
-      profilePhoto: `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=C85A32&color=FFFFFF`,
-      readingChallengeGoal: 12,
-      favoriteGenres: ['Novela', 'Ficción'],
-    };
-    store.db.users.push(newUser);
-    store.save();
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    const newUser = await prisma.user.create({
+      data: {
+        email: cleanEmail,
+        username: cleanUsername,
+        passwordHash,
+        name: name.trim(),
+        location: 'España',
+        bio: 'Nuevo lector en AmigoLector.',
+        profilePhoto: `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=C85A32&color=FFFFFF`,
+        readingChallengeGoal: 12,
+        favoriteGenres: JSON.stringify(['Novela', 'Ficción']),
+      },
+    });
+
+    const emailSent = await sendWelcomeEmail(cleanEmail, name.trim());
+
     const token = createToken(newUser.id);
-    const { passwordHash: _, ...safeUser } = newUser;
-    res.status(201).json({ success: true, data: { token, user: safeUser } });
+    res.status(201).json({
+      success: true,
+      data: { token, user: serializeDbUser(newUser), emailSent },
+    });
   } catch (err) {
     next(err);
   }
 };
 
-export const googleDemoLogin = (_req: Request, res: Response): void => {
-  const user = store.db.users[0];
-  const token = createToken(user.id);
-  const { passwordHash: _, ...safeUser } = user;
-  res.json({ success: true, data: { token, user: safeUser } });
+const ForgotPasswordSchema = z.object({
+  email: z.string().email(),
+});
+
+const ResetPasswordSchema = z.object({
+  email: z.string().email(),
+  code: z.string().min(4),
+  newPassword: z.string().min(4),
+});
+
+export const forgotPassword = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    await ensureUsersSeeded();
+    const { email } = ForgotPasswordSchema.parse(req.body);
+    const user = await prisma.user.findUnique({
+      where: { email: email.trim().toLowerCase() },
+    });
+    if (!user) {
+      res.status(404).json({ success: false, error: 'No existe ninguna cuenta con ese correo electrónico' });
+      return;
+    }
+
+    const resetCode = String(Math.floor(100000 + Math.random() * 900000));
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        resetCode,
+        resetExpires: BigInt(Date.now() + 15 * 60 * 1000),
+      },
+    });
+
+    const emailSent = await sendPasswordResetEmail(user.email, user.name, resetCode);
+
+    res.json({
+      success: true,
+      data: {
+        emailSent,
+        message: emailSent
+          ? `Hemos enviado un código de recuperación a ${user.email}`
+          : `Código generado para ${user.email}`,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
 };
 
-export const getProfile = (req: AuthRequest, res: Response): void => {
-  const userId = req.userId!;
-  const user = store.db.users.find((u) => u.id === userId)!;
-  const userBooks = store.db.userBooks.filter((ub) => ub.userId === userId);
-  const completedBooks = userBooks.filter((ub) => ub.status === 'COMPLETED');
-  const booksRead = completedBooks.length;
-  const pagesRead = completedBooks.reduce((sum, ub) => sum + (ub.book.pages || 0), 0);
+export const resetPassword = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    await ensureUsersSeeded();
+    const { email, code, newPassword } = ResetPasswordSchema.parse(req.body);
+    const user = await prisma.user.findUnique({
+      where: { email: email.trim().toLowerCase() },
+    });
+    if (!user || !user.resetCode || user.resetCode !== code.trim()) {
+      res.status(400).json({ success: false, error: 'Código de recuperación inválido' });
+      return;
+    }
+    if (user.resetExpires && Date.now() > Number(user.resetExpires)) {
+      res.status(400).json({ success: false, error: 'El código ha expirado. Solicita uno nuevo.' });
+      return;
+    }
 
-  const uploadedImages = store.db.activities
-    .filter((a) => a.userId === userId && Boolean(a.imageUrl))
-    .map((a) => ({
-      id: a.id,
-      imageUrl: a.imageUrl!,
-      content: a.content,
-      createdAt: a.createdAt,
-    }));
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash,
+        resetCode: null,
+        resetExpires: null,
+      },
+    });
 
-  const { passwordHash: _, ...safeUser } = user;
-  res.json({
-    success: true,
-    data: {
-      ...safeUser,
-      booksRead,
-      pagesRead,
-      userBooks,
-      uploadedImages,
-    },
-  });
+    res.json({ success: true, data: { message: 'Contraseña actualizada correctamente' } });
+  } catch (err) {
+    next(err);
+  }
 };
 
-export const updateProfile = (req: AuthRequest, res: Response, next: NextFunction): void => {
+export const googleDemoLogin = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    await ensureUsersSeeded();
+    const user = await prisma.user.findFirst({ orderBy: { id: 'asc' } });
+    if (!user) {
+      res.status(404).json({ success: false, error: 'Usuario no encontrado' });
+      return;
+    }
+    const token = createToken(user.id);
+    res.json({ success: true, data: { token, user: serializeDbUser(user) } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getProfile = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const userId = req.userId!;
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      res.status(404).json({ success: false, error: 'Usuario no encontrado' });
+      return;
+    }
+    const userBooks = store.db.userBooks.filter((ub) => ub.userId === userId);
+    const completedBooks = userBooks.filter((ub) => ub.status === 'COMPLETED');
+    const booksRead = completedBooks.length;
+    const pagesRead = completedBooks.reduce((sum, ub) => sum + (ub.book.pages || 0), 0);
+
+    const uploadedImages = store.db.activities
+      .filter((a) => a.userId === userId && Boolean(a.imageUrl))
+      .map((a) => ({
+        id: a.id,
+        imageUrl: a.imageUrl!,
+        content: a.content,
+        createdAt: a.createdAt,
+      }));
+
+    res.json({
+      success: true,
+      data: {
+        ...serializeDbUser(user),
+        booksRead,
+        pagesRead,
+        userBooks,
+        uploadedImages,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const updateProfile = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const userId = req.userId!;
     const payload = UpdateProfileSchema.parse(req.body);
-    const user = store.db.users.find((u) => u.id === userId)!;
-
-    if (payload.name !== undefined) user.name = payload.name;
-    if (payload.location !== undefined) user.location = payload.location;
-    if (payload.bio !== undefined) user.bio = payload.bio;
-    if (payload.readingChallengeGoal !== undefined) user.readingChallengeGoal = payload.readingChallengeGoal;
-    if (payload.favoriteGenres !== undefined) user.favoriteGenres = payload.favoriteGenres;
-    if (payload.profilePhoto !== undefined && payload.profilePhoto.trim()) user.profilePhoto = payload.profilePhoto;
-
-    store.save();
-    const { passwordHash: _, ...safeUser } = user;
-    res.json({ success: true, data: safeUser });
+    const updated = await prisma.user.update({
+      where: { id: userId },
+      data: {
+        ...(payload.name !== undefined && { name: payload.name }),
+        ...(payload.location !== undefined && { location: payload.location }),
+        ...(payload.bio !== undefined && { bio: payload.bio }),
+        ...(payload.readingChallengeGoal !== undefined && {
+          readingChallengeGoal: payload.readingChallengeGoal,
+        }),
+        ...(payload.favoriteGenres !== undefined && {
+          favoriteGenres: JSON.stringify(payload.favoriteGenres),
+        }),
+        ...(payload.profilePhoto !== undefined &&
+          payload.profilePhoto.trim() && { profilePhoto: payload.profilePhoto }),
+      },
+    });
+    res.json({ success: true, data: serializeDbUser(updated) });
   } catch (err) {
     next(err);
   }
@@ -290,39 +468,44 @@ export const deleteUserBook = (req: AuthRequest, res: Response): void => {
   res.json({ success: true });
 };
 
-export const getFriendsData = (req: AuthRequest, res: Response): void => {
-  const userId = req.userId!;
-  const accepted = store.db.friendRequests.filter(
-    (fr) => fr.status === 'ACCEPTED' && (fr.fromUserId === userId || fr.toUserId === userId)
-  );
-  const friendIds = accepted.map((fr) => (fr.fromUserId === userId ? fr.toUserId : fr.fromUserId));
+export const getFriendsData = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const userId = req.userId!;
+    const accepted = store.db.friendRequests.filter(
+      (fr) => fr.status === 'ACCEPTED' && (fr.fromUserId === userId || fr.toUserId === userId)
+    );
+    const friendIds = accepted.map((fr) => (fr.fromUserId === userId ? fr.toUserId : fr.fromUserId));
 
-  const friends = store.db.users
-    .filter((u) => friendIds.includes(u.id))
-    .map(({ passwordHash: _, ...u }) => u);
+    const allDbUsers = await prisma.user.findMany();
+    const friends = allDbUsers.filter((u) => friendIds.includes(u.id)).map(serializeDbUser);
 
-  const pendingRequests = store.db.friendRequests
-    .filter((fr) => fr.toUserId === userId && fr.status === 'PENDING')
-    .map((fr) => {
-      const fromUser = store.db.users.find((u) => u.id === fr.fromUserId)!;
-      return {
-        id: fr.id,
-        fromUser: {
-          id: fromUser.id,
-          name: `${fromUser.name} ${fromUser.lastName || ''}`.trim(),
-          username: fromUser.username,
-          profilePhoto: fromUser.profilePhoto,
-          bio: fromUser.bio,
-        },
-        createdAt: fr.createdAt,
-      };
-    });
+    const pendingRequests = store.db.friendRequests
+      .filter((fr) => fr.toUserId === userId && fr.status === 'PENDING')
+      .map((fr) => {
+        const fromUser =
+          allDbUsers.find((u) => u.id === fr.fromUserId) ||
+          allDbUsers[0];
+        return {
+          id: fr.id,
+          fromUser: {
+            id: fromUser.id,
+            name: `${fromUser.name} ${fromUser.lastName || ''}`.trim(),
+            username: fromUser.username,
+            profilePhoto: fromUser.profilePhoto,
+            bio: fromUser.bio,
+          },
+          createdAt: fr.createdAt,
+        };
+      });
 
-  const discover = store.db.users
-    .filter((u) => u.id !== userId && !friendIds.includes(u.id))
-    .map(({ passwordHash: _, ...u }) => u);
+    const discover = allDbUsers
+      .filter((u) => u.id !== userId && !friendIds.includes(u.id))
+      .map(serializeDbUser);
 
-  res.json({ success: true, data: { friends, pendingRequests, discover } });
+    res.json({ success: true, data: { friends, pendingRequests, discover } });
+  } catch (err) {
+    next(err);
+  }
 };
 
 export const respondFriendRequest = (req: AuthRequest, res: Response): void => {
@@ -411,31 +594,39 @@ export const createRoom = (req: AuthRequest, res: Response, next: NextFunction):
   }
 };
 
-export const postRoomMessage = (req: AuthRequest, res: Response): void => {
-  const userId = req.userId!;
-  const roomId = Number(req.params.roomId);
-  const { content } = req.body as { content: string };
-  const room = store.db.rooms.find((r) => r.id === roomId);
-  if (!room || !content?.trim()) {
-    res.status(400).json({ success: false, error: 'Mensaje inválido' });
-    return;
+export const postRoomMessage = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const userId = req.userId!;
+    const roomId = Number(req.params.roomId);
+    const { content } = req.body as { content: string };
+    const room = store.db.rooms.find((r) => r.id === roomId);
+    if (!room || !content?.trim()) {
+      res.status(400).json({ success: false, error: 'Mensaje inválido' });
+      return;
+    }
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      res.status(404).json({ success: false, error: 'Usuario no encontrado' });
+      return;
+    }
+    if (!room.memberIds.includes(userId)) {
+      room.memberIds.push(userId);
+    }
+    const msg = {
+      id: Date.now(),
+      roomId,
+      userId,
+      userName: `${user.name} ${user.lastName || ''}`.trim(),
+      userAvatar: user.profilePhoto || '',
+      content: content.trim(),
+      createdAt: new Date().toISOString(),
+    };
+    room.messages.push(msg);
+    store.save();
+    res.status(201).json({ success: true, data: room });
+  } catch (err) {
+    next(err);
   }
-  const user = store.db.users.find((u) => u.id === userId)!;
-  if (!room.memberIds.includes(userId)) {
-    room.memberIds.push(userId);
-  }
-  const msg = {
-    id: Date.now(),
-    roomId,
-    userId,
-    userName: `${user.name} ${user.lastName || ''}`.trim(),
-    userAvatar: user.profilePhoto || '',
-    content: content.trim(),
-    createdAt: new Date().toISOString(),
-  };
-  room.messages.push(msg);
-  store.save();
-  res.status(201).json({ success: true, data: room });
 };
 
 export const getChatMessages = (req: AuthRequest, res: Response): void => {

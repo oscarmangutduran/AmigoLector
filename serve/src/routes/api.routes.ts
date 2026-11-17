@@ -3,6 +3,8 @@ import { authenticate } from '../middlewares/auth.middleware';
 import {
   login,
   register,
+  forgotPassword,
+  resetPassword,
   googleDemoLogin,
   getProfile,
   updateProfile,
@@ -28,6 +30,8 @@ const router = Router();
 // Auth
 router.post('/auth/login', login);
 router.post('/auth/register', register);
+router.post('/auth/forgot-password', forgotPassword);
+router.post('/auth/reset-password', resetPassword);
 router.post('/auth/google', googleDemoLogin);
 
 // Perfil

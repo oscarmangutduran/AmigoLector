@@ -215,6 +215,15 @@ export default function App() {
   const [password, setPassword] = useState('123456');
   const [regName, setRegName] = useState('');
   const [regUsername, setRegUsername] = useState('');
+  const [authSuccessMsg, setAuthSuccessMsg] = useState<string | null>(null);
+  const [showForgotModal, setShowForgotModal] = useState(false);
+  const [forgotStep, setForgotStep] = useState<'EMAIL' | 'CODE'>('EMAIL');
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [resetCodeInput, setResetCodeInput] = useState('');
+  const [newResetPassword, setNewResetPassword] = useState('');
+  const [forgotStatusMsg, setForgotStatusMsg] = useState<string | null>(null);
+  const [forgotErrorMsg, setForgotErrorMsg] = useState<string | null>(null);
+  const [forgotLoading, setForgotLoading] = useState(false);
 
   // App data states
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -237,17 +246,7 @@ export default function App() {
   const [approvedPrivateRoomIds, setApprovedPrivateRoomIds] = useState<number[]>([]);
   const [adminRoomJoinRequests, setAdminRoomJoinRequests] = useState<
     Array<{ id: number; roomId: number; roomName: string; userName: string; username: string; avatar: string }>
-  >([
-    {
-      id: 501,
-      roomId: 2,
-      roomName: 'Tertulia Macondo',
-      userName: 'Sofía Ríos',
-      username: 'sofia_papel',
-      avatar:
-        'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?auto=format&fit=crop&w=300&q=80',
-    },
-  ]);
+  >([]);
   const [activeRoom, setActiveRoom] = useState<ReadingRoom | null>(null);
   const [roomInput, setRoomInput] = useState('');
   const [activeFriend, setActiveFriend] = useState<FriendUser | null>(null);
@@ -295,10 +294,11 @@ export default function App() {
   const [newGenreInput, setNewGenreInput] = useState('');
   const [showAddGenre, setShowAddGenre] = useState(false);
 
-  const getLocalStatusMap = (): Record<number, { status: ReadingStatus; progress: number }> => {
+  const getLocalStatusMap = (uid?: number): Record<number, { status: ReadingStatus; progress: number }> => {
     if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
       try {
-        const raw = window.localStorage.getItem('amigolector_book_statuses');
+        const key = uid ? `amigolector_book_statuses_${uid}` : 'amigolector_book_statuses';
+        const raw = window.localStorage.getItem(key);
         if (raw) return JSON.parse(raw);
       } catch {
         // ignore
@@ -310,19 +310,22 @@ export default function App() {
   const saveLocalStatus = (bookId: number, status: ReadingStatus, progress: number) => {
     if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
       try {
-        const map = getLocalStatusMap();
+        const uid = profile?.id;
+        const key = uid ? `amigolector_book_statuses_${uid}` : 'amigolector_book_statuses';
+        const map = getLocalStatusMap(uid);
         map[bookId] = { status, progress };
-        window.localStorage.setItem('amigolector_book_statuses', JSON.stringify(map));
+        window.localStorage.setItem(key, JSON.stringify(map));
       } catch {
         // ignore
       }
     }
   };
 
-  const getLocalCustomBooks = (): UserBook[] => {
+  const getLocalCustomBooks = (uid?: number): UserBook[] => {
     if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
       try {
-        const raw = window.localStorage.getItem('amigolector_custom_books');
+        const key = uid ? `amigolector_custom_books_${uid}` : 'amigolector_custom_books';
+        const raw = window.localStorage.getItem(key);
         if (raw) return JSON.parse(raw);
       } catch {
         // ignore
@@ -334,14 +337,13 @@ export default function App() {
   const saveLocalCustomBook = (ub: UserBook) => {
     if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
       try {
-        const current = getLocalCustomBooks();
+        const uid = profile?.id || ub.userId;
+        const key = uid ? `amigolector_custom_books_${uid}` : 'amigolector_custom_books';
+        const current = getLocalCustomBooks(uid);
         const filtered = current.filter(
           (item) => item.book.title.toLowerCase() !== ub.book.title.toLowerCase()
         );
-        window.localStorage.setItem(
-          'amigolector_custom_books',
-          JSON.stringify([ub, ...filtered])
-        );
+        window.localStorage.setItem(key, JSON.stringify([ub, ...filtered]));
       } catch {
         // ignore
       }
@@ -357,8 +359,8 @@ export default function App() {
         api.getFriends(),
         api.getRooms(),
       ]);
-      const localMap = getLocalStatusMap();
-      const customBooks = getLocalCustomBooks();
+      const localMap = getLocalStatusMap(prof?.id);
+      const customBooks = getLocalCustomBooks(prof?.id);
       const serverBooks = booksData as UserBook[];
       const extraLocal = customBooks.filter(
         (cb) =>
@@ -386,56 +388,18 @@ export default function App() {
       setBooks(mergedBooks);
       const serverFriends: FriendUser[] = friendsData.friends || [];
       const serverDiscover: FriendUser[] = friendsData.discover || [];
-      const combinedDiscover = [
-        ...serverDiscover,
-        ...EXTRA_DIRECTORY_USERS.filter(
-          (eu) =>
-            !serverFriends.some((sf) => sf.username === eu.username) &&
-            !serverDiscover.some((sd) => sd.username === eu.username)
-        ),
-      ];
-      setFriends((prev) => (prev.length > serverFriends.length ? prev : serverFriends));
-      setPendingRequests(friendsData.pendingRequests);
-      setDiscoverUsers(combinedDiscover);
-      const serverRooms: ReadingRoom[] = roomsData || [];
-      const extraPrivateRoom: ReadingRoom = {
-        id: 99,
-        name: 'Club Secreto: La sombra del viento',
-        description: 'Sala privada moderada por @elenalee sobre el Cementerio de los Libros Olvidados.',
-        isPrivate: true,
-        chapterProgress: 'Capítulo 12 • Sala Privada',
-        book: {
-          id: 3,
-          title: 'La sombra del viento',
-          author: 'Carlos Ruiz Zafón',
-          genre: 'Misterio / Novela Histórica',
-          coverUrl: 'https://covers.openlibrary.org/b/id/8235116-M.jpg',
-          pages: 576,
-        },
-        creatorId: 2,
-        memberIds: [2, 3],
-        messages: [
-          {
-            id: 901,
-            roomId: 99,
-            userId: 2,
-            userName: 'Elena García (Admin)',
-            userAvatar:
-              'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=300&q=80',
-            content: '¡Bienvenidos a los miembros aprobados en la sala privada!',
-            createdAt: new Date().toISOString(),
-          },
-        ],
-      };
-      const mergedRooms = serverRooms.some((r) => r.id === 99)
-        ? serverRooms
-        : [...serverRooms, extraPrivateRoom];
-      setRooms(mergedRooms);
-      if (friendsData.friends?.length > 0) {
-        const firstFriend = friendsData.friends[0];
+      setFriends(serverFriends);
+      setPendingRequests(friendsData.pendingRequests || []);
+      setDiscoverUsers(serverDiscover);
+      setRooms(roomsData || []);
+      if (serverFriends.length > 0) {
+        const firstFriend = serverFriends[0];
         setActiveFriend((prev) => prev || firstFriend);
         const initialChat = await api.getChat(firstFriend.id);
         setChatMessages((prev) => (prev.length > 0 ? prev : initialChat));
+      } else {
+        setActiveFriend(null);
+        setChatMessages([]);
       }
     } catch (e: any) {
       console.error(e);
@@ -566,50 +530,14 @@ export default function App() {
   useEffect(() => {
     const init = async () => {
       try {
-        let tok = getToken();
+        const tok = getToken();
+        const urlScreen = getScreenFromCurrentUrl();
         if (!tok) {
-          const demo = await api.googleDemo();
-          setToken(demo.token);
-          tok = demo.token;
+          setScreen(urlScreen === 'Register' ? 'Register' : 'Login');
+          return;
         }
         await loadAllData();
-        const urlScreen = getScreenFromCurrentUrl();
         setScreen(urlScreen && urlScreen !== 'Login' && urlScreen !== 'Register' ? urlScreen : 'Muro');
-
-        // Cargar catálogo desde Open Library API
-        try {
-          const olBooks = await searchOpenLibrary('literatura espanol clasicos', 8);
-          setOlResults(olBooks);
-          const currentBooks = await api.getBooks();
-          if (currentBooks.length <= 5 && olBooks.length > 0) {
-            const statuses: ReadingStatus[] = [
-              'READING',
-              'WANT_TO_READ',
-              'COMPLETED',
-              'ABANDONED',
-            ];
-            for (let i = 0; i < Math.min(4, olBooks.length); i++) {
-              const b = olBooks[i];
-              const alreadyExists = currentBooks.some(
-                (ub: UserBook) => ub.book.title.toLowerCase() === b.title.toLowerCase()
-              );
-              if (!alreadyExists) {
-                await api.addBook({
-                  title: b.title,
-                  author: b.author,
-                  genre: b.genre,
-                  pages: b.pages,
-                  coverUrl: b.coverUrl,
-                  status: statuses[i % statuses.length],
-                });
-              }
-            }
-            const refreshed = await api.getBooks();
-            setBooks(refreshed);
-          }
-        } catch (olErr) {
-          console.error('Open Library fetch warning:', olErr);
-        }
       } catch {
         setScreen('Login');
       } finally {
@@ -637,6 +565,7 @@ export default function App() {
   const handleRegister = async () => {
     try {
       setErrorMsg(null);
+      setAuthSuccessMsg(null);
       setLoading(true);
       const res = await api.register(regName || 'Lector', regUsername || 'lector', email, password);
       setToken(res.token);
@@ -646,6 +575,50 @@ export default function App() {
       setErrorMsg(e.message || 'No se pudo completar el registro');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSendForgotCode = async () => {
+    const targetEmail = forgotEmail.trim();
+    if (!targetEmail) {
+      setForgotErrorMsg('Introduce tu correo electrónico');
+      return;
+    }
+    try {
+      setForgotErrorMsg(null);
+      setForgotStatusMsg(null);
+      setForgotLoading(true);
+      const res = await api.forgotPassword(targetEmail);
+      setForgotStatusMsg(
+        res.message || `Hemos enviado un correo de recuperación a ${targetEmail}`
+      );
+      setForgotStep('CODE');
+    } catch (e: any) {
+      setForgotErrorMsg(e.message || 'No se pudo enviar el correo de recuperación');
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
+  const handleResetPasswordSubmit = async () => {
+    if (!resetCodeInput.trim() || newResetPassword.length < 4) {
+      setForgotErrorMsg('Introduce el código y una nueva contraseña (mín. 4 caracteres)');
+      return;
+    }
+    try {
+      setForgotErrorMsg(null);
+      setForgotLoading(true);
+      await api.resetPassword(forgotEmail.trim(), resetCodeInput.trim(), newResetPassword);
+      setShowForgotModal(false);
+      setForgotStep('EMAIL');
+      setResetCodeInput('');
+      setNewResetPassword('');
+      setEmail(forgotEmail.trim());
+      setAuthSuccessMsg('Contraseña actualizada. Ya puedes iniciar sesión con tu nueva contraseña.');
+    } catch (e: any) {
+      setForgotErrorMsg(e.message || 'Código inválido o expirado');
+    } finally {
+      setForgotLoading(false);
     }
   };
 
@@ -836,6 +809,28 @@ export default function App() {
     const order: ReadingStatus[] = ['READING', 'WANT_TO_READ', 'COMPLETED', 'ABANDONED'];
     const nextStatus = order[(order.indexOf(ub.status) + 1) % order.length];
     await handleSetBookStatus(ub, nextStatus);
+  };
+
+  const handleDeleteBook = async (ub: UserBook) => {
+    setBooks((prev) => prev.filter((item) => item.id !== ub.id));
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
+      try {
+        const uid = profile?.id || ub.userId;
+        const key = uid ? `amigolector_custom_books_${uid}` : 'amigolector_custom_books';
+        const current = getLocalCustomBooks(uid);
+        const filtered = current.filter(
+          (item) => item.id !== ub.id && item.book.title.toLowerCase() !== ub.book.title.toLowerCase()
+        );
+        window.localStorage.setItem(key, JSON.stringify(filtered));
+      } catch {
+        // ignore
+      }
+    }
+    try {
+      await api.deleteBook(ub.id);
+    } catch {
+      // Eliminado en estado local
+    }
   };
 
   const handleCreateRoom = async () => {
@@ -1087,7 +1082,10 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <NavigationContainer linking={navigationLinking}>
+      <NavigationContainer
+        linking={navigationLinking}
+        documentTitle={{ formatter: () => 'AmigoLector' }}
+      >
         <SafeAreaView style={styles.outerShell}>
       <StatusBar style="dark" />
       <View style={styles.mobileFrame}>
@@ -1102,6 +1100,16 @@ export default function App() {
 
             <View style={styles.authCard}>
               {errorMsg ? <Text style={styles.errorBanner}>{errorMsg}</Text> : null}
+              {authSuccessMsg ? (
+                <Text
+                  style={[
+                    styles.errorBanner,
+                    { backgroundColor: colors.sageSoft, color: colors.sage, marginBottom: 8 },
+                  ]}
+                >
+                  {authSuccessMsg}
+                </Text>
+              ) : null}
 
               <Text style={styles.authFieldLabel}>Correo electrónico</Text>
               <TextInput
@@ -1131,7 +1139,16 @@ export default function App() {
                 </TouchableOpacity>
               </View>
 
-              <TouchableOpacity style={{ alignSelf: 'flex-end', marginTop: 8 }}>
+              <TouchableOpacity
+                style={{ alignSelf: 'flex-end', marginTop: 8 }}
+                onPress={() => {
+                  setForgotEmail(email);
+                  setForgotStep('EMAIL');
+                  setForgotErrorMsg(null);
+                  setForgotStatusMsg(null);
+                  setShowForgotModal(true);
+                }}
+              >
                 <Text style={styles.forgotText}>¿Olvidaste tu contraseña?</Text>
               </TouchableOpacity>
 
@@ -1182,6 +1199,16 @@ export default function App() {
 
             <View style={styles.authCard}>
               {errorMsg ? <Text style={styles.errorBanner}>{errorMsg}</Text> : null}
+              {authSuccessMsg ? (
+                <Text
+                  style={[
+                    styles.errorBanner,
+                    { backgroundColor: colors.sageSoft, color: colors.sage, marginBottom: 8 },
+                  ]}
+                >
+                  {authSuccessMsg}
+                </Text>
+              ) : null}
 
               <Text style={styles.authFieldLabel}>Nombre completo</Text>
               <TextInput
@@ -1289,6 +1316,13 @@ export default function App() {
             </View>
 
             <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
+              {feed.length === 0 && (
+                <View style={{ alignItems: 'center', paddingVertical: 48 }}>
+                  <Text style={styles.mutedText}>
+                    Tu muro está vacío. Agrega amigos o comparte tu primera lectura.
+                  </Text>
+                </View>
+              )}
               {feed.map((post) => {
                 const isLiked = likedPostIds.includes(post.id);
                 const isSaved = savedPostIds.includes(post.id);
@@ -1544,6 +1578,19 @@ export default function App() {
                   (ub) =>
                     ub.book.title.toLowerCase().includes(bookSearch.toLowerCase()) ||
                     ub.book.author.toLowerCase().includes(bookSearch.toLowerCase())
+                ).length === 0 && (
+                <View style={{ alignItems: 'center', paddingVertical: 48 }}>
+                  <Text style={styles.mutedText}>
+                    No hay libros en esta sección. Pulsa "+ Añadir" para agregar uno.
+                  </Text>
+                </View>
+              )}
+              {books
+                .filter((ub) => (bookFilter === 'ALL' ? true : ub.status === bookFilter))
+                .filter(
+                  (ub) =>
+                    ub.book.title.toLowerCase().includes(bookSearch.toLowerCase()) ||
+                    ub.book.author.toLowerCase().includes(bookSearch.toLowerCase())
                 )
                 .map((ub) => {
                   const currentPages = Math.round((ub.progress / 100) * ub.book.pages);
@@ -1653,6 +1700,21 @@ export default function App() {
                               </TouchableOpacity>
                             );
                           })}
+                          <TouchableOpacity
+                            onPress={() => handleDeleteBook(ub)}
+                            style={{
+                              paddingHorizontal: 8,
+                              paddingVertical: 3,
+                              borderRadius: 999,
+                              borderWidth: 1,
+                              borderColor: colors.danger,
+                              backgroundColor: colors.dangerSoft,
+                            }}
+                          >
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: colors.danger }}>
+                              Eliminar
+                            </Text>
+                          </TouchableOpacity>
                         </View>
                       </View>
                     </View>
@@ -2195,19 +2257,47 @@ export default function App() {
                 </View>
               )}
 
-              {rooms
-                .filter((r) =>
-                  roomFilter === 'ALL'
-                    ? true
-                    : roomFilter === 'PRIVATE'
-                    ? r.isPrivate
-                    : !r.isPrivate
-                )
-                .filter((r) =>
-                  r.name.toLowerCase().includes(roomSearch.trim().toLowerCase())
-                )
-                .map((room) => {
-                  const currentUserId = profile?.id || 1;
+              {(() => {
+                const currentUserId = profile?.id || 1;
+                const cleanQuery = roomSearch.trim().toLowerCase();
+                const isSearching = cleanQuery.length > 0;
+
+                const filteredRooms = rooms
+                  .filter((r) => {
+                    const isInRoom =
+                      r.creatorId === currentUserId ||
+                      r.memberIds.includes(currentUserId) ||
+                      approvedPrivateRoomIds.includes(r.id);
+
+                    if (isSearching) {
+                      return (
+                        r.name.toLowerCase().includes(cleanQuery) ||
+                        r.book.title.toLowerCase().includes(cleanQuery)
+                      );
+                    }
+                    return isInRoom;
+                  })
+                  .filter((r) =>
+                    roomFilter === 'ALL'
+                      ? true
+                      : roomFilter === 'PRIVATE'
+                      ? r.isPrivate
+                      : !r.isPrivate
+                  );
+
+                if (filteredRooms.length === 0) {
+                  return (
+                    <View style={{ alignItems: 'center', paddingVertical: 48 }}>
+                      <Text style={[styles.mutedText, { textAlign: 'center' }]}>
+                        {isSearching
+                          ? `No se encontraron salas que coincidan con "${roomSearch.trim()}".`
+                          : 'No estás en ninguna sala todavía. Usa el buscador para encontrar salas o pulsa "+ Nueva Sala".'}
+                      </Text>
+                    </View>
+                  );
+                }
+
+                return filteredRooms.map((room) => {
                   const isAdmin = room.creatorId === currentUserId;
                   const isApprovedMember =
                     !room.isPrivate ||
@@ -2240,7 +2330,7 @@ export default function App() {
                                   ? '🔒 Privada (Eres Admin)'
                                   : '🔒 Privada (Requiere aceptación)'
                                 : '🌐 Pública (Entrada libre)'}{' '}
-                              • {room.memberIds.length + 9} lectores
+                              • {room.memberIds.length} lectores
                             </Text>
                           </View>
                         </View>
@@ -2264,6 +2354,15 @@ export default function App() {
                           <TouchableOpacity
                             style={styles.joinRoomPillBtn}
                             onPress={() => {
+                              if (!room.memberIds.includes(currentUserId)) {
+                                setRooms((prev) =>
+                                  prev.map((item) =>
+                                    item.id === room.id
+                                      ? { ...item, memberIds: [...item.memberIds, currentUserId] }
+                                      : item
+                                  )
+                                );
+                              }
                               setActiveRoom(room);
                               setScreen('RoomDetail');
                             }}
@@ -2313,7 +2412,8 @@ export default function App() {
                       </View>
                     </View>
                   );
-                })}
+                });
+              })()}
             </ScrollView>
           </View>
         )}
@@ -2478,7 +2578,7 @@ export default function App() {
                   contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 80 }}
                   showsVerticalScrollIndicator={false}
                 >
-                  {[...friends, ...discoverUsers.slice(0, 3)]
+                  {friends
                     .filter(
                       (u, idx, arr) =>
                         arr.findIndex((item) => item.username === u.username) === idx &&
@@ -2560,6 +2660,13 @@ export default function App() {
                         </TouchableOpacity>
                       );
                     })}
+                  {friends.length === 0 && (
+                    <View style={{ alignItems: 'center', paddingVertical: 48 }}>
+                      <Text style={styles.mutedText}>
+                        No tienes chats aún. Agrega amigos para empezar a conversar.
+                      </Text>
+                    </View>
+                  )}
                 </ScrollView>
 
                 {/* Botón flotante + inferior derecho */}
@@ -2959,7 +3066,7 @@ export default function App() {
                   style={styles.iconHitBox}
                   onPress={() => setShowLogoutConfirm(true)}
                 >
-                  <Icon name="gear" size={22} color={colors.ink} />
+                  <Icon name="logout" size={22} color={colors.danger} />
                 </TouchableOpacity>
               </View>
               <Text style={styles.displaySerifTitle}>Mi Perfil</Text>
@@ -3636,6 +3743,105 @@ export default function App() {
               >
                 <Text style={styles.secondaryBtnText}>Cancelar</Text>
               </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
+
+        {/* MODAL RECUPERAR CONTRASEÑA */}
+        <Modal
+          visible={showForgotModal}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setShowForgotModal(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalCard}>
+              <Text style={styles.subScreenSerifTitle}>Recuperar Contraseña</Text>
+              <Text style={[styles.mutedText, { marginTop: 4, marginBottom: 10 }]}>
+                {forgotStep === 'EMAIL'
+                  ? 'Te enviaremos un código de verificación desde hola@oscarmangutdev.es a tu correo.'
+                  : 'Introduce el código recibido en tu correo y tu nueva contraseña.'}
+              </Text>
+
+              {forgotErrorMsg ? (
+                <Text style={[styles.errorBanner, { marginBottom: 8 }]}>{forgotErrorMsg}</Text>
+              ) : null}
+              {forgotStatusMsg ? (
+                <Text
+                  style={[
+                    styles.errorBanner,
+                    { backgroundColor: colors.sageSoft, color: colors.sage, marginBottom: 8 },
+                  ]}
+                >
+                  {forgotStatusMsg}
+                </Text>
+              ) : null}
+
+              {forgotStep === 'EMAIL' ? (
+                <>
+                  <Text style={styles.authFieldLabel}>Correo electrónico</Text>
+                  <TextInput
+                    style={styles.authInputWhite}
+                    value={forgotEmail}
+                    onChangeText={setForgotEmail}
+                    autoCapitalize="none"
+                    placeholder="tu@correo.com"
+                  />
+                  <View style={styles.modalActionsRow}>
+                    <TouchableOpacity
+                      style={[styles.secondaryBtn, styles.modalHalfBtn]}
+                      onPress={() => setShowForgotModal(false)}
+                    >
+                      <Text style={styles.secondaryBtnText}>Cancelar</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.primaryBtn, styles.modalHalfBtn]}
+                      onPress={handleSendForgotCode}
+                      disabled={forgotLoading}
+                    >
+                      <Text style={styles.primaryBtnText}>
+                        {forgotLoading ? 'Enviando...' : 'Enviar correo'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.authFieldLabel}>Código recibido (6 dígitos)</Text>
+                  <TextInput
+                    style={styles.authInputWhite}
+                    value={resetCodeInput}
+                    onChangeText={setResetCodeInput}
+                    keyboardType="numeric"
+                    placeholder="123456"
+                  />
+                  <Text style={styles.authFieldLabel}>Nueva contraseña</Text>
+                  <TextInput
+                    style={styles.authInputWhite}
+                    value={newResetPassword}
+                    onChangeText={setNewResetPassword}
+                    secureTextEntry
+                    placeholder="Mínimo 4 caracteres"
+                  />
+                  <View style={styles.modalActionsRow}>
+                    <TouchableOpacity
+                      style={[styles.secondaryBtn, styles.modalHalfBtn]}
+                      onPress={() => setForgotStep('EMAIL')}
+                    >
+                      <Text style={styles.secondaryBtnText}>Volver</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.primaryBtn, styles.modalHalfBtn]}
+                      onPress={handleResetPasswordSubmit}
+                      disabled={forgotLoading}
+                    >
+                      <Text style={styles.primaryBtnText}>
+                        {forgotLoading ? 'Guardando...' : 'Cambiar'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </>
+              )}
             </View>
           </View>
         </Modal>

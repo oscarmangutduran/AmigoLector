@@ -12,6 +12,8 @@ export interface User {
   profilePhoto?: string;
   readingChallengeGoal: number;
   favoriteGenres: string[];
+  resetCode?: string;
+  resetExpires?: number;
 }
 
 export interface Book {

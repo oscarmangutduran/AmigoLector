@@ -576,10 +576,16 @@ export default function App() {
     if (!profile) return;
     const timer = setInterval(async () => {
       try {
-        const unreadData = await api.getChatUnread();
+        const [unreadData, friendsData] = await Promise.all([
+          api.getChatUnread(),
+          api.getFriends(),
+        ]);
         setUnreadChatsCount(unreadData.unreadChatsCount || 0);
         setUnreadByFriend(unreadData.unreadByFriend || {});
         setLastMessageByFriend(unreadData.lastMessageByFriend || {});
+        setFriends(friendsData.friends || []);
+        setPendingRequests(friendsData.pendingRequests || []);
+        setDiscoverUsers(friendsData.discover || []);
       } catch {
         // ignore polling error
       }
@@ -1409,10 +1415,28 @@ export default function App() {
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={styles.iconHitBox}
-                      onPress={() => setScreen('Amigos')}
+                      onPress={() => {
+                        if (pendingRequests.length > 0) {
+                          setFriendTab('REQUESTS');
+                          setScreen('Amigos');
+                        } else if (unreadChatsCount > 0) {
+                          setChatViewMode('LIST');
+                          setScreen('Chat');
+                        } else {
+                          setScreen('Amigos');
+                        }
+                      }}
                     >
                       <Icon name="bell" size={22} color={colors.ink} />
-                      {pendingRequests.length > 0 && <View style={styles.bellDotBadge} />}
+                      {pendingRequests.length + unreadChatsCount + adminRoomJoinRequests.length > 0 && (
+                        <View style={styles.bellCountBadge}>
+                          <Text style={styles.bellCountBadgeText}>
+                            {pendingRequests.length + unreadChatsCount + adminRoomJoinRequests.length > 99
+                              ? '99+'
+                              : pendingRequests.length + unreadChatsCount + adminRoomJoinRequests.length}
+                          </Text>
+                        </View>
+                      )}
                     </TouchableOpacity>
                   </View>
                   <Text style={styles.displaySerifTitle}>Muro</Text>
@@ -4250,6 +4274,26 @@ const styles = StyleSheet.create({
     height: 9,
     borderRadius: 5,
     backgroundColor: colors.primary,
+  },
+  bellCountBadge: {
+    position: 'absolute',
+    top: -3,
+    right: -5,
+    minWidth: 17,
+    height: 17,
+    borderRadius: 9,
+    backgroundColor: '#C84B31',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 4,
+    borderWidth: 1.5,
+    borderColor: colors.white,
+  },
+  bellCountBadgeText: {
+    color: colors.white,
+    fontSize: 10,
+    fontWeight: '800',
+    lineHeight: 12,
   },
   displaySerifTitle: {
     fontSize: 32,

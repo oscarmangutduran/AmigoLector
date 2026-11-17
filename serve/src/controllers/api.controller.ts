@@ -34,13 +34,14 @@ const CreatePostSchema = z.object({
 const AddBookSchema = z.object({
   title: z.string().trim().min(1),
   author: z.string().trim().min(1),
+  genre: z.string().trim().optional().default('Ficción Literaria'),
   pages: z.number().int().min(1).optional().default(250),
   coverUrl: z.string().optional(),
-  status: z.enum(['WANT_TO_READ', 'READING', 'COMPLETED']).optional().default('READING'),
+  status: z.enum(['WANT_TO_READ', 'READING', 'COMPLETED', 'ABANDONED']).optional().default('READING'),
 });
 
 const UpdateUserBookSchema = z.object({
-  status: z.enum(['WANT_TO_READ', 'READING', 'COMPLETED']).optional(),
+  status: z.enum(['WANT_TO_READ', 'READING', 'COMPLETED', 'ABANDONED']).optional(),
   progress: z.number().min(0).max(100).optional(),
   rating: z.number().min(0).max(5).optional(),
 });
@@ -227,16 +228,17 @@ export const getBooks = (req: AuthRequest, res: Response): void => {
 export const addBook = (req: AuthRequest, res: Response, next: NextFunction): void => {
   try {
     const userId = req.userId!;
-    const { title, author, pages, coverUrl, status } = AddBookSchema.parse(req.body);
+    const { title, author, genre, pages, coverUrl, status } = AddBookSchema.parse(req.body);
     const newBookId = Math.max(0, ...store.db.books.map((b) => b.id)) + 1;
     const book = {
       id: newBookId,
       title,
       author,
+      genre,
       pages,
       coverUrl:
         coverUrl ||
-        'https://images.unsplash.com/photo-1544947950-fa07a98d237f?auto=format&fit=crop&w=400&q=80',
+        'https://covers.openlibrary.org/b/id/8231990-M.jpg',
     };
     store.db.books.push(book);
 
@@ -385,8 +387,9 @@ export const createRoom = (req: AuthRequest, res: Response, next: NextFunction):
       id: Math.max(0, ...store.db.books.map((b) => b.id)) + 1,
       title: bookTitle,
       author: bookAuthor,
+      genre: 'Ficción Literaria',
       pages: 300,
-      coverUrl: 'https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&w=400&q=80',
+      coverUrl: 'https://covers.openlibrary.org/b/id/8259443-M.jpg',
     };
     store.db.books.push(book);
     const newRoom = {

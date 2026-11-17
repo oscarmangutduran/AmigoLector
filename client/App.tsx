@@ -17,6 +17,11 @@ import { colors, fonts, radius } from './src/theme/theme';
 import { Icon } from './src/components/Icon';
 import { api, getToken, setToken } from './src/services/api';
 import {
+  searchOpenLibrary,
+  OpenLibraryBookResult,
+  categorizeGenreFromSubjects,
+} from './src/services/openLibrary';
+import {
   UserProfile,
   ActivityPost,
   UserBook,
@@ -122,7 +127,14 @@ export default function App() {
   const [showAddBookModal, setShowAddBookModal] = useState(false);
   const [newBookTitle, setNewBookTitle] = useState('');
   const [newBookAuthor, setNewBookAuthor] = useState('');
+  const [newBookGenre, setNewBookGenre] = useState('');
   const [newBookPages, setNewBookPages] = useState('320');
+  const [newBookCover, setNewBookCover] = useState('');
+  const [newBookStatus, setNewBookStatus] = useState<ReadingStatus>('READING');
+  const [olSearchQuery, setOlSearchQuery] = useState('');
+  const [olResults, setOlResults] = useState<OpenLibraryBookResult[]>([]);
+  const [olLoading, setOlLoading] = useState(false);
+  const [showOlDropdown, setShowOlDropdown] = useState(false);
   const [showCreateRoomModal, setShowCreateRoomModal] = useState(false);
   const [newRoomName, setNewRoomName] = useState('');
   const [newRoomBook, setNewRoomBook] = useState('');
@@ -141,6 +153,59 @@ export default function App() {
   const [newGenreInput, setNewGenreInput] = useState('');
   const [showAddGenre, setShowAddGenre] = useState(false);
 
+  const getLocalStatusMap = (): Record<number, { status: ReadingStatus; progress: number }> => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
+      try {
+        const raw = window.localStorage.getItem('amigolector_book_statuses');
+        if (raw) return JSON.parse(raw);
+      } catch {
+        // ignore
+      }
+    }
+    return {};
+  };
+
+  const saveLocalStatus = (bookId: number, status: ReadingStatus, progress: number) => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
+      try {
+        const map = getLocalStatusMap();
+        map[bookId] = { status, progress };
+        window.localStorage.setItem('amigolector_book_statuses', JSON.stringify(map));
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const getLocalCustomBooks = (): UserBook[] => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
+      try {
+        const raw = window.localStorage.getItem('amigolector_custom_books');
+        if (raw) return JSON.parse(raw);
+      } catch {
+        // ignore
+      }
+    }
+    return [];
+  };
+
+  const saveLocalCustomBook = (ub: UserBook) => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
+      try {
+        const current = getLocalCustomBooks();
+        const filtered = current.filter(
+          (item) => item.book.title.toLowerCase() !== ub.book.title.toLowerCase()
+        );
+        window.localStorage.setItem(
+          'amigolector_custom_books',
+          JSON.stringify([ub, ...filtered])
+        );
+      } catch {
+        // ignore
+      }
+    }
+  };
+
   const loadAllData = useCallback(async () => {
     try {
       const [prof, feedData, booksData, friendsData, roomsData] = await Promise.all([
@@ -150,9 +215,33 @@ export default function App() {
         api.getFriends(),
         api.getRooms(),
       ]);
+      const localMap = getLocalStatusMap();
+      const customBooks = getLocalCustomBooks();
+      const serverBooks = booksData as UserBook[];
+      const extraLocal = customBooks.filter(
+        (cb) =>
+          !serverBooks.some(
+            (sb) => sb.book.title.toLowerCase() === cb.book.title.toLowerCase()
+          )
+      );
+      const mergedBooks = [...extraLocal, ...serverBooks].map((ub) => {
+        const normalizedGenre = categorizeGenreFromSubjects(
+          [ub.book.genre || ''],
+          ub.book.title,
+          ub.book.author
+        );
+        const withGenre = { ...ub, book: { ...ub.book, genre: normalizedGenre } };
+        return localMap[ub.id]
+          ? {
+              ...withGenre,
+              status: localMap[ub.id].status,
+              progress: localMap[ub.id].progress,
+            }
+          : withGenre;
+      });
       setProfile(prof);
       setFeed(feedData);
-      setBooks(booksData);
+      setBooks(mergedBooks);
       setFriends(friendsData.friends);
       setPendingRequests(friendsData.pendingRequests);
       setDiscoverUsers(friendsData.discover);
@@ -171,8 +260,94 @@ export default function App() {
   useEffect(() => {
     if (Platform.OS === 'web' && typeof document !== 'undefined') {
       document.title = 'AmigoLector';
+      if (!document.getElementById('amigolector-no-outline')) {
+        const styleEl = document.createElement('style');
+        styleEl.id = 'amigolector-no-outline';
+        styleEl.textContent =
+          'input, textarea, input:focus, textarea:focus, input:focus-visible, textarea:focus-visible { outline: none !important; box-shadow: none !important; }';
+        document.head.appendChild(styleEl);
+      }
     }
   }, [screen]);
+
+  // Habilita arrastrar con el ratón (click + drag) tanto horizontal como verticalmente en web
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+
+    let activeEl: HTMLElement | null = null;
+    let startX = 0;
+    let startY = 0;
+    let startScrollLeft = 0;
+    let startScrollTop = 0;
+    let dragged = false;
+
+    const findScrollableParent = (node: HTMLElement | null): HTMLElement | null => {
+      let cur = node;
+      while (cur && cur !== document.body) {
+        const style = window.getComputedStyle(cur);
+        const canX =
+          (style.overflowX === 'auto' || style.overflowX === 'scroll') &&
+          cur.scrollWidth > cur.clientWidth;
+        const canY =
+          (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
+          cur.scrollHeight > cur.clientHeight;
+        if (canX || canY) return cur;
+        cur = cur.parentElement;
+      }
+      return null;
+    };
+
+    const onMouseDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
+      const scroller = findScrollableParent(target);
+      if (!scroller) return;
+      activeEl = scroller;
+      startX = e.clientX;
+      startY = e.clientY;
+      startScrollLeft = scroller.scrollLeft;
+      startScrollTop = scroller.scrollTop;
+      dragged = false;
+    };
+
+    const onMouseMove = (e: MouseEvent) => {
+      if (!activeEl) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
+        dragged = true;
+      }
+      if (dragged) {
+        e.preventDefault();
+        activeEl.scrollLeft = startScrollLeft - dx;
+        activeEl.scrollTop = startScrollTop - dy;
+      }
+    };
+
+    const onMouseUp = () => {
+      activeEl = null;
+    };
+
+    const onClickCapture = (e: MouseEvent) => {
+      if (dragged) {
+        e.stopPropagation();
+        e.preventDefault();
+        dragged = false;
+      }
+    };
+
+    window.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+    window.addEventListener('click', onClickCapture, true);
+
+    return () => {
+      window.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+      window.removeEventListener('click', onClickCapture, true);
+    };
+  }, []);
 
   useEffect(() => {
     const init = async () => {
@@ -185,6 +360,41 @@ export default function App() {
         }
         await loadAllData();
         setScreen('Muro');
+
+        // Cargar catálogo desde Open Library API
+        try {
+          const olBooks = await searchOpenLibrary('literatura espanol clasicos', 8);
+          setOlResults(olBooks);
+          const currentBooks = await api.getBooks();
+          if (currentBooks.length <= 5 && olBooks.length > 0) {
+            const statuses: ReadingStatus[] = [
+              'READING',
+              'WANT_TO_READ',
+              'COMPLETED',
+              'ABANDONED',
+            ];
+            for (let i = 0; i < Math.min(4, olBooks.length); i++) {
+              const b = olBooks[i];
+              const alreadyExists = currentBooks.some(
+                (ub: UserBook) => ub.book.title.toLowerCase() === b.title.toLowerCase()
+              );
+              if (!alreadyExists) {
+                await api.addBook({
+                  title: b.title,
+                  author: b.author,
+                  genre: b.genre,
+                  pages: b.pages,
+                  coverUrl: b.coverUrl,
+                  status: statuses[i % statuses.length],
+                });
+              }
+            }
+            const refreshed = await api.getBooks();
+            setBooks(refreshed);
+          }
+        } catch (olErr) {
+          console.error('Open Library fetch warning:', olErr);
+        }
       } catch {
         setScreen('Login');
       } finally {
@@ -275,30 +485,142 @@ export default function App() {
     }
   };
 
+  const handleSearchOpenLibrary = async (q?: string) => {
+    try {
+      setOlLoading(true);
+      setShowOlDropdown(true);
+      const found = await searchOpenLibrary(q ?? olSearchQuery, 8);
+      setOlResults(found);
+      if (found.length > 0) {
+        setNewBookTitle(found[0].title);
+        setNewBookAuthor(found[0].author);
+        setNewBookGenre(found[0].subject || found[0].genre);
+        setNewBookPages(String(found[0].pages));
+        setNewBookCover(found[0].coverUrl);
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setOlLoading(false);
+    }
+  };
+
   const handleAddBook = async () => {
-    if (!newBookTitle.trim() || !newBookAuthor.trim()) return;
-    await api.addBook({
-      title: newBookTitle.trim(),
-      author: newBookAuthor.trim(),
-      pages: Number(newBookPages) || 250,
-      status: 'READING',
-    });
+    let title = newBookTitle.trim();
+    let author = newBookAuthor.trim();
+    let genre = newBookGenre.trim() || 'Ficción Literaria';
+    let pages = Number(newBookPages) || 320;
+    let coverUrl =
+      newBookCover || 'https://covers.openlibrary.org/b/id/10521270-M.jpg';
+
+    if ((!title || !author) && olSearchQuery.trim()) {
+      const matches = await searchOpenLibrary(olSearchQuery.trim(), 1);
+      if (matches.length > 0) {
+        title = title || matches[0].title;
+        author = author || matches[0].author;
+        genre = matches[0].genre || genre;
+        pages = matches[0].pages || pages;
+        coverUrl = matches[0].coverUrl || coverUrl;
+      } else {
+        title = title || olSearchQuery.trim();
+        author = author || 'Autor Open Library';
+      }
+    }
+
+    if (!title) return;
+    if (!author) author = 'Autor Open Library';
+
+    const initialProgress =
+      newBookStatus === 'COMPLETED'
+        ? 100
+        : newBookStatus === 'READING'
+        ? 45
+        : newBookStatus === 'ABANDONED'
+        ? 34
+        : 0;
+
+    const optimisticId = Date.now();
+    const optimisticUserBook: UserBook = {
+      id: optimisticId,
+      userId: profile?.id || 1,
+      bookId: optimisticId,
+      status: newBookStatus,
+      progress: initialProgress,
+      rating: newBookStatus === 'COMPLETED' ? 5 : 0,
+      book: {
+        id: optimisticId,
+        title,
+        author,
+        genre,
+        pages,
+        coverUrl,
+      },
+    };
+
+    saveLocalCustomBook(optimisticUserBook);
+    saveLocalStatus(optimisticId, newBookStatus, initialProgress);
+    setBooks((prev) => [optimisticUserBook, ...prev]);
+
+    try {
+      const created = await api.addBook({
+        title,
+        author,
+        genre,
+        pages,
+        coverUrl,
+        status: newBookStatus === 'ABANDONED' ? 'WANT_TO_READ' : newBookStatus,
+      });
+      if (created?.id) {
+        saveLocalStatus(created.id, newBookStatus, initialProgress);
+      }
+    } catch {
+      // Guardado localmente en localStorage y estado
+    }
+
     setNewBookTitle('');
     setNewBookAuthor('');
+    setNewBookGenre('');
+    setNewBookCover('');
+    setOlSearchQuery('');
+    setShowOlDropdown(false);
+    setNewBookStatus('READING');
     setShowAddBookModal(false);
     await loadAllData();
   };
 
+  const handleSetBookStatus = async (ub: UserBook, nextStatus: ReadingStatus) => {
+    const nextProgress =
+      nextStatus === 'COMPLETED'
+        ? 100
+        : nextStatus === 'READING'
+        ? ub.progress > 0 && ub.progress < 100
+          ? ub.progress
+          : 68
+        : nextStatus === 'ABANDONED'
+        ? ub.progress > 0 && ub.progress < 100
+          ? ub.progress
+          : 34
+        : 0;
+
+    saveLocalStatus(ub.id, nextStatus, nextProgress);
+    saveLocalCustomBook({ ...ub, status: nextStatus, progress: nextProgress });
+    setBooks((prev) =>
+      prev.map((item) =>
+        item.id === ub.id ? { ...item, status: nextStatus, progress: nextProgress } : item
+      )
+    );
+
+    try {
+      await api.updateBook(ub.id, { status: nextStatus, progress: nextProgress });
+    } catch {
+      // Si el proceso de backend aún no se ha reiniciado con el nuevo schema, se conserva el estado localmente
+    }
+  };
+
   const handleCycleBookStatus = async (ub: UserBook) => {
-    const nextStatus: ReadingStatus =
-      ub.status === 'WANT_TO_READ'
-        ? 'READING'
-        : ub.status === 'READING'
-        ? 'COMPLETED'
-        : 'WANT_TO_READ';
-    const nextProgress = nextStatus === 'COMPLETED' ? 100 : nextStatus === 'READING' ? 68 : 0;
-    await api.updateBook(ub.id, { status: nextStatus, progress: nextProgress });
-    await loadAllData();
+    const order: ReadingStatus[] = ['READING', 'WANT_TO_READ', 'COMPLETED', 'ABANDONED'];
+    const nextStatus = order[(order.indexOf(ub.status) + 1) % order.length];
+    await handleSetBookStatus(ub, nextStatus);
   };
 
   const handleCreateRoom = async () => {
@@ -798,6 +1120,7 @@ export default function App() {
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 style={{ marginTop: 14 }}
+                contentContainerStyle={{ paddingRight: 28 }}
               >
                 {(
                   [
@@ -805,6 +1128,7 @@ export default function App() {
                     ['READING', 'Leyendo'],
                     ['WANT_TO_READ', 'Por Leer'],
                     ['COMPLETED', 'Leídos'],
+                    ['ABANDONED', 'Abandonados'],
                   ] as const
                 ).map(([key, label]) => {
                   const active = bookFilter === key;
@@ -843,7 +1167,13 @@ export default function App() {
                       <Image source={{ uri: ub.book.coverUrl }} style={styles.bookCardCoverLg} />
                       <View style={{ flex: 1, marginLeft: 16 }}>
                         <Text style={styles.bookCardSerifTitle}>{ub.book.title}</Text>
-                        <Text style={styles.bookCardAuthor}>{ub.book.author}</Text>
+                        <Text style={styles.bookCardAuthor}>Autor: {ub.book.author}</Text>
+                        <Text style={[styles.bookPagesMeta, { marginTop: 3, color: colors.primary }]}>
+                          Género: {ub.book.genre || 'Ficción Literaria'}
+                        </Text>
+                        <Text style={[styles.bookPagesMeta, { marginTop: 2 }]}>
+                          Páginas: {ub.book.pages} págs
+                        </Text>
 
                         <View style={styles.bookStatusMetaRow}>
                           <TouchableOpacity
@@ -854,6 +1184,7 @@ export default function App() {
                               ub.status === 'WANT_TO_READ' && {
                                 backgroundColor: colors.surfaceSecondary,
                               },
+                              ub.status === 'ABANDONED' && { backgroundColor: '#8B5E58' },
                             ]}
                             onPress={() => handleCycleBookStatus(ub)}
                           >
@@ -863,28 +1194,33 @@ export default function App() {
                                 ub.status === 'WANT_TO_READ' && { color: colors.ink },
                               ]}
                             >
+                              Estado:{' '}
                               {ub.status === 'READING'
                                 ? 'Leyendo'
                                 : ub.status === 'COMPLETED'
-                                ? 'Leído'
-                                : 'Por Leer'}
+                                ? 'Leídos'
+                                : ub.status === 'ABANDONED'
+                                ? 'Abandonados'
+                                : 'Por leer'}
                             </Text>
                           </TouchableOpacity>
 
-                          {ub.status === 'READING' && (
+                          {(ub.status === 'READING' || ub.status === 'ABANDONED') && (
                             <Text style={styles.bookPagesMeta}>
-                              {ub.progress}% <Text style={{ color: colors.primary }}>•</Text>{' '}
-                              {currentPages}/{ub.book.pages} págs
+                              {ub.progress}% ({currentPages}/{ub.book.pages})
                             </Text>
-                          )}
-                          {ub.status === 'WANT_TO_READ' && (
-                            <Text style={styles.bookPagesMeta}>{ub.book.pages} págs</Text>
                           )}
                         </View>
 
-                        {ub.status === 'READING' && (
+                        {(ub.status === 'READING' || ub.status === 'ABANDONED') && (
                           <View style={styles.progressTrack}>
-                            <View style={[styles.progressFill, { width: `${ub.progress}%` }]} />
+                            <View
+                              style={[
+                                styles.progressFill,
+                                { width: `${ub.progress}%` },
+                                ub.status === 'ABANDONED' && { backgroundColor: '#8B5E58' },
+                              ]}
+                            />
                           </View>
                         )}
 
@@ -894,6 +1230,45 @@ export default function App() {
                             <Text style={styles.bookPagesMeta}> 5 reseñas</Text>
                           </View>
                         )}
+
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+                          {(
+                            [
+                              ['READING', 'Leyendo'],
+                              ['WANT_TO_READ', 'Por Leer'],
+                              ['COMPLETED', 'Leídos'],
+                              ['ABANDONED', 'Abandonados'],
+                            ] as const
+                          ).map(([stKey, stLabel]) => {
+                            const isCurrent = ub.status === stKey;
+                            return (
+                              <TouchableOpacity
+                                key={stKey}
+                                onPress={() => handleSetBookStatus(ub, stKey)}
+                                style={{
+                                  paddingHorizontal: 8,
+                                  paddingVertical: 3,
+                                  borderRadius: 999,
+                                  borderWidth: 1,
+                                  borderColor: isCurrent ? colors.primary : colors.border,
+                                  backgroundColor: isCurrent
+                                    ? colors.primarySoft
+                                    : colors.background,
+                                }}
+                              >
+                                <Text
+                                  style={{
+                                    fontSize: 11,
+                                    fontWeight: isCurrent ? '700' : '500',
+                                    color: isCurrent ? colors.primary : colors.muted,
+                                  }}
+                                >
+                                  {stLabel}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </View>
                       </View>
                     </View>
                   );
@@ -1828,11 +2203,146 @@ export default function App() {
           </View>
         </Modal>
 
-        {/* MODAL AÑADIR LIBRO */}
+        {/* MODAL AÑADIR LIBRO (CON BUSCADOR OPEN LIBRARY API) */}
         <Modal visible={showAddBookModal} transparent animationType="fade">
           <View style={styles.modalOverlay}>
-            <View style={styles.modalCard}>
-              <Text style={styles.subScreenSerifTitle}>Añadir Libro a mi Biblioteca</Text>
+            <View style={[styles.modalCard, { maxHeight: '88%' }]}>
+              <Text style={styles.subScreenSerifTitle}>Añadir desde Open Library API</Text>
+
+              <View style={[styles.whiteSearchPill, { marginTop: 10 }]}>
+                <Icon name="search" size={16} color={colors.muted} />
+                <TextInput
+                  style={styles.searchPillInput}
+                  value={olSearchQuery}
+                  onChangeText={setOlSearchQuery}
+                  onSubmitEditing={() => handleSearchOpenLibrary()}
+                  placeholder="Buscar en Open Library (ej. Borges, Dune...)"
+                  placeholderTextColor={colors.placeholder}
+                />
+                <TouchableOpacity
+                  style={styles.terracottaPillBtnSm}
+                  onPress={() => handleSearchOpenLibrary()}
+                >
+                  <Text style={styles.terracottaPillBtnText}>
+                    {olLoading ? '...' : 'Buscar'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {showOlDropdown && (
+                <View
+                  style={{
+                    marginTop: 6,
+                    backgroundColor: colors.surface,
+                    borderWidth: 1,
+                    borderColor: '#D8CFC2',
+                    borderRadius: 12,
+                    maxHeight: 220,
+                    overflow: 'hidden',
+                    shadowColor: '#000',
+                    shadowOpacity: 0.12,
+                    shadowRadius: 10,
+                    elevation: 5,
+                  }}
+                >
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      paddingHorizontal: 12,
+                      paddingVertical: 8,
+                      backgroundColor: colors.surfaceSecondary,
+                      borderBottomWidth: 1,
+                      borderBottomColor: colors.border,
+                    }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: colors.ink }}>
+                      {olLoading
+                        ? 'Buscando en Open Library API...'
+                        : `Sugerencias encontradas (${olResults.length})`}
+                    </Text>
+                    <TouchableOpacity onPress={() => setShowOlDropdown(false)}>
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: colors.muted }}>
+                        ✕
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <ScrollView style={{ maxHeight: 180 }} nestedScrollEnabled>
+                    {olResults.map((ol) => (
+                      <TouchableOpacity
+                        key={ol.key}
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          paddingHorizontal: 12,
+                          paddingVertical: 10,
+                          borderBottomWidth: 1,
+                          borderBottomColor: colors.border,
+                        }}
+                        onPress={() => {
+                          setNewBookTitle(ol.title);
+                          setNewBookAuthor(ol.author);
+                          setNewBookGenre(ol.subject || ol.genre);
+                          setNewBookPages(String(ol.pages));
+                          setNewBookCover(ol.coverUrl);
+                          setShowOlDropdown(false);
+                        }}
+                      >
+                        <Image
+                          source={{ uri: ol.coverUrl }}
+                          style={{
+                            width: 36,
+                            height: 52,
+                            borderRadius: 4,
+                            backgroundColor: colors.surfaceSecondary,
+                          }}
+                        />
+                        <View style={{ flex: 1, marginLeft: 10 }}>
+                          <Text
+                            style={{ fontSize: 13, fontWeight: '700', color: colors.ink }}
+                            numberOfLines={1}
+                          >
+                            {ol.title}
+                          </Text>
+                          <Text
+                            style={{ fontSize: 12, color: colors.inkSoft, marginTop: 1 }}
+                            numberOfLines={1}
+                          >
+                            {ol.author}
+                          </Text>
+                          <Text
+                            style={{ fontSize: 11, color: colors.primary, marginTop: 2 }}
+                            numberOfLines={1}
+                          >
+                            {ol.genre} • {ol.pages} págs
+                          </Text>
+                        </View>
+                        <View
+                          style={{
+                            backgroundColor: colors.primarySoft,
+                            paddingHorizontal: 10,
+                            paddingVertical: 5,
+                            borderRadius: 999,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 11,
+                              fontWeight: '700',
+                              color: colors.primary,
+                            }}
+                          >
+                            Elegir
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                </View>
+              )}
+
               <Text style={styles.authFieldLabel}>Título del libro</Text>
               <TextInput
                 style={styles.authInputWhite}
@@ -1847,13 +2357,60 @@ export default function App() {
                 onChangeText={setNewBookAuthor}
                 placeholder="Ej. Gabriel García Márquez"
               />
-              <Text style={styles.authFieldLabel}>Páginas</Text>
-              <TextInput
-                style={styles.authInputWhite}
-                value={newBookPages}
-                onChangeText={setNewBookPages}
-                keyboardType="numeric"
-              />
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.authFieldLabel}>Género</Text>
+                  <TextInput
+                    style={styles.authInputWhite}
+                    value={newBookGenre}
+                    onChangeText={setNewBookGenre}
+                    placeholder="Ej. Fantasía / Novela"
+                  />
+                </View>
+                <View style={{ width: 100 }}>
+                  <Text style={styles.authFieldLabel}>Páginas</Text>
+                  <TextInput
+                    style={styles.authInputWhite}
+                    value={newBookPages}
+                    onChangeText={setNewBookPages}
+                    keyboardType="numeric"
+                  />
+                </View>
+              </View>
+              <Text style={styles.authFieldLabel}>Estado del libro</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {(
+                  [
+                    ['READING', 'Leyendo'],
+                    ['WANT_TO_READ', 'Por Leer'],
+                    ['COMPLETED', 'Leídos'],
+                    ['ABANDONED', 'Abandonados'],
+                  ] as const
+                ).map(([stKey, stLabel]) => {
+                  const selected = newBookStatus === stKey;
+                  return (
+                    <TouchableOpacity
+                      key={stKey}
+                      style={[
+                        styles.filterTabPill,
+                        selected && styles.filterTabPillActive,
+                        { marginRight: 0, paddingHorizontal: 12, paddingVertical: 6 },
+                      ]}
+                      onPress={() => setNewBookStatus(stKey)}
+                    >
+                      <Text
+                        style={[
+                          styles.filterTabPillText,
+                          selected && styles.filterTabPillTextActive,
+                          { fontSize: 12 },
+                        ]}
+                      >
+                        {stLabel}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
               <View style={styles.modalActionsRow}>
                 <TouchableOpacity
                   style={[styles.secondaryBtn, styles.modalHalfBtn]}
@@ -1959,6 +2516,7 @@ export default function App() {
 const styles = StyleSheet.create({
   outerShell: {
     flex: 1,
+    ...(Platform.OS === 'web' ? ({ height: '100vh' } as any) : {}),
     backgroundColor: Platform.OS === 'web' ? '#EDE6DA' : colors.background,
     alignItems: 'center',
   },
@@ -1970,6 +2528,7 @@ const styles = StyleSheet.create({
     borderLeftWidth: Platform.OS === 'web' ? 1 : 0,
     borderRightWidth: Platform.OS === 'web' ? 1 : 0,
     borderColor: colors.border,
+    overflow: 'hidden',
   },
   centerBox: {
     justifyContent: 'center',

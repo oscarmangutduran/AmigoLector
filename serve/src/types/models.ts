@@ -1,4 +1,4 @@
-export type ReadingStatus = 'WANT_TO_READ' | 'READING' | 'COMPLETED';
+export type ReadingStatus = 'WANT_TO_READ' | 'READING' | 'COMPLETED' | 'ABANDONED';
 
 export interface User {
   id: number;
@@ -18,6 +18,7 @@ export interface Book {
   id: number;
   title: string;
   author: string;
+  genre: string;
   coverUrl: string;
   pages: number;
   description?: string;

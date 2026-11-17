@@ -257,6 +257,11 @@ export default function App() {
   const [chatListSearch, setChatListSearch] = useState('');
   const [showAttachTray, setShowAttachTray] = useState(false);
   const [localChatsByFriend, setLocalChatsByFriend] = useState<Record<number, DirectMessage[]>>({});
+  const [unreadChatsCount, setUnreadChatsCount] = useState(0);
+  const [unreadByFriend, setUnreadByFriend] = useState<Record<number, number>>({});
+  const [lastMessageByFriend, setLastMessageByFriend] = useState<
+    Record<number, { content: string; createdAt: string }>
+  >({});
 
   // Create Post states
   const [postCaption, setPostCaption] = useState('');
@@ -353,12 +358,17 @@ export default function App() {
 
   const loadAllData = useCallback(async () => {
     try {
-      const [prof, feedData, booksData, friendsData, roomsData] = await Promise.all([
+      const [prof, feedData, booksData, friendsData, roomsData, unreadData] = await Promise.all([
         api.getProfile(),
         api.getFeed(),
         api.getBooks(),
         api.getFriends(),
         api.getRooms(),
+        api.getChatUnread().catch(() => ({
+          unreadChatsCount: 0,
+          unreadByFriend: {},
+          lastMessageByFriend: {},
+        })),
       ]);
       const localMap = getLocalStatusMap(prof?.id);
       const customBooks = getLocalCustomBooks(prof?.id);
@@ -393,11 +403,12 @@ export default function App() {
       setPendingRequests(friendsData.pendingRequests || []);
       setDiscoverUsers(serverDiscover);
       setRooms(roomsData || []);
+      setUnreadChatsCount(unreadData.unreadChatsCount || 0);
+      setUnreadByFriend(unreadData.unreadByFriend || {});
+      setLastMessageByFriend(unreadData.lastMessageByFriend || {});
       if (serverFriends.length > 0) {
         const firstFriend = serverFriends[0];
         setActiveFriend((prev) => prev || firstFriend);
-        const initialChat = await api.getChat(firstFriend.id);
-        setChatMessages((prev) => (prev.length > 0 ? prev : initialChat));
       } else {
         setActiveFriend(null);
         setChatMessages([]);
@@ -560,6 +571,21 @@ export default function App() {
     };
     init();
   }, [loadAllData]);
+
+  useEffect(() => {
+    if (!profile) return;
+    const timer = setInterval(async () => {
+      try {
+        const unreadData = await api.getChatUnread();
+        setUnreadChatsCount(unreadData.unreadChatsCount || 0);
+        setUnreadByFriend(unreadData.unreadByFriend || {});
+        setLastMessageByFriend(unreadData.lastMessageByFriend || {});
+      } catch {
+        // ignore polling error
+      }
+    }, 8000);
+    return () => clearInterval(timer);
+  }, [profile]);
 
   const handleLogin = async () => {
     try {
@@ -953,24 +979,14 @@ export default function App() {
   };
 
   const handleAddFriendByUser = async (targetUser: FriendUser) => {
-    setFriends((prev) =>
-      prev.some((f) => f.username.toLowerCase() === targetUser.username.toLowerCase())
-        ? prev
-        : [targetUser, ...prev]
-    );
     setDiscoverUsers((prev) =>
       prev.filter((u) => u.username.toLowerCase() !== targetUser.username.toLowerCase())
-    );
-    setPendingRequests((prev) =>
-      prev.filter(
-        (r) => r.fromUser.username.toLowerCase() !== targetUser.username.toLowerCase()
-      )
     );
     setFriendSearch('');
     try {
       await api.sendFriendRequest(targetUser.id);
     } catch {
-      // Añadido en estado local
+      // Solicitud enviada
     }
   };
 
@@ -1032,6 +1048,13 @@ export default function App() {
     setActiveFriend(friend);
     setChatViewMode('CONVERSATION');
     setShowAttachTray(false);
+    setUnreadByFriend((prev) => {
+      if (!prev[friend.id]) return prev;
+      const next = { ...prev };
+      delete next[friend.id];
+      setUnreadChatsCount(Object.keys(next).length);
+      return next;
+    });
     const localExtra = localChatsByFriend[friend.id] || [];
     try {
       const msgs = await api.getChat(friend.id);
@@ -1068,29 +1091,16 @@ export default function App() {
           ? `📎 Archivo: ${extra.fileAttachment.name}`
           : '');
 
-    if (extra?.imageUrl || extra?.fileAttachment) {
-      const msg: DirectMessage = {
-        id: Date.now(),
-        senderId: profile?.id || 1,
-        receiverId: activeFriend.id,
-        content: textContent,
-        imageUrl: extra.imageUrl,
-        fileAttachment: extra.fileAttachment,
-        createdAt: new Date().toISOString(),
-      };
-      appendMessageToActiveChat(msg);
-      setChatInput('');
-      setShowAttachTray(false);
-      return;
-    }
-
     try {
       await api.sendChat(activeFriend.id, {
         content: textContent,
         roomId: extra?.roomId,
         bookId: extra?.bookId,
+        imageUrl: extra?.imageUrl,
+        fileAttachment: extra?.fileAttachment,
       });
       setChatInput('');
+      setShowAttachTray(false);
       const msgs = await api.getChat(activeFriend.id);
       const localExtra = localChatsByFriend[activeFriend.id] || [];
       setChatMessages([...msgs, ...localExtra]);
@@ -1100,9 +1110,12 @@ export default function App() {
         senderId: profile?.id || 1,
         receiverId: activeFriend.id,
         content: textContent,
+        imageUrl: extra?.imageUrl,
+        fileAttachment: extra?.fileAttachment,
         createdAt: new Date().toISOString(),
       });
       setChatInput('');
+      setShowAttachTray(false);
     }
   };
 
@@ -1212,18 +1225,6 @@ export default function App() {
                     </TouchableOpacity>
                   </View>
 
-                  <TouchableOpacity
-                    style={{ alignSelf: 'flex-end', marginTop: 8 }}
-                    onPress={() => {
-                      setForgotEmail(email);
-                      setForgotStep('EMAIL');
-                      setForgotErrorMsg(null);
-                      setForgotStatusMsg(null);
-                      setShowForgotModal(true);
-                    }}
-                  >
-                    <Text style={styles.forgotText}>¿Olvidaste tu contraseña?</Text>
-                  </TouchableOpacity>
                   <View style={styles.loginOptionsRow}>
                     <TouchableOpacity
                       style={styles.rememberRow}
@@ -2091,60 +2092,77 @@ export default function App() {
                 </View>
 
                 <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
-                  {pendingRequests.length > 0 && friendTab !== 'DISCOVER' && (
+                  {friendTab === 'REQUESTS' && (
                     <>
                       <Text style={styles.subSectionTitle}>
                         Solicitudes Pendientes{' '}
                         <Text style={{ color: colors.sage }}>({pendingRequests.length})</Text>
                       </Text>
-                      {pendingRequests.map((req) => (
-                        <View key={req.id} style={styles.friendCardBox}>
-                          <Image
-                            source={{ uri: req.fromUser.profilePhoto }}
-                            style={styles.avatarLgSm}
-                          />
-                          <View style={{ flex: 1, marginLeft: 14 }}>
-                            <Text style={styles.friendNameText}>{req.fromUser.name}</Text>
-                            <Text style={{ fontSize: 12, color: colors.primary, fontWeight: '600' }}>
-                              @{req.fromUser.username}
-                            </Text>
-                            <Text style={styles.friendSubText}>4 libros en común</Text>
-                          </View>
-                          <View style={{ gap: 6 }}>
-                            <TouchableOpacity
-                              style={styles.acceptPillBtn}
-                              onPress={async () => {
-                                await handleAddFriendByUser(req.fromUser);
-                                setPendingRequests((prev) => prev.filter((r) => r.id !== req.id));
-                                try {
-                                  await api.respondFriendRequest(req.id, true);
-                                } catch {
-                                  // ignore
-                                }
-                              }}
-                            >
-                              <Text style={styles.acceptPillBtnText}>Aceptar</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                              style={styles.rejectPillBtn}
-                              onPress={async () => {
-                                setPendingRequests((prev) => prev.filter((r) => r.id !== req.id));
-                                try {
-                                  await api.respondFriendRequest(req.id, false);
-                                } catch {
-                                  // ignore
-                                }
-                              }}
-                            >
-                              <Text style={styles.rejectPillBtnText}>Rechazar</Text>
-                            </TouchableOpacity>
-                          </View>
+                      {pendingRequests.length === 0 ? (
+                        <View style={{ alignItems: 'center', paddingVertical: 48 }}>
+                          <Text style={styles.mutedText}>
+                            No tienes solicitudes de amistad pendientes.
+                          </Text>
                         </View>
-                      ))}
+                      ) : (
+                        pendingRequests.map((req) => (
+                          <View key={req.id} style={styles.friendCardBox}>
+                            <Image
+                              source={{ uri: req.fromUser.profilePhoto }}
+                              style={styles.avatarLgSm}
+                            />
+                            <View style={{ flex: 1, marginLeft: 14 }}>
+                              <Text style={styles.friendNameText}>{req.fromUser.name}</Text>
+                              <Text style={{ fontSize: 12, color: colors.primary, fontWeight: '600' }}>
+                                @{req.fromUser.username}
+                              </Text>
+                              <Text style={styles.friendSubText}>Quiere ser tu amigo</Text>
+                            </View>
+                            <View style={styles.requestIconActionsRow}>
+                              <TouchableOpacity
+                                style={styles.acceptCircleBtn}
+                                accessibilityLabel="Aceptar"
+                                onPress={async () => {
+                                  setFriends((prev) =>
+                                    prev.some((f) => f.id === req.fromUser.id)
+                                      ? prev
+                                      : [req.fromUser, ...prev]
+                                  );
+                                  setDiscoverUsers((prev) =>
+                                    prev.filter((u) => u.id !== req.fromUser.id)
+                                  );
+                                  setPendingRequests((prev) => prev.filter((r) => r.id !== req.id));
+                                  try {
+                                    await api.respondFriendRequest(req.id, true);
+                                  } catch {
+                                    // ignore
+                                  }
+                                }}
+                              >
+                                <Icon name="check" size={18} color={colors.white} />
+                              </TouchableOpacity>
+                              <TouchableOpacity
+                                style={styles.ignoreCircleBtn}
+                                accessibilityLabel="Ignorar"
+                                onPress={async () => {
+                                  setPendingRequests((prev) => prev.filter((r) => r.id !== req.id));
+                                  try {
+                                    await api.respondFriendRequest(req.id, false);
+                                  } catch {
+                                    // ignore
+                                  }
+                                }}
+                              >
+                                <Icon name="close" size={18} color={colors.danger} />
+                              </TouchableOpacity>
+                            </View>
+                          </View>
+                        ))
+                      )}
                     </>
                   )}
 
-                  {friendTab !== 'DISCOVER' &&
+                  {friendTab === 'FRIENDS' &&
                     friends
                       .filter((f) => {
                         const clean = friendSearch.trim().replace(/^@/, '').toLowerCase();
@@ -2687,21 +2705,19 @@ export default function App() {
                             (u.name.toLowerCase().includes(chatListSearch.toLowerCase()) ||
                               u.username.toLowerCase().includes(chatListSearch.toLowerCase()))
                         )
-                        .map((contact, idx) => {
-                          const sampleTimes = ['15:30', '15:07', '15:06', '10:00', '09:45'];
-                          const sampleUnread = [2, 5, 0, 0, 2];
-                          const samplePreviews = [
-                            '¡Sí! Te invito a comentarlo en la sala de lectura...',
-                            '¿Qué te pareció el capítulo 4 de Cien años de soledad?',
-                            'Te envié el archivo con las notas del club de lectura.',
-                            'Acabo de empezar Ficciones de Borges.',
-                            '¡Nos vemos mañana en la tertulia literaria!',
-                          ];
+                        .map((contact) => {
                           const lastLocal = (localChatsByFriend[contact.id] || []).slice(-1)[0];
+                          const lastServer = lastMessageByFriend[contact.id];
                           const previewText = lastLocal
                             ? lastLocal.content
-                            : samplePreviews[idx % samplePreviews.length];
-                          const unreadCount = sampleUnread[idx % sampleUnread.length];
+                            : lastServer?.content || 'Toca para iniciar conversación';
+                          const timeLabel = lastServer?.createdAt
+                            ? new Date(lastServer.createdAt).toLocaleTimeString('es-ES', {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })
+                            : '';
+                          const unreadCount = unreadByFriend[contact.id] || 0;
 
                           return (
                             <TouchableOpacity
@@ -2733,9 +2749,11 @@ export default function App() {
                                 </Text>
                               </View>
                               <View style={{ alignItems: 'flex-end', gap: 5 }}>
-                                <Text style={{ fontSize: 11, color: colors.muted }}>
-                                  {sampleTimes[idx % sampleTimes.length]}
-                                </Text>
+                                {timeLabel ? (
+                                  <Text style={{ fontSize: 11, color: colors.muted }}>
+                                    {timeLabel}
+                                  </Text>
+                                ) : null}
                                 {unreadCount > 0 ? (
                                   <View
                                     style={{
@@ -3441,12 +3459,43 @@ export default function App() {
                         setScreen(tabName);
                       }}
                     >
-                      <Icon
-                        name={iconName}
-                        size={22}
-                        color={active ? colors.primary : colors.ink}
-                        filled={active}
-                      />
+                      <View style={{ position: 'relative' }}>
+                        <Icon
+                          name={iconName}
+                          size={22}
+                          color={active ? colors.primary : colors.ink}
+                          filled={active}
+                        />
+                        {tabName === 'Chat' && unreadChatsCount > 0 ? (
+                          <View
+                            style={{
+                              position: 'absolute',
+                              top: -5,
+                              right: -9,
+                              minWidth: 17,
+                              height: 17,
+                              borderRadius: 9,
+                              backgroundColor: '#C84B31',
+                              justifyContent: 'center',
+                              alignItems: 'center',
+                              paddingHorizontal: 4,
+                              borderWidth: 1.5,
+                              borderColor: colors.white,
+                            }}
+                          >
+                            <Text
+                              style={{
+                                color: colors.white,
+                                fontSize: 10,
+                                fontWeight: '800',
+                                lineHeight: 12,
+                              }}
+                            >
+                              {unreadChatsCount > 99 ? '99+' : unreadChatsCount}
+                            </Text>
+                          </View>
+                        ) : null}
+                      </View>
                       <Text style={[styles.navLabel, active && styles.navLabelActive]}>{label}</Text>
                     </TouchableOpacity>
                   );
@@ -4630,6 +4679,29 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.inkSoft,
     marginTop: 2,
+  },
+  requestIconActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  acceptCircleBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: colors.sage,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ignoreCircleBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#FDECEC',
+    borderWidth: 1,
+    borderColor: '#F5C2C2',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   acceptPillBtn: {
     backgroundColor: '#B84E27',

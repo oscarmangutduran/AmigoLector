@@ -682,8 +682,20 @@ export const getFriendsData = async (req: AuthRequest, res: Response, next: Next
         };
       });
 
+    const pendingUserIds = store.db.friendRequests
+      .filter(
+        (fr) =>
+          fr.status === 'PENDING' && (fr.fromUserId === userId || fr.toUserId === userId)
+      )
+      .map((fr) => (fr.fromUserId === userId ? fr.toUserId : fr.fromUserId));
+
     const discover = allDbUsers
-      .filter((u) => u.id !== userId && !friendIds.includes(u.id))
+      .filter(
+        (u) =>
+          u.id !== userId &&
+          !friendIds.includes(u.id) &&
+          !pendingUserIds.includes(u.id)
+      )
       .map(serializeDbUser);
 
     res.json({ success: true, data: { friends, pendingRequests, discover } });
@@ -708,19 +720,32 @@ export const respondFriendRequest = (req: AuthRequest, res: Response): void => {
 export const sendFriendRequest = (req: AuthRequest, res: Response): void => {
   const userId = req.userId!;
   const toUserId = Number(req.body.toUserId);
+  if (!toUserId || toUserId === userId) {
+    res.status(400).json({ success: false, error: 'Usuario destino inválido' });
+    return;
+  }
+
   const existing = store.db.friendRequests.find(
     (fr) =>
       (fr.fromUserId === userId && fr.toUserId === toUserId) ||
       (fr.fromUserId === toUserId && fr.toUserId === userId)
   );
+
   if (existing) {
-    existing.status = 'ACCEPTED';
+    if (existing.status === 'PENDING' && existing.fromUserId === toUserId) {
+      existing.status = 'ACCEPTED';
+    } else if (existing.status === 'REJECTED') {
+      existing.fromUserId = userId;
+      existing.toUserId = toUserId;
+      existing.status = 'PENDING';
+      existing.createdAt = new Date().toISOString();
+    }
   } else {
     store.db.friendRequests.push({
       id: Math.max(0, ...store.db.friendRequests.map((f) => f.id)) + 1,
       fromUserId: userId,
       toUserId,
-      status: 'ACCEPTED',
+      status: 'PENDING',
       createdAt: new Date().toISOString(),
     });
   }
@@ -813,24 +838,58 @@ export const postRoomMessage = async (req: AuthRequest, res: Response, next: Nex
   }
 };
 
+export const getUnreadChatsSummary = (req: AuthRequest, res: Response): void => {
+  const userId = req.userId!;
+  const unreadByFriend: Record<number, number> = {};
+  const lastMessageByFriend: Record<number, { content: string; createdAt: string }> = {};
+
+  for (const m of store.db.directMessages) {
+    if (m.senderId !== userId && m.receiverId !== userId) continue;
+    const otherId = m.senderId === userId ? m.receiverId : m.senderId;
+    lastMessageByFriend[otherId] = {
+      content: m.content,
+      createdAt: m.createdAt,
+    };
+    if (m.receiverId === userId && m.read === false) {
+      unreadByFriend[otherId] = (unreadByFriend[otherId] || 0) + 1;
+    }
+  }
+
+  const unreadChatsCount = Object.keys(unreadByFriend).length;
+  res.json({
+    success: true,
+    data: { unreadChatsCount, unreadByFriend, lastMessageByFriend },
+  });
+};
+
 export const getChatMessages = (req: AuthRequest, res: Response): void => {
   const userId = req.userId!;
   const friendId = Number(req.params.friendId);
+  let changed = false;
   const messages = store.db.directMessages.filter(
     (m) =>
       (m.senderId === userId && m.receiverId === friendId) ||
       (m.senderId === friendId && m.receiverId === userId)
   );
+  for (const m of messages) {
+    if (m.senderId === friendId && m.receiverId === userId && m.read === false) {
+      m.read = true;
+      changed = true;
+    }
+  }
+  if (changed) store.save();
   res.json({ success: true, data: messages });
 };
 
 export const sendChatMessage = (req: AuthRequest, res: Response): void => {
   const userId = req.userId!;
   const friendId = Number(req.params.friendId);
-  const { content, roomId, bookId } = req.body as {
+  const { content, roomId, bookId, imageUrl, fileAttachment } = req.body as {
     content?: string;
     roomId?: number;
     bookId?: number;
+    imageUrl?: string;
+    fileAttachment?: { name: string; size: string; dataUrl?: string };
   };
 
   const room = roomId ? store.db.rooms.find((r) => r.id === roomId) : undefined;
@@ -840,7 +899,20 @@ export const sendChatMessage = (req: AuthRequest, res: Response): void => {
     id: Date.now(),
     senderId: userId,
     receiverId: friendId,
-    content: content?.trim() || (room ? `Te invito a unirte a la sala "${room.name}"` : `Te recomiendo leer "${book?.title}"`),
+    read: false,
+    content:
+      content?.trim() ||
+      (room
+        ? `Te invito a unirte a la sala "${room.name}"`
+        : book
+          ? `Te recomiendo leer "${book.title}"`
+          : imageUrl
+            ? '📷 Imagen adjunta'
+            : fileAttachment
+              ? `📎 Archivo: ${fileAttachment.name}`
+              : ''),
+    ...(imageUrl && { imageUrl }),
+    ...(fileAttachment && { fileAttachment }),
     ...(room && {
       roomInvite: {
         roomId: room.id,

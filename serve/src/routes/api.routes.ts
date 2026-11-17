@@ -23,6 +23,7 @@ import {
   getRooms,
   createRoom,
   postRoomMessage,
+  getUnreadChatsSummary,
   getChatMessages,
   sendChatMessage,
 } from '../controllers/api.controller';
@@ -64,6 +65,7 @@ router.post('/rooms', authenticate, createRoom);
 router.post('/rooms/:roomId/messages', authenticate, postRoomMessage);
 
 // Chat e invitaciones internas
+router.get('/chat/unread', authenticate, getUnreadChatsSummary);
 router.get('/chat/:friendId', authenticate, getChatMessages);
 router.post('/chat/:friendId', authenticate, sendChatMessage);
 

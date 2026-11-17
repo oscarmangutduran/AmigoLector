@@ -13,6 +13,7 @@ export type IconName =
   | 'layers'
   | 'crop'
   | 'check'
+  | 'close'
   | 'plus'
   | 'send'
   | 'gear'
@@ -241,6 +242,14 @@ export function Icon({ name, size = 20, color = '#1E293B', filled = false }: Ico
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
             <polyline points="16 17 21 12 16 7" />
             <line x1="21" y1="12" x2="9" y2="12" />
+          </>
+        );
+        break;
+      case 'close':
+        paths = (
+          <>
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
           </>
         );
         break;

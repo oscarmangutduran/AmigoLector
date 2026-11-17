@@ -82,6 +82,13 @@ export interface DirectMessage {
     bookAuthor: string;
     coverUrl: string;
   };
+  imageUrl?: string;
+  fileAttachment?: {
+    name: string;
+    size: string;
+    dataUrl?: string;
+  };
+  read?: boolean;
   createdAt: string;
 }
 

@@ -101,8 +101,23 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ content }),
     }),
+  getChatUnread: () =>
+    request<{
+      unreadChatsCount: number;
+      unreadByFriend: Record<number, number>;
+      lastMessageByFriend: Record<number, { content: string; createdAt: string }>;
+    }>('/chat/unread'),
   getChat: (friendId: number) => request<any[]>(`/chat/${friendId}`),
-  sendChat: (friendId: number, data: { content?: string; roomId?: number; bookId?: number }) =>
+  sendChat: (
+    friendId: number,
+    data: {
+      content?: string;
+      roomId?: number;
+      bookId?: number;
+      imageUrl?: string;
+      fileAttachment?: { name: string; size: string; dataUrl?: string };
+    }
+  ) =>
     request<any>(`/chat/${friendId}`, {
       method: 'POST',
       body: JSON.stringify(data),

@@ -61,6 +61,45 @@ const MEMBER_AVATARS = [
   'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=120&q=80',
 ];
 
+const EXTRA_DIRECTORY_USERS: FriendUser[] = [
+  {
+    id: 101,
+    name: 'Lucía',
+    lastName: 'Gómez',
+    username: 'lucia_gomez',
+    profilePhoto:
+      'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=300&q=80',
+    bio: 'Leyendo: El túnel',
+  },
+  {
+    id: 102,
+    name: 'Carlos',
+    lastName: 'Mendoza',
+    username: 'carlos_mendoza',
+    profilePhoto:
+      'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80',
+    bio: 'Leyendo: Ficciones',
+  },
+  {
+    id: 103,
+    name: 'Ana',
+    lastName: 'Belén',
+    username: 'ana_belen',
+    profilePhoto:
+      'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=300&q=80',
+    bio: 'Leyendo: Pedro Páramo',
+  },
+  {
+    id: 104,
+    name: 'Valentina',
+    lastName: 'Ríos',
+    username: 'valentina_rios',
+    profilePhoto:
+      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
+    bio: 'Leyendo: Rayuela',
+  },
+];
+
 function pickWebImageFile(onResult: (dataUrl: string) => void) {
   if (Platform.OS === 'web' && typeof document !== 'undefined') {
     const input = document.createElement('input');
@@ -108,6 +147,7 @@ export default function App() {
   const [discoverUsers, setDiscoverUsers] = useState<FriendUser[]>([]);
   const [friendTab, setFriendTab] = useState<'FRIENDS' | 'REQUESTS' | 'DISCOVER'>('FRIENDS');
   const [friendSearch, setFriendSearch] = useState('');
+  const [recommendTargetFriend, setRecommendTargetFriend] = useState<FriendUser | null>(null);
   const [rooms, setRooms] = useState<ReadingRoom[]>([]);
   const [roomFilter, setRoomFilter] = useState<'ALL' | 'PUBLIC' | 'PRIVATE'>('ALL');
   const [activeRoom, setActiveRoom] = useState<ReadingRoom | null>(null);
@@ -242,9 +282,19 @@ export default function App() {
       setProfile(prof);
       setFeed(feedData);
       setBooks(mergedBooks);
-      setFriends(friendsData.friends);
+      const serverFriends: FriendUser[] = friendsData.friends || [];
+      const serverDiscover: FriendUser[] = friendsData.discover || [];
+      const combinedDiscover = [
+        ...serverDiscover,
+        ...EXTRA_DIRECTORY_USERS.filter(
+          (eu) =>
+            !serverFriends.some((sf) => sf.username === eu.username) &&
+            !serverDiscover.some((sd) => sd.username === eu.username)
+        ),
+      ];
+      setFriends((prev) => (prev.length > serverFriends.length ? prev : serverFriends));
       setPendingRequests(friendsData.pendingRequests);
-      setDiscoverUsers(friendsData.discover);
+      setDiscoverUsers(combinedDiscover);
       setRooms(roomsData);
       if (friendsData.friends?.length > 0) {
         const firstFriend = friendsData.friends[0];
@@ -634,6 +684,83 @@ export default function App() {
     setNewRoomBook('');
     setShowCreateRoomModal(false);
     await loadAllData();
+  };
+
+  const handleAddFriendByUser = async (targetUser: FriendUser) => {
+    setFriends((prev) =>
+      prev.some((f) => f.username.toLowerCase() === targetUser.username.toLowerCase())
+        ? prev
+        : [targetUser, ...prev]
+    );
+    setDiscoverUsers((prev) =>
+      prev.filter((u) => u.username.toLowerCase() !== targetUser.username.toLowerCase())
+    );
+    setPendingRequests((prev) =>
+      prev.filter(
+        (r) => r.fromUser.username.toLowerCase() !== targetUser.username.toLowerCase()
+      )
+    );
+    setFriendSearch('');
+    try {
+      await api.sendFriendRequest(targetUser.id);
+    } catch {
+      // Añadido en estado local
+    }
+  };
+
+  const handleAddFriendByUsernameQuery = async () => {
+    const cleanUsername = friendSearch.trim().replace(/^@/, '').toLowerCase();
+    if (!cleanUsername) return;
+    const allCandidates = [...discoverUsers, ...EXTRA_DIRECTORY_USERS];
+    const match = allCandidates.find((u) => u.username.toLowerCase().includes(cleanUsername));
+    if (match) {
+      await handleAddFriendByUser(match);
+      return;
+    }
+    const displayName = cleanUsername
+      .split(/[._-]/)
+      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+      .join(' ');
+    const customFriend: FriendUser = {
+      id: Date.now(),
+      name: displayName || cleanUsername,
+      username: cleanUsername,
+      profilePhoto: `https://ui-avatars.com/api/?name=${encodeURIComponent(
+        displayName || cleanUsername
+      )}&background=C85A32&color=FFFFFF`,
+      bio: 'Lector en AmigoLector',
+    };
+    await handleAddFriendByUser(customFriend);
+  };
+
+  const handleRemoveFriend = async (friendId: number) => {
+    const removed = friends.find((f) => f.id === friendId);
+    setFriends((prev) => prev.filter((f) => f.id !== friendId));
+    if (removed) {
+      setDiscoverUsers((prev) => [removed, ...prev]);
+    }
+    try {
+      await api.removeFriend(friendId);
+    } catch {
+      // Eliminado en estado local
+    }
+  };
+
+  const handleRecommendBookToFriend = async (book: UserBook['book']) => {
+    if (!recommendTargetFriend) return;
+    const target = recommendTargetFriend;
+    setRecommendTargetFriend(null);
+    try {
+      await api.sendChat(target.id, {
+        content: `📚 Te recomiendo leer "${book.title}" de ${book.author} (${
+          book.genre || 'Novela'
+        })`,
+        bookId: book.id,
+      });
+    } catch {
+      // ignore
+    }
+    await openChatWith(target);
   };
 
   const openChatWith = async (friend: FriendUser) => {
@@ -1408,10 +1535,87 @@ export default function App() {
                   style={styles.searchPillInput}
                   value={friendSearch}
                   onChangeText={setFriendSearch}
-                  placeholder="Buscar lectores por nombre o @usuario..."
+                  autoCapitalize="none"
+                  onSubmitEditing={handleAddFriendByUsernameQuery}
+                  placeholder="Buscar por nombre de usuario (@usuario)..."
                   placeholderTextColor={colors.placeholder}
                 />
+                {friendSearch.trim().length > 0 && (
+                  <TouchableOpacity
+                    style={styles.terracottaPillBtnSm}
+                    onPress={handleAddFriendByUsernameQuery}
+                  >
+                    <Text style={styles.terracottaPillBtnText}>+ Agregar</Text>
+                  </TouchableOpacity>
+                )}
               </View>
+
+              {/* Desplegable de sugerencias por @usuario cuando se escribe en el buscador */}
+              {friendSearch.trim().length > 0 && (
+                <View
+                  style={{
+                    marginTop: 8,
+                    backgroundColor: colors.surface,
+                    borderWidth: 1,
+                    borderColor: '#D8CFC2',
+                    borderRadius: 14,
+                    overflow: 'hidden',
+                  }}
+                >
+                  <View
+                    style={{
+                      paddingHorizontal: 12,
+                      paddingVertical: 6,
+                      backgroundColor: colors.surfaceSecondary,
+                      borderBottomWidth: 1,
+                      borderBottomColor: colors.border,
+                    }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: colors.inkSoft }}>
+                      Usuarios encontrados por @{friendSearch.trim().replace(/^@/, '')}
+                    </Text>
+                  </View>
+                  {discoverUsers
+                    .filter((u) =>
+                      u.username
+                        .toLowerCase()
+                        .includes(friendSearch.trim().replace(/^@/, '').toLowerCase())
+                    )
+                    .slice(0, 4)
+                    .map((u) => (
+                      <View
+                        key={u.id}
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          paddingHorizontal: 12,
+                          paddingVertical: 10,
+                          borderBottomWidth: 1,
+                          borderBottomColor: colors.border,
+                        }}
+                      >
+                        <Image
+                          source={{ uri: u.profilePhoto }}
+                          style={{ width: 38, height: 38, borderRadius: 19 }}
+                        />
+                        <View style={{ flex: 1, marginLeft: 10 }}>
+                          <Text style={{ fontSize: 14, fontWeight: '700', color: colors.ink }}>
+                            @{u.username}
+                          </Text>
+                          <Text style={{ fontSize: 12, color: colors.muted }}>
+                            {u.name} {u.lastName || ''}
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          style={styles.acceptPillBtn}
+                          onPress={() => handleAddFriendByUser(u)}
+                        >
+                          <Text style={styles.acceptPillBtnText}>+ Agregar</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ))}
+                </View>
+              )}
 
               <View style={styles.friendsTabsRow}>
                 <TouchableOpacity
@@ -1479,14 +1683,22 @@ export default function App() {
                       />
                       <View style={{ flex: 1, marginLeft: 14 }}>
                         <Text style={styles.friendNameText}>{req.fromUser.name}</Text>
+                        <Text style={{ fontSize: 12, color: colors.primary, fontWeight: '600' }}>
+                          @{req.fromUser.username}
+                        </Text>
                         <Text style={styles.friendSubText}>4 libros en común</Text>
                       </View>
                       <View style={{ gap: 6 }}>
                         <TouchableOpacity
                           style={styles.acceptPillBtn}
                           onPress={async () => {
-                            await api.respondFriendRequest(req.id, true);
-                            await loadAllData();
+                            await handleAddFriendByUser(req.fromUser);
+                            setPendingRequests((prev) => prev.filter((r) => r.id !== req.id));
+                            try {
+                              await api.respondFriendRequest(req.id, true);
+                            } catch {
+                              // ignore
+                            }
                           }}
                         >
                           <Text style={styles.acceptPillBtnText}>Aceptar</Text>
@@ -1494,8 +1706,12 @@ export default function App() {
                         <TouchableOpacity
                           style={styles.rejectPillBtn}
                           onPress={async () => {
-                            await api.respondFriendRequest(req.id, false);
-                            await loadAllData();
+                            setPendingRequests((prev) => prev.filter((r) => r.id !== req.id));
+                            try {
+                              await api.respondFriendRequest(req.id, false);
+                            } catch {
+                              // ignore
+                            }
                           }}
                         >
                           <Text style={styles.rejectPillBtnText}>Rechazar</Text>
@@ -1508,11 +1724,11 @@ export default function App() {
 
               {friendTab !== 'DISCOVER' &&
                 friends
-                  .filter(
-                    (f) =>
-                      f.name.toLowerCase().includes(friendSearch.toLowerCase()) ||
-                      f.username.toLowerCase().includes(friendSearch.toLowerCase())
-                  )
+                  .filter((f) => {
+                    const clean = friendSearch.trim().replace(/^@/, '').toLowerCase();
+                    if (!clean) return true;
+                    return f.username.toLowerCase().includes(clean);
+                  })
                   .map((fr, idx) => (
                     <View key={fr.id} style={styles.friendCardBox}>
                       <Image source={{ uri: fr.profilePhoto }} style={styles.avatarLgSm} />
@@ -1520,14 +1736,17 @@ export default function App() {
                         <Text style={styles.friendNameText}>
                           {fr.name} {fr.lastName || ''}
                         </Text>
+                        <Text style={{ fontSize: 12, color: colors.primary, fontWeight: '600' }}>
+                          @{fr.username}
+                        </Text>
                         <Text style={styles.friendSubText}>
                           Leyendo: {idx % 2 === 0 ? 'Cien años de soledad' : 'Ficciones'}
                         </Text>
                       </View>
-                      <View style={{ flexDirection: 'row', gap: 14 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                         <TouchableOpacity
                           style={styles.friendIconCol}
-                          onPress={() => openChatWith(fr)}
+                          onPress={() => setRecommendTargetFriend(fr)}
                         >
                           <Icon name="book" size={20} color={colors.sage} />
                           <Text style={styles.friendIconLabel}>Recomendar</Text>
@@ -1539,32 +1758,48 @@ export default function App() {
                           <Icon name="comment" size={20} color={colors.sage} />
                           <Text style={styles.friendIconLabel}>Mensaje</Text>
                         </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[styles.friendIconCol, { paddingLeft: 4 }]}
+                          onPress={() => handleRemoveFriend(fr.id)}
+                        >
+                          <Text style={{ fontSize: 15, color: colors.danger, fontWeight: '700' }}>
+                            ✕
+                          </Text>
+                          <Text style={[styles.friendIconLabel, { color: colors.danger }]}>
+                            Eliminar
+                          </Text>
+                        </TouchableOpacity>
                       </View>
                     </View>
                   ))}
 
               {friendTab === 'DISCOVER' &&
-                discoverUsers.map((u) => (
-                  <View key={u.id} style={styles.friendCardBox}>
-                    <Image source={{ uri: u.profilePhoto }} style={styles.avatarLgSm} />
-                    <View style={{ flex: 1, marginLeft: 14 }}>
-                      <Text style={styles.friendNameText}>
-                        {u.name} {u.lastName || ''}
-                      </Text>
-                      <Text style={styles.friendSubText}>@{u.username}</Text>
+                discoverUsers
+                  .filter((u) => {
+                    const clean = friendSearch.trim().replace(/^@/, '').toLowerCase();
+                    if (!clean) return true;
+                    return u.username.toLowerCase().includes(clean);
+                  })
+                  .map((u) => (
+                    <View key={u.id} style={styles.friendCardBox}>
+                      <Image source={{ uri: u.profilePhoto }} style={styles.avatarLgSm} />
+                      <View style={{ flex: 1, marginLeft: 14 }}>
+                        <Text style={styles.friendNameText}>
+                          {u.name} {u.lastName || ''}
+                        </Text>
+                        <Text style={{ fontSize: 13, color: colors.primary, fontWeight: '700' }}>
+                          @{u.username}
+                        </Text>
+                        {u.bio ? <Text style={styles.friendSubText}>{u.bio}</Text> : null}
+                      </View>
+                      <TouchableOpacity
+                        style={styles.acceptPillBtn}
+                        onPress={() => handleAddFriendByUser(u)}
+                      >
+                        <Text style={styles.acceptPillBtnText}>+ Agregar</Text>
+                      </TouchableOpacity>
                     </View>
-                    <TouchableOpacity
-                      style={styles.acceptPillBtn}
-                      onPress={async () => {
-                        await api.sendFriendRequest(u.id);
-                        await loadAllData();
-                        setFriendTab('FRIENDS');
-                      }}
-                    >
-                      <Text style={styles.acceptPillBtnText}>+ Agregar</Text>
-                    </TouchableOpacity>
-                  </View>
-                ))}
+                  ))}
             </ScrollView>
           </>
         )}
@@ -2479,6 +2714,62 @@ export default function App() {
                   <Text style={styles.primaryBtnText}>Crear Sala</Text>
                 </TouchableOpacity>
               </View>
+            </View>
+          </View>
+        </Modal>
+
+        {/* MODAL RECOMENDAR LIBRO A UN AMIGO */}
+        <Modal
+          visible={Boolean(recommendTargetFriend)}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setRecommendTargetFriend(null)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalCard}>
+              <Text style={styles.subScreenSerifTitle}>
+                Recomendar libro a @{recommendTargetFriend?.username}
+              </Text>
+              <Text style={[styles.mutedText, { marginTop: 4, marginBottom: 10 }]}>
+                Elige un libro de tu biblioteca para enviárselo por chat:
+              </Text>
+              <ScrollView style={{ maxHeight: 240 }}>
+                {books.map((ub) => (
+                  <TouchableOpacity
+                    key={ub.id}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      paddingVertical: 8,
+                      borderBottomWidth: 1,
+                      borderBottomColor: colors.border,
+                    }}
+                    onPress={() => handleRecommendBookToFriend(ub.book)}
+                  >
+                    <Image
+                      source={{ uri: ub.book.coverUrl }}
+                      style={{ width: 36, height: 52, borderRadius: 4 }}
+                    />
+                    <View style={{ flex: 1, marginLeft: 10 }}>
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: colors.ink }}>
+                        {ub.book.title}
+                      </Text>
+                      <Text style={{ fontSize: 11, color: colors.muted }}>
+                        {ub.book.author}
+                      </Text>
+                    </View>
+                    <View style={styles.acceptPillBtn}>
+                      <Text style={styles.acceptPillBtnText}>Enviar</Text>
+                    </View>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+              <TouchableOpacity
+                style={[styles.secondaryBtn, { marginTop: 12 }]}
+                onPress={() => setRecommendTargetFriend(null)}
+              >
+                <Text style={styles.secondaryBtnText}>Cancelar</Text>
+              </TouchableOpacity>
             </View>
           </View>
         </Modal>

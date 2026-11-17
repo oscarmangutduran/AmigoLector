@@ -265,13 +265,6 @@
   ],
   "friendRequests": [
     {
-      "id": 1,
-      "fromUserId": 2,
-      "toUserId": 1,
-      "status": "ACCEPTED",
-      "createdAt": "2026-11-11T19:52:22.771Z"
-    },
-    {
       "id": 2,
       "fromUserId": 3,
       "toUserId": 1,

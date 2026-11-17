@@ -124,6 +124,32 @@ const INITIAL_USERS: User[] = [
     readingChallengeGoal: 18,
     favoriteGenres: ['Misterio', 'Novela Negra'],
   },
+  {
+    id: 5,
+    email: 'lucia@amigolector.com',
+    username: 'lucia_gomez',
+    passwordHash: '123456',
+    name: 'Lucía',
+    lastName: 'Gómez',
+    location: 'Sevilla, España',
+    bio: 'Leyendo clásicos del siglo XX.',
+    profilePhoto: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=300&q=80',
+    readingChallengeGoal: 22,
+    favoriteGenres: ['Novela', 'Clásicos'],
+  },
+  {
+    id: 6,
+    email: 'carlos@amigolector.com',
+    username: 'carlos_mendoza',
+    passwordHash: '123456',
+    name: 'Carlos',
+    lastName: 'Mendoza',
+    location: 'Bogotá, Colombia',
+    bio: 'Apasionado por la ficción especulativa y los cuentos.',
+    profilePhoto: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80',
+    readingChallengeGoal: 15,
+    favoriteGenres: ['Ciencia Ficción', 'Cuento'],
+  },
 ];
 
 function createDefaultDb(): DatabaseSchema {

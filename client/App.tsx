@@ -13,6 +13,8 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { NavigationContainer } from '@react-navigation/native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { colors, fonts, radius } from './src/theme/theme';
 import { Icon } from './src/components/Icon';
 import { api, getToken, setToken } from './src/services/api';
@@ -45,6 +47,55 @@ type ScreenName =
   | 'EditProfile'
   | 'RoomDetail'
   | 'Chat';
+
+const SCREEN_TO_PATH: Record<ScreenName, string> = {
+  Login: '/login',
+  Register: '/registro',
+  Muro: '/muro',
+  Libros: '/libros',
+  Publicar: '/publicar',
+  Amigos: '/amigos',
+  Chat: '/chat',
+  Salas: '/salas',
+  RoomDetail: '/sala',
+  Perfil: '/perfil',
+  EditProfile: '/editar-perfil',
+};
+
+const PATH_TO_SCREEN: Record<string, ScreenName> = Object.entries(SCREEN_TO_PATH).reduce(
+  (acc, [scr, p]) => {
+    acc[p] = scr as ScreenName;
+    return acc;
+  },
+  {} as Record<string, ScreenName>
+);
+
+function getScreenFromCurrentUrl(): ScreenName | null {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    const cleanPath = window.location.pathname.replace(/\/+$/, '').toLowerCase() || '/';
+    return PATH_TO_SCREEN[cleanPath] || null;
+  }
+  return null;
+}
+
+const navigationLinking = {
+  prefixes: ['http://localhost:8081', 'http://localhost:8082', 'http://localhost:19006', 'amigolector://'],
+  config: {
+    screens: {
+      Login: 'login',
+      Register: 'registro',
+      Muro: 'muro',
+      Libros: 'libros',
+      Publicar: 'publicar',
+      Amigos: 'amigos',
+      Chat: 'chat',
+      Salas: 'salas',
+      RoomDetail: 'sala',
+      Perfil: 'perfil',
+      EditProfile: 'editar-perfil',
+    },
+  },
+};
 
 const GALLERY_PRESETS = [
   'https://images.unsplash.com/photo-1544947950-fa07a98d237f?auto=format&fit=crop&w=800&q=80',
@@ -414,8 +465,24 @@ export default function App() {
       }
       link.type = 'image/png';
       link.href = `${faviconHref}${String(faviconHref).includes('?') ? '&' : '?'}v=2`;
+      const targetPath = SCREEN_TO_PATH[screen] || '/muro';
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState({ screen }, '', targetPath);
+      }
     }
   }, [screen]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const onPopState = () => {
+      const fromUrl = getScreenFromCurrentUrl();
+      if (fromUrl) {
+        setScreen(fromUrl);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   // Habilita arrastrar con el ratón (click + drag) tanto horizontal como verticalmente en web
   useEffect(() => {
@@ -506,7 +573,8 @@ export default function App() {
           tok = demo.token;
         }
         await loadAllData();
-        setScreen('Muro');
+        const urlScreen = getScreenFromCurrentUrl();
+        setScreen(urlScreen && urlScreen !== 'Login' && urlScreen !== 'Register' ? urlScreen : 'Muro');
 
         // Cargar catálogo desde Open Library API
         try {
@@ -1018,7 +1086,9 @@ export default function App() {
   const showBottomTabs = ['Muro', 'Libros', 'Amigos', 'Chat', 'Salas', 'Perfil'].includes(screen);
 
   return (
-    <SafeAreaView style={styles.outerShell}>
+    <SafeAreaProvider>
+      <NavigationContainer linking={navigationLinking}>
+        <SafeAreaView style={styles.outerShell}>
       <StatusBar style="dark" />
       <View style={styles.mobileFrame}>
         {/* 01_LOGIN */}
@@ -3597,6 +3667,8 @@ export default function App() {
         </Modal>
       </View>
     </SafeAreaView>
+      </NavigationContainer>
+    </SafeAreaProvider>
   );
 }
 

@@ -1,10 +1,19 @@
 import { Request, Response, NextFunction } from 'express';
+import crypto from 'crypto';
 import { z } from 'zod';
 import bcrypt from 'bcryptjs';
 import prisma from '../models/prisma';
 import { store } from '../models/store';
 import { AuthRequest, createToken } from '../middlewares/auth.middleware';
 import { sendWelcomeEmail, sendPasswordResetEmail } from '../services/email.service';
+import {
+  GoogleUserProfile,
+  buildGoogleAuthUrl,
+  exchangeGoogleCodeForProfile,
+  fetchGoogleProfileFromAccessToken,
+  isGoogleOAuthConfigured,
+  verifyGoogleIdToken,
+} from '../services/googleAuth.service';
 
 let usersSeeded = false;
 
@@ -263,16 +272,191 @@ export const resetPassword = async (req: Request, res: Response, next: NextFunct
   }
 };
 
-export const googleDemoLogin = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
+const GoogleTokenSchema = z
+  .object({
+    idToken: z.string().trim().min(1).optional(),
+    accessToken: z.string().trim().min(1).optional(),
+  })
+  .refine((data) => Boolean(data.idToken || data.accessToken), {
+    message: 'Se requiere idToken o accessToken de Google',
+  });
+
+async function generateUniqueUsername(base: string): Promise<string> {
+  const sanitized = base.toLowerCase().replace(/[^a-z0-9_]/g, '') || 'lector';
+  let candidate = sanitized;
+  for (let i = 0; i < 8; i++) {
+    const existing = await prisma.user.findUnique({ where: { username: candidate } });
+    if (!existing) return candidate;
+    candidate = `${sanitized}${Math.floor(100 + Math.random() * 900)}`;
+  }
+  return `${sanitized}_${Date.now().toString().slice(-4)}`;
+}
+
+async function findOrCreateGoogleUser(profile: GoogleUserProfile) {
+  await ensureUsersSeeded();
+  const cleanEmail = profile.email.trim().toLowerCase();
+  let user = await prisma.user.findUnique({ where: { email: cleanEmail } });
+
+  if (!user) {
+    const username = await generateUniqueUsername(cleanEmail.split('@')[0]);
+    const randomPasswordHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
+    const displayName = profile.givenName || profile.name || username;
+    user = await prisma.user.create({
+      data: {
+        email: cleanEmail,
+        username,
+        passwordHash: randomPasswordHash,
+        name: displayName,
+        lastName: profile.familyName || null,
+        location: 'España',
+        bio: 'Nuevo lector en AmigoLector.',
+        profilePhoto:
+          profile.picture ||
+          `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName)}&background=C85A32&color=FFFFFF`,
+        readingChallengeGoal: 12,
+        favoriteGenres: JSON.stringify(['Novela', 'Ficción']),
+      },
+    });
+    sendWelcomeEmail(cleanEmail, displayName).catch(() => {});
+  } else if (profile.picture && user.profilePhoto?.includes('ui-avatars.com')) {
+    user = await prisma.user.update({
+      where: { id: user.id },
+      data: { profilePhoto: profile.picture },
+    });
+  }
+
+  const token = createToken(user.id);
+  return { token, user: serializeDbUser(user) };
+}
+
+function encodeOAuthState(origin: string): string {
+  return Buffer.from(JSON.stringify({ origin }), 'utf8').toString('base64url');
+}
+
+function decodeOAuthState(raw?: string): { origin: string } {
+  if (!raw) return { origin: '*' };
   try {
-    await ensureUsersSeeded();
-    const user = await prisma.user.findFirst({ orderBy: { id: 'asc' } });
-    if (!user) {
-      res.status(404).json({ success: false, error: 'Usuario no encontrado' });
-      return;
+    const parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
+    if (typeof parsed?.origin === 'string' && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(parsed.origin)) {
+      return { origin: parsed.origin };
     }
-    const token = createToken(user.id);
-    res.json({ success: true, data: { token, user: serializeDbUser(user) } });
+  } catch {
+    // ignore malformed state
+  }
+  return { origin: '*' };
+}
+
+function renderGooglePopupHtml(payload: Record<string, unknown>, targetOrigin: string, messageText: string): string {
+  const safeJson = JSON.stringify(payload).replace(/</g, '\\u003c');
+  const safeOrigin = JSON.stringify(targetOrigin);
+  return `<!DOCTYPE html>
+<html lang="es">
+<head><meta charset="utf-8" /><title>AmigoLector - Google</title></head>
+<body style="font-family: system-ui, sans-serif; background:#FDFBF7; color:#1E293B; display:flex; align-items:center; justify-content:center; height:100vh; margin:0;">
+  <div style="text-align:center; padding:24px; max-width:360px;">
+    <h2 style="margin:0 0 8px;">AmigoLector</h2>
+    <p style="margin:0 0 16px; color:#64748B;">${messageText}</p>
+    <button onclick="window.close()" style="background:#C85A32; color:#fff; border:none; padding:10px 18px; border-radius:999px; cursor:pointer; font-weight:600;">Cerrar ventana</button>
+  </div>
+  <script>
+    (function() {
+      var data = ${safeJson};
+      var targetOrigin = ${safeOrigin};
+      if (window.opener && !window.opener.closed) {
+        window.opener.postMessage(data, targetOrigin);
+        setTimeout(function() { window.close(); }, 150);
+      }
+    })();
+  </script>
+</body>
+</html>`;
+}
+
+export const googleAuthStart = async (req: Request, res: Response): Promise<void> => {
+  const rawOrigin = typeof req.query.origin === 'string' ? req.query.origin : '';
+  const targetOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(rawOrigin) ? rawOrigin : '*';
+
+  if (!isGoogleOAuthConfigured()) {
+    res
+      .status(503)
+      .type('html')
+      .send(
+        renderGooglePopupHtml(
+          {
+            type: 'AMIGOLECTOR_GOOGLE_AUTH_ERROR',
+            error:
+              'Google OAuth no está configurado en el servidor. Añade GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en serve/.env.',
+          },
+          targetOrigin,
+          'Falta configurar GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en serve/.env.'
+        )
+      );
+    return;
+  }
+
+  const state = encodeOAuthState(targetOrigin);
+  res.redirect(buildGoogleAuthUrl(state));
+};
+
+export const googleAuthCallback = async (req: Request, res: Response): Promise<void> => {
+  const { origin } = decodeOAuthState(typeof req.query.state === 'string' ? req.query.state : undefined);
+  const oauthError = typeof req.query.error === 'string' ? req.query.error : '';
+  const code = typeof req.query.code === 'string' ? req.query.code : '';
+
+  if (oauthError || !code) {
+    const msg =
+      oauthError === 'access_denied'
+        ? 'Inicio de sesión con Google cancelado por el usuario.'
+        : 'No se recibió autorización de Google.';
+    res
+      .status(400)
+      .type('html')
+      .send(
+        renderGooglePopupHtml(
+          { type: 'AMIGOLECTOR_GOOGLE_AUTH_ERROR', error: msg },
+          origin,
+          msg
+        )
+      );
+    return;
+  }
+
+  try {
+    const googleProfile = await exchangeGoogleCodeForProfile(code);
+    const { token, user } = await findOrCreateGoogleUser(googleProfile);
+    res
+      .status(200)
+      .type('html')
+      .send(
+        renderGooglePopupHtml(
+          { type: 'AMIGOLECTOR_GOOGLE_AUTH_SUCCESS', token, user },
+          origin,
+          'Sesión iniciada con Google. Redirigiendo...'
+        )
+      );
+  } catch (err: any) {
+    const msg = err?.message || 'Error al autenticar con Google';
+    res
+      .status(400)
+      .type('html')
+      .send(
+        renderGooglePopupHtml(
+          { type: 'AMIGOLECTOR_GOOGLE_AUTH_ERROR', error: msg },
+          origin,
+          msg
+        )
+      );
+  }
+};
+
+export const googleAuthToken = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const { idToken, accessToken } = GoogleTokenSchema.parse(req.body);
+    const googleProfile = idToken
+      ? await verifyGoogleIdToken(idToken)
+      : await fetchGoogleProfileFromAccessToken(accessToken!);
+    const { token, user } = await findOrCreateGoogleUser(googleProfile);
+    res.json({ success: true, data: { token, user } });
   } catch (err) {
     next(err);
   }

@@ -17,7 +17,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { colors, fonts, radius } from './src/theme/theme';
 import { Icon } from './src/components/Icon';
-import { api, getToken, setToken } from './src/services/api';
+import { API_ORIGIN, api, getGoogleAuthStartUrl, getToken, setToken } from './src/services/api';
 import {
   searchOpenLibrary,
   OpenLibraryBookResult,
@@ -213,6 +213,7 @@ export default function App() {
   // Auth form states
   const [email, setEmail] = useState('lector@amigolector.com');
   const [password, setPassword] = useState('123456');
+  const [rememberMe, setRememberMe] = useState(false);
   const [regName, setRegName] = useState('');
   const [regUsername, setRegUsername] = useState('');
   const [authSuccessMsg, setAuthSuccessMsg] = useState<string | null>(null);
@@ -377,10 +378,10 @@ export default function App() {
         const withGenre = { ...ub, book: { ...ub.book, genre: normalizedGenre } };
         return localMap[ub.id]
           ? {
-              ...withGenre,
-              status: localMap[ub.id].status,
-              progress: localMap[ub.id].progress,
-            }
+            ...withGenre,
+            status: localMap[ub.id].status,
+            progress: localMap[ub.id].progress,
+          }
           : withGenre;
       });
       setProfile(prof);
@@ -529,6 +530,19 @@ export default function App() {
 
   useEffect(() => {
     const init = async () => {
+      if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
+        try {
+          const rawSaved = window.localStorage.getItem('amigolector_remember_creds');
+          if (rawSaved) {
+            const saved = JSON.parse(rawSaved);
+            if (saved?.email) setEmail(String(saved.email));
+            if (saved?.password) setPassword(String(saved.password));
+            setRememberMe(true);
+          }
+        } catch {
+          // ignore corrupted storage
+        }
+      }
       try {
         const tok = getToken();
         const urlScreen = getScreenFromCurrentUrl();
@@ -552,6 +566,16 @@ export default function App() {
       setErrorMsg(null);
       setLoading(true);
       const res = await api.login(email, password);
+      if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
+        if (rememberMe) {
+          window.localStorage.setItem(
+            'amigolector_remember_creds',
+            JSON.stringify({ email: email.trim(), password })
+          );
+        } else {
+          window.localStorage.removeItem('amigolector_remember_creds');
+        }
+      }
       setToken(res.token);
       await loadAllData();
       setScreen('Muro');
@@ -623,18 +647,68 @@ export default function App() {
   };
 
   const handleGoogleLogin = async () => {
-    try {
-      setErrorMsg(null);
-      setLoading(true);
-      const res = await api.googleDemo();
-      setToken(res.token);
-      await loadAllData();
-      setScreen('Muro');
-    } catch (e: any) {
-      setErrorMsg(e.message);
-    } finally {
-      setLoading(false);
+    setErrorMsg(null);
+    setAuthSuccessMsg(null);
+
+    if (Platform.OS !== 'web' || typeof window === 'undefined') {
+      setErrorMsg('El inicio de sesión con Google está disponible desde el navegador web.');
+      return;
     }
+
+    const authUrl = getGoogleAuthStartUrl(window.location.origin);
+    const width = 500;
+    const height = 620;
+    const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - width) / 2));
+    const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - height) / 2));
+
+    const popup = window.open(
+      authUrl,
+      'amigolector-google-auth',
+      `width=${width},height=${height},left=${left},top=${top},menubar=no,toolbar=no`
+    );
+
+    if (!popup) {
+      setErrorMsg(
+        'El navegador bloqueó la ventana emergente de Google. Permite las ventanas emergentes e inténtalo de nuevo.'
+      );
+      return;
+    }
+
+    const cleanup = () => {
+      window.removeEventListener('message', onMessage);
+      window.clearInterval(closedCheck);
+    };
+
+    const onMessage = async (event: MessageEvent) => {
+      if (event.origin !== API_ORIGIN) return;
+      const payload = event.data;
+      if (!payload || typeof payload !== 'object') return;
+
+      if (payload.type === 'AMIGOLECTOR_GOOGLE_AUTH_SUCCESS' && payload.token) {
+        cleanup();
+        try {
+          setLoading(true);
+          setToken(payload.token);
+          await loadAllData();
+          setScreen('Muro');
+        } catch (e: any) {
+          setErrorMsg(e.message || 'Error al cargar la sesión de Google');
+        } finally {
+          setLoading(false);
+        }
+      } else if (payload.type === 'AMIGOLECTOR_GOOGLE_AUTH_ERROR') {
+        cleanup();
+        setErrorMsg(payload.error || 'No se pudo iniciar sesión con Google');
+      }
+    };
+
+    const closedCheck = window.setInterval(() => {
+      if (popup.closed) {
+        cleanup();
+      }
+    }, 500);
+
+    window.addEventListener('message', onMessage);
   };
 
   const handleConfirmLogout = () => {
@@ -722,10 +796,10 @@ export default function App() {
       newBookStatus === 'COMPLETED'
         ? 100
         : newBookStatus === 'READING'
-        ? 45
-        : newBookStatus === 'ABANDONED'
-        ? 34
-        : 0;
+          ? 45
+          : newBookStatus === 'ABANDONED'
+            ? 34
+            : 0;
 
     const optimisticId = Date.now();
     const optimisticUserBook: UserBook = {
@@ -781,14 +855,14 @@ export default function App() {
       nextStatus === 'COMPLETED'
         ? 100
         : nextStatus === 'READING'
-        ? ub.progress > 0 && ub.progress < 100
-          ? ub.progress
-          : 68
-        : nextStatus === 'ABANDONED'
-        ? ub.progress > 0 && ub.progress < 100
-          ? ub.progress
-          : 34
-        : 0;
+          ? ub.progress > 0 && ub.progress < 100
+            ? ub.progress
+            : 68
+          : nextStatus === 'ABANDONED'
+            ? ub.progress > 0 && ub.progress < 100
+              ? ub.progress
+              : 34
+            : 0;
 
     saveLocalStatus(ub.id, nextStatus, nextProgress);
     saveLocalCustomBook({ ...ub, status: nextStatus, progress: nextProgress });
@@ -944,9 +1018,8 @@ export default function App() {
     setRecommendTargetFriend(null);
     try {
       await api.sendChat(target.id, {
-        content: `📚 Te recomiendo leer "${book.title}" de ${book.author} (${
-          book.genre || 'Novela'
-        })`,
+        content: `📚 Te recomiendo leer "${book.title}" de ${book.author} (${book.genre || 'Novela'
+          })`,
         bookId: book.id,
       });
     } catch {
@@ -992,8 +1065,8 @@ export default function App() {
       (extra?.imageUrl
         ? '📷 Imagen adjunta'
         : extra?.fileAttachment
-        ? `📎 Archivo: ${extra.fileAttachment.name}`
-        : '');
+          ? `📎 Archivo: ${extra.fileAttachment.name}`
+          : '');
 
     if (extra?.imageUrl || extra?.fileAttachment) {
       const msg: DirectMessage = {
@@ -1087,2792 +1160,2821 @@ export default function App() {
         documentTitle={{ formatter: () => 'AmigoLector' }}
       >
         <SafeAreaView style={styles.outerShell}>
-      <StatusBar style="dark" />
-      <View style={styles.mobileFrame}>
-        {/* 01_LOGIN */}
-        {screen === 'Login' && (
-          <ScrollView contentContainerStyle={styles.authScroll} showsVerticalScrollIndicator={false}>
-            <View style={styles.loginBookLogoWrap}>
-              <Icon name="book-logo" size={56} color={colors.primary} />
-            </View>
-            <Text style={styles.authBrandTitle}>AmigoLector</Text>
-            <Text style={styles.authBrandSub}>Tu comunidad de lectura</Text>
-
-            <View style={styles.authCard}>
-              {errorMsg ? <Text style={styles.errorBanner}>{errorMsg}</Text> : null}
-              {authSuccessMsg ? (
-                <Text
-                  style={[
-                    styles.errorBanner,
-                    { backgroundColor: colors.sageSoft, color: colors.sage, marginBottom: 8 },
-                  ]}
-                >
-                  {authSuccessMsg}
-                </Text>
-              ) : null}
-
-              <Text style={styles.authFieldLabel}>Correo electrónico</Text>
-              <TextInput
-                style={styles.authInput}
-                value={email}
-                onChangeText={setEmail}
-                autoCapitalize="none"
-                placeholder="usuario@ejemplo.com"
-                placeholderTextColor={colors.placeholder}
-              />
-
-              <Text style={styles.authFieldLabel}>Contraseña</Text>
-              <View style={styles.passwordInputWrap}>
-                <TextInput
-                  style={[styles.authInput, { flex: 1, borderWidth: 0 }]}
-                  value={password}
-                  onChangeText={setPassword}
-                  secureTextEntry={!showPassword}
-                  placeholder="••••••••"
-                  placeholderTextColor={colors.placeholder}
-                />
-                <TouchableOpacity
-                  style={styles.eyeBtn}
-                  onPress={() => setShowPassword(!showPassword)}
-                >
-                  <Icon name="eye-off" size={18} color={colors.muted} />
-                </TouchableOpacity>
-              </View>
-
-              <TouchableOpacity
-                style={{ alignSelf: 'flex-end', marginTop: 8 }}
-                onPress={() => {
-                  setForgotEmail(email);
-                  setForgotStep('EMAIL');
-                  setForgotErrorMsg(null);
-                  setForgotStatusMsg(null);
-                  setShowForgotModal(true);
-                }}
-              >
-                <Text style={styles.forgotText}>¿Olvidaste tu contraseña?</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity style={styles.authPrimaryPillBtn} onPress={handleLogin}>
-                <Text style={styles.authPrimaryPillText}>Iniciar Sesión</Text>
-              </TouchableOpacity>
-
-              <View style={styles.dividerRow}>
-                <View style={styles.dividerLine} />
-                <Text style={styles.dividerLabel}>o continúa con</Text>
-                <View style={styles.dividerLine} />
-              </View>
-
-              <TouchableOpacity style={styles.googlePillBtn} onPress={handleGoogleLogin}>
-                <Icon name="google" size={18} />
-                <Text style={styles.googlePillText}>Continuar con Google</Text>
-              </TouchableOpacity>
-            </View>
-
-            <TouchableOpacity
-              onPress={() => {
-                setErrorMsg(null);
-                setScreen('Register');
-              }}
-              style={{ marginTop: 22 }}
-            >
-              <Text style={styles.bottomSwitchText}>
-                ¿No tienes cuenta? <Text style={styles.bottomSwitchBold}>Crear cuenta nueva</Text>
-              </Text>
-            </TouchableOpacity>
-          </ScrollView>
-        )}
-
-        {/* 09_REGISTRO */}
-        {screen === 'Register' && (
-          <ScrollView contentContainerStyle={styles.authScroll} showsVerticalScrollIndicator={false}>
-            <View style={{ width: '100%', alignItems: 'flex-start', marginBottom: 8 }}>
-              <TouchableOpacity
-                style={styles.squareBackBtn}
-                onPress={() => setScreen('Login')}
-              >
-                <Icon name="arrow-left" size={18} color={colors.ink} />
-              </TouchableOpacity>
-            </View>
-
-            <Text style={styles.authBrandTitle}>Crear Cuenta</Text>
-            <Text style={styles.authBrandSub}>Únete a la comunidad de lectores</Text>
-
-            <View style={styles.authCard}>
-              {errorMsg ? <Text style={styles.errorBanner}>{errorMsg}</Text> : null}
-              {authSuccessMsg ? (
-                <Text
-                  style={[
-                    styles.errorBanner,
-                    { backgroundColor: colors.sageSoft, color: colors.sage, marginBottom: 8 },
-                  ]}
-                >
-                  {authSuccessMsg}
-                </Text>
-              ) : null}
-
-              <Text style={styles.authFieldLabel}>Nombre completo</Text>
-              <TextInput
-                style={styles.authInputWhite}
-                value={regName}
-                onChangeText={setRegName}
-                placeholder="Nombre completo"
-                placeholderTextColor={colors.placeholder}
-              />
-
-              <Text style={styles.authFieldLabel}>@usuario</Text>
-              <TextInput
-                style={styles.authInputWhite}
-                value={regUsername}
-                onChangeText={setRegUsername}
-                placeholder="@usuario"
-                placeholderTextColor={colors.placeholder}
-              />
-
-              <Text style={styles.authFieldLabel}>Correo electrónico</Text>
-              <TextInput
-                style={styles.authInputWhite}
-                value={email}
-                onChangeText={setEmail}
-                autoCapitalize="none"
-                placeholder="Correo electrónico"
-                placeholderTextColor={colors.placeholder}
-              />
-
-              <Text style={styles.authFieldLabel}>Contraseña</Text>
-              <View style={[styles.passwordInputWrap, { backgroundColor: colors.surface }]}>
-                <TextInput
-                  style={[styles.authInputWhite, { flex: 1, borderWidth: 0 }]}
-                  value={password}
-                  onChangeText={setPassword}
-                  secureTextEntry={!showPassword}
-                  placeholder="Contraseña"
-                  placeholderTextColor={colors.placeholder}
-                />
-                <TouchableOpacity
-                  style={styles.eyeBtn}
-                  onPress={() => setShowPassword(!showPassword)}
-                >
-                  <Icon name="eye-off" size={18} color={colors.muted} />
-                </TouchableOpacity>
-              </View>
-
-              <TouchableOpacity
-                style={[styles.authPrimaryPillBtn, { borderRadius: 12 }]}
-                onPress={handleRegister}
-              >
-                <Text style={styles.authPrimaryPillText}>Registrarme</Text>
-              </TouchableOpacity>
-
-              <View style={styles.dividerRow}>
-                <View style={styles.dividerLine} />
-                <Text style={styles.dividerLabel}>o regístrate con</Text>
-                <View style={styles.dividerLine} />
-              </View>
-
-              <TouchableOpacity
-                style={[styles.googlePillBtn, { borderRadius: 12 }]}
-                onPress={handleGoogleLogin}
-              >
-                <Icon name="google" size={18} />
-                <Text style={styles.googlePillText}>Continuar con Google</Text>
-              </TouchableOpacity>
-            </View>
-
-            <TouchableOpacity
-              onPress={() => {
-                setErrorMsg(null);
-                setScreen('Login');
-              }}
-              style={{ marginTop: 18 }}
-            >
-              <Text style={styles.bottomSwitchText}>
-                ¿Ya tienes cuenta?{' '}
-                <Text style={{ color: colors.primary, fontWeight: '700' }}>Inicia sesión</Text>
-              </Text>
-            </TouchableOpacity>
-          </ScrollView>
-        )}
-
-        {/* 02_MURO */}
-        {screen === 'Muro' && (
-          <>
-            <View style={styles.editorialTopWrap}>
-              <View style={styles.muroTopIconsRow}>
-                <TouchableOpacity
-                  style={styles.iconHitBox}
-                  onPress={() => setScreen('Libros')}
-                >
-                  <Icon name="search" size={22} color={colors.ink} />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.iconHitBox}
-                  onPress={() => setScreen('Amigos')}
-                >
-                  <Icon name="bell" size={22} color={colors.ink} />
-                  {pendingRequests.length > 0 && <View style={styles.bellDotBadge} />}
-                </TouchableOpacity>
-              </View>
-              <Text style={styles.displaySerifTitle}>Muro</Text>
-            </View>
-
-            <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
-              {feed.length === 0 && (
-                <View style={{ alignItems: 'center', paddingVertical: 48 }}>
-                  <Text style={styles.mutedText}>
-                    Tu muro está vacío. Agrega amigos o comparte tu primera lectura.
-                  </Text>
+          <StatusBar style="dark" />
+          <View style={styles.mobileFrame}>
+            {/* 01_LOGIN */}
+            {screen === 'Login' && (
+              <ScrollView contentContainerStyle={styles.authScroll} showsVerticalScrollIndicator={false}>
+                <View style={styles.loginBookLogoWrap}>
+                  <Icon name="book-logo" size={56} color={colors.primary} />
                 </View>
-              )}
-              {feed.map((post) => {
-                const isLiked = likedPostIds.includes(post.id);
-                const isSaved = savedPostIds.includes(post.id);
-                return (
-                  <View key={post.id} style={styles.feedCard}>
-                    <View style={styles.feedAuthorRow}>
-                      <Image
-                        source={{
-                          uri:
-                            post.user.profilePhoto ||
-                            `https://ui-avatars.com/api/?name=${encodeURIComponent(post.user.name)}`,
-                        }}
-                        style={styles.avatarMd}
-                      />
-                      <View style={{ flex: 1, marginLeft: 12 }}>
-                        <Text style={styles.feedAuthorName}>{post.user.name}</Text>
-                        <Text style={styles.feedAuthorSub}>
-                          {post.type === 'ROOM_JOINED'
-                            ? 'Entró en una sala de lectura'
-                            : post.type === 'BOOK_COMPLETED'
-                            ? 'Ha terminado de leer un libro'
-                            : post.type === 'BOOK_READING'
-                            ? 'Está leyendo actualmente'
-                            : post.type === 'BOOK_FAVORITE'
-                            ? 'Marcó un libro como favorito ♥'
-                            : post.type === 'BOOK_RECOMMENDATION'
-                            ? 'Recomendó un libro'
-                            : 'Publicó en su muro'}
-                        </Text>
-                      </View>
-                      <Icon name="dots" size={20} color={colors.muted} />
-                    </View>
+                <Text style={styles.authBrandTitle}>AmigoLector</Text>
+                <Text style={styles.authBrandSub}>Tu comunidad de lectura</Text>
 
-                    {post.type === 'ROOM_JOINED' && post.room ? (
-                      <>
-                        {post.content ? (
-                          <Text style={styles.muroPostCaption}>{post.content}</Text>
-                        ) : null}
-                        <View style={styles.roomBookBannerCard}>
-                          <Image
-                            source={{ uri: post.room.book.coverUrl }}
-                            style={styles.roomBookCover}
-                          />
-                          <View style={{ flex: 1, marginLeft: 14 }}>
-                            <View style={styles.liveSageBadge}>
-                              <Text style={styles.liveSageBadgeText}>
-                                En vivo • {post.room.memberCount} lectores
-                              </Text>
-                            </View>
-                            <Text style={[styles.bookCardSerifTitle, { marginTop: 6 }]}>
-                              {post.room.name}
-                            </Text>
-                            <Text style={styles.bookCardAuthor}>
-                              {post.room.book.title} — {post.room.book.author}
-                            </Text>
-                            <Text style={[styles.feedAuthorSub, { marginTop: 4 }]}>
-                              {post.room.chapterProgress}
-                            </Text>
-                            <TouchableOpacity
-                              style={[
-                                styles.joinRoomPillBtn,
-                                { alignSelf: 'flex-start', marginTop: 10, paddingVertical: 6 },
-                              ]}
-                              onPress={() => {
-                                const target =
-                                  rooms.find((r) => r.id === post.room?.id) || rooms[0];
-                                if (target) {
-                                  setActiveRoom(target);
-                                  setScreen('RoomDetail');
-                                }
-                              }}
-                            >
-                              <Text style={styles.joinRoomPillText}>Entrar a la sala</Text>
-                            </TouchableOpacity>
-                          </View>
-                        </View>
-                      </>
-                    ) : post.book ? (
-                      <View style={styles.muroBookFeatureRow}>
-                        <Image
-                          source={{ uri: post.book.coverUrl }}
-                          style={styles.muroBookCoverLg}
-                        />
-                        <View style={{ flex: 1, marginLeft: 16 }}>
-                          <View style={{ flexDirection: 'row', marginBottom: 6 }}>
-                            <View
-                              style={[
-                                styles.bookStateBadge,
-                                post.type === 'BOOK_READING' && { backgroundColor: colors.sage },
-                                post.type === 'BOOK_COMPLETED' && {
-                                  backgroundColor: colors.primary,
-                                },
-                                post.type === 'BOOK_FAVORITE' && {
-                                  backgroundColor: '#D99B26',
-                                },
-                              ]}
-                            >
-                              <Text style={styles.bookStateBadgeText}>
-                                {post.type === 'BOOK_READING'
-                                  ? `📖 Leyendo • ${post.progress || 65}%`
-                                  : post.type === 'BOOK_FAVORITE'
-                                  ? '★ Favorito'
-                                  : '✓ Leído'}
-                              </Text>
-                            </View>
-                          </View>
-                          <Text style={styles.muroBookTitle}>{post.book.title}</Text>
-                          <Text style={styles.bookCardAuthor}>{post.book.author}</Text>
-
-                          {post.type === 'BOOK_READING' ? (
-                            <View style={[styles.progressTrack, { marginVertical: 8 }]}>
-                              <View
-                                style={[
-                                  styles.progressFill,
-                                  { width: `${post.progress || 65}%` },
-                                ]}
-                              />
-                            </View>
-                          ) : (
-                            <Text style={styles.amberStarsRow}>
-                              {'★ '.repeat(Math.round(post.rating || 5))}
-                            </Text>
-                          )}
-
-                          <Text style={styles.muroBookQuote}>
-                            “{post.content.replace(/#\S+/g, '').trim() || 'Una obra maestra inolvidable...'}”
-                          </Text>
-                        </View>
-                      </View>
-                    ) : (
-                      <>
-                        {post.content ? (
-                          <Text style={styles.muroPostCaption}>{post.content}</Text>
-                        ) : null}
-                        {post.imageUrl ? (
-                          <Image source={{ uri: post.imageUrl }} style={styles.muroPostPhoto} />
-                        ) : null}
-                      </>
-                    )}
-
-                    <View style={styles.feedFooterBar}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
-                        <TouchableOpacity
-                          onPress={() =>
-                            setLikedPostIds((prev) =>
-                              prev.includes(post.id)
-                                ? prev.filter((id) => id !== post.id)
-                                : [...prev, post.id]
-                            )
-                          }
-                        >
-                          <Icon
-                            name="heart"
-                            size={21}
-                            color={isLiked ? colors.primary : colors.ink}
-                            filled={isLiked}
-                          />
-                        </TouchableOpacity>
-                        <TouchableOpacity onPress={() => setScreen('Salas')}>
-                          <Icon name="comment" size={20} color={colors.ink} />
-                        </TouchableOpacity>
-                      </View>
-                      <TouchableOpacity
-                        onPress={() =>
-                          setSavedPostIds((prev) =>
-                            prev.includes(post.id)
-                              ? prev.filter((id) => id !== post.id)
-                              : [...prev, post.id]
-                          )
-                        }
-                      >
-                        <Icon
-                          name="bookmark"
-                          size={20}
-                          color={isSaved ? colors.primary : colors.ink}
-                          filled={isSaved}
-                        />
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                );
-              })}
-            </ScrollView>
-          </>
-        )}
-
-        {/* 06_LIBROS */}
-        {screen === 'Libros' && (
-          <>
-            <View style={styles.sectionHeaderBar}>
-              <Text style={styles.displaySerifTitle}>Mis Libros</Text>
-              <TouchableOpacity
-                style={styles.terracottaPillBtn}
-                onPress={() => setShowAddBookModal(true)}
-              >
-                <Icon name="plus" size={16} color={colors.white} />
-                <Text style={styles.terracottaPillBtnText}>Añadir</Text>
-              </TouchableOpacity>
-            </View>
-
-            <View style={{ paddingHorizontal: 18, paddingBottom: 10 }}>
-              <View style={styles.whiteSearchPill}>
-                <Icon name="search" size={18} color={colors.muted} />
-                <TextInput
-                  style={styles.searchPillInput}
-                  value={bookSearch}
-                  onChangeText={setBookSearch}
-                  placeholder="Buscar por título o autor..."
-                  placeholderTextColor={colors.placeholder}
-                />
-              </View>
-
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                style={{ marginTop: 14 }}
-                contentContainerStyle={{ paddingRight: 28 }}
-              >
-                {(
-                  [
-                    ['ALL', 'Todos'],
-                    ['READING', 'Leyendo'],
-                    ['WANT_TO_READ', 'Por Leer'],
-                    ['COMPLETED', 'Leídos'],
-                    ['ABANDONED', 'Abandonados'],
-                  ] as const
-                ).map(([key, label]) => {
-                  const active = bookFilter === key;
-                  return (
-                    <TouchableOpacity
-                      key={key}
-                      style={[styles.filterTabPill, active && styles.filterTabPillActive]}
-                      onPress={() => setBookFilter(key)}
+                <View style={styles.authCard}>
+                  {errorMsg ? <Text style={styles.errorBanner}>{errorMsg}</Text> : null}
+                  {authSuccessMsg ? (
+                    <Text
+                      style={[
+                        styles.errorBanner,
+                        { backgroundColor: colors.sageSoft, color: colors.sage, marginBottom: 8 },
+                      ]}
                     >
-                      <Text
+                      {authSuccessMsg}
+                    </Text>
+                  ) : null}
+
+                  <Text style={styles.authFieldLabel}>Correo electrónico</Text>
+                  <TextInput
+                    style={styles.authInput}
+                    value={email}
+                    onChangeText={setEmail}
+                    autoCapitalize="none"
+                    placeholder="usuario@ejemplo.com"
+                    placeholderTextColor={colors.placeholder}
+                  />
+
+                  <Text style={styles.authFieldLabel}>Contraseña</Text>
+                  <View style={styles.passwordInputWrap}>
+                    <TextInput
+                      style={[styles.authInput, { flex: 1, borderWidth: 0 }]}
+                      value={password}
+                      onChangeText={setPassword}
+                      secureTextEntry={!showPassword}
+                      placeholder="••••••••"
+                      placeholderTextColor={colors.placeholder}
+                    />
+                    <TouchableOpacity
+                      style={styles.eyeBtn}
+                      onPress={() => setShowPassword(!showPassword)}
+                    >
+                      <Icon name="eye-off" size={18} color={colors.muted} />
+                    </TouchableOpacity>
+                  </View>
+
+                  <TouchableOpacity
+                    style={{ alignSelf: 'flex-end', marginTop: 8 }}
+                    onPress={() => {
+                      setForgotEmail(email);
+                      setForgotStep('EMAIL');
+                      setForgotErrorMsg(null);
+                      setForgotStatusMsg(null);
+                      setShowForgotModal(true);
+                    }}
+                  >
+                    <Text style={styles.forgotText}>¿Olvidaste tu contraseña?</Text>
+                  </TouchableOpacity>
+                  <View style={styles.loginOptionsRow}>
+                    <TouchableOpacity
+                      style={styles.rememberRow}
+                      onPress={() => setRememberMe(!rememberMe)}
+                      activeOpacity={0.7}
+                    >
+                      <View
                         style={[
-                          styles.filterTabPillText,
-                          active && styles.filterTabPillTextActive,
+                          styles.rememberCheckbox,
+                          rememberMe && styles.rememberCheckboxActive,
                         ]}
                       >
-                        {label}
-                      </Text>
+                        {rememberMe ? <Icon name="check" size={12} color={colors.white} /> : null}
+                      </View>
+                      <Text style={styles.rememberText}>Recordar mis datos</Text>
                     </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            </View>
 
-            <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
-              {books
-                .filter((ub) => (bookFilter === 'ALL' ? true : ub.status === bookFilter))
-                .filter(
-                  (ub) =>
-                    ub.book.title.toLowerCase().includes(bookSearch.toLowerCase()) ||
-                    ub.book.author.toLowerCase().includes(bookSearch.toLowerCase())
-                ).length === 0 && (
-                <View style={{ alignItems: 'center', paddingVertical: 48 }}>
-                  <Text style={styles.mutedText}>
-                    No hay libros en esta sección. Pulsa "+ Añadir" para agregar uno.
-                  </Text>
+                    <TouchableOpacity
+                      onPress={() => {
+                        setForgotEmail(email);
+                        setForgotStep('EMAIL');
+                        setForgotErrorMsg(null);
+                        setForgotStatusMsg(null);
+                        setShowForgotModal(true);
+                      }}
+                    >
+                      <Text style={styles.forgotText}>¿Olvidaste tu contraseña?</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <TouchableOpacity style={styles.authPrimaryPillBtn} onPress={handleLogin}>
+                    <Text style={styles.authPrimaryPillText}>Iniciar Sesión</Text>
+                  </TouchableOpacity>
+
+                  <View style={styles.dividerRow}>
+                    <View style={styles.dividerLine} />
+                    <Text style={styles.dividerLabel}>o continúa con</Text>
+                    <View style={styles.dividerLine} />
+                  </View>
+
+                  <TouchableOpacity style={styles.googlePillBtn} onPress={handleGoogleLogin}>
+                    <Icon name="google" size={18} />
+                    <Text style={styles.googlePillText}>Continuar con Google</Text>
+                  </TouchableOpacity>
                 </View>
-              )}
-              {books
-                .filter((ub) => (bookFilter === 'ALL' ? true : ub.status === bookFilter))
-                .filter(
-                  (ub) =>
-                    ub.book.title.toLowerCase().includes(bookSearch.toLowerCase()) ||
-                    ub.book.author.toLowerCase().includes(bookSearch.toLowerCase())
-                )
-                .map((ub) => {
-                  const currentPages = Math.round((ub.progress / 100) * ub.book.pages);
-                  return (
-                    <View key={ub.id} style={styles.bookListCard}>
-                      <Image source={{ uri: ub.book.coverUrl }} style={styles.bookCardCoverLg} />
-                      <View style={{ flex: 1, marginLeft: 16 }}>
-                        <Text style={styles.bookCardSerifTitle}>{ub.book.title}</Text>
-                        <Text style={styles.bookCardAuthor}>Autor: {ub.book.author}</Text>
-                        <Text style={[styles.bookPagesMeta, { marginTop: 3, color: colors.primary }]}>
-                          Género: {ub.book.genre || 'Ficción Literaria'}
-                        </Text>
-                        <Text style={[styles.bookPagesMeta, { marginTop: 2 }]}>
-                          Páginas: {ub.book.pages} págs
-                        </Text>
 
-                        <View style={styles.bookStatusMetaRow}>
-                          <TouchableOpacity
-                            style={[
-                              styles.bookStateBadge,
-                              ub.status === 'READING' && { backgroundColor: colors.sage },
-                              ub.status === 'COMPLETED' && { backgroundColor: colors.primary },
-                              ub.status === 'WANT_TO_READ' && {
-                                backgroundColor: colors.surfaceSecondary,
-                              },
-                              ub.status === 'ABANDONED' && { backgroundColor: '#8B5E58' },
-                            ]}
-                            onPress={() => handleCycleBookStatus(ub)}
-                          >
-                            <Text
-                              style={[
-                                styles.bookStateBadgeText,
-                                ub.status === 'WANT_TO_READ' && { color: colors.ink },
-                              ]}
-                            >
-                              Estado:{' '}
-                              {ub.status === 'READING'
-                                ? 'Leyendo'
-                                : ub.status === 'COMPLETED'
-                                ? 'Leídos'
-                                : ub.status === 'ABANDONED'
-                                ? 'Abandonados'
-                                : 'Por leer'}
-                            </Text>
-                          </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => {
+                    setErrorMsg(null);
+                    setScreen('Register');
+                  }}
+                  style={{ marginTop: 22 }}
+                >
+                  <Text style={styles.bottomSwitchText}>
+                    ¿No tienes cuenta? <Text style={styles.bottomSwitchBold}>Crear cuenta nueva</Text>
+                  </Text>
+                </TouchableOpacity>
+              </ScrollView>
+            )}
 
-                          {(ub.status === 'READING' || ub.status === 'ABANDONED') && (
-                            <Text style={styles.bookPagesMeta}>
-                              {ub.progress}% ({currentPages}/{ub.book.pages})
+            {/* 09_REGISTRO */}
+            {screen === 'Register' && (
+              <ScrollView contentContainerStyle={styles.authScroll} showsVerticalScrollIndicator={false}>
+                <View style={{ width: '100%', alignItems: 'flex-start', marginBottom: 8 }}>
+                  <TouchableOpacity
+                    style={styles.squareBackBtn}
+                    onPress={() => setScreen('Login')}
+                  >
+                    <Icon name="arrow-left" size={18} color={colors.ink} />
+                  </TouchableOpacity>
+                </View>
+
+                <Text style={styles.authBrandTitle}>Crear Cuenta</Text>
+                <Text style={styles.authBrandSub}>Únete a la comunidad de lectores</Text>
+
+                <View style={styles.authCard}>
+                  {errorMsg ? <Text style={styles.errorBanner}>{errorMsg}</Text> : null}
+                  {authSuccessMsg ? (
+                    <Text
+                      style={[
+                        styles.errorBanner,
+                        { backgroundColor: colors.sageSoft, color: colors.sage, marginBottom: 8 },
+                      ]}
+                    >
+                      {authSuccessMsg}
+                    </Text>
+                  ) : null}
+
+                  <Text style={styles.authFieldLabel}>Nombre completo</Text>
+                  <TextInput
+                    style={styles.authInputWhite}
+                    value={regName}
+                    onChangeText={setRegName}
+                    placeholder="Nombre completo"
+                    placeholderTextColor={colors.placeholder}
+                  />
+
+                  <Text style={styles.authFieldLabel}>@usuario</Text>
+                  <TextInput
+                    style={styles.authInputWhite}
+                    value={regUsername}
+                    onChangeText={setRegUsername}
+                    placeholder="@usuario"
+                    placeholderTextColor={colors.placeholder}
+                  />
+
+                  <Text style={styles.authFieldLabel}>Correo electrónico</Text>
+                  <TextInput
+                    style={styles.authInputWhite}
+                    value={email}
+                    onChangeText={setEmail}
+                    autoCapitalize="none"
+                    placeholder="Correo electrónico"
+                    placeholderTextColor={colors.placeholder}
+                  />
+
+                  <Text style={styles.authFieldLabel}>Contraseña</Text>
+                  <View style={[styles.passwordInputWrap, { backgroundColor: colors.surface }]}>
+                    <TextInput
+                      style={[styles.authInputWhite, { flex: 1, borderWidth: 0 }]}
+                      value={password}
+                      onChangeText={setPassword}
+                      secureTextEntry={!showPassword}
+                      placeholder="Contraseña"
+                      placeholderTextColor={colors.placeholder}
+                    />
+                    <TouchableOpacity
+                      style={styles.eyeBtn}
+                      onPress={() => setShowPassword(!showPassword)}
+                    >
+                      <Icon name="eye-off" size={18} color={colors.muted} />
+                    </TouchableOpacity>
+                  </View>
+
+                  <TouchableOpacity
+                    style={[styles.authPrimaryPillBtn, { borderRadius: 12 }]}
+                    onPress={handleRegister}
+                  >
+                    <Text style={styles.authPrimaryPillText}>Registrarme</Text>
+                  </TouchableOpacity>
+
+                  <View style={styles.dividerRow}>
+                    <View style={styles.dividerLine} />
+                    <Text style={styles.dividerLabel}>o regístrate con</Text>
+                    <View style={styles.dividerLine} />
+                  </View>
+
+                  <TouchableOpacity
+                    style={[styles.googlePillBtn, { borderRadius: 12 }]}
+                    onPress={handleGoogleLogin}
+                  >
+                    <Icon name="google" size={18} />
+                    <Text style={styles.googlePillText}>Continuar con Google</Text>
+                  </TouchableOpacity>
+                </View>
+
+                <TouchableOpacity
+                  onPress={() => {
+                    setErrorMsg(null);
+                    setScreen('Login');
+                  }}
+                  style={{ marginTop: 18 }}
+                >
+                  <Text style={styles.bottomSwitchText}>
+                    ¿Ya tienes cuenta?{' '}
+                    <Text style={{ color: colors.primary, fontWeight: '700' }}>Inicia sesión</Text>
+                  </Text>
+                </TouchableOpacity>
+              </ScrollView>
+            )}
+
+            {/* 02_MURO */}
+            {screen === 'Muro' && (
+              <>
+                <View style={styles.editorialTopWrap}>
+                  <View style={styles.muroTopIconsRow}>
+                    <TouchableOpacity
+                      style={styles.iconHitBox}
+                      onPress={() => setScreen('Libros')}
+                    >
+                      <Icon name="search" size={22} color={colors.ink} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.iconHitBox}
+                      onPress={() => setScreen('Amigos')}
+                    >
+                      <Icon name="bell" size={22} color={colors.ink} />
+                      {pendingRequests.length > 0 && <View style={styles.bellDotBadge} />}
+                    </TouchableOpacity>
+                  </View>
+                  <Text style={styles.displaySerifTitle}>Muro</Text>
+                </View>
+
+                <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
+                  {feed.length === 0 && (
+                    <View style={{ alignItems: 'center', paddingVertical: 48 }}>
+                      <Text style={styles.mutedText}>
+                        Tu muro está vacío. Agrega amigos o comparte tu primera lectura.
+                      </Text>
+                    </View>
+                  )}
+                  {feed.map((post) => {
+                    const isLiked = likedPostIds.includes(post.id);
+                    const isSaved = savedPostIds.includes(post.id);
+                    return (
+                      <View key={post.id} style={styles.feedCard}>
+                        <View style={styles.feedAuthorRow}>
+                          <Image
+                            source={{
+                              uri:
+                                post.user.profilePhoto ||
+                                `https://ui-avatars.com/api/?name=${encodeURIComponent(post.user.name)}`,
+                            }}
+                            style={styles.avatarMd}
+                          />
+                          <View style={{ flex: 1, marginLeft: 12 }}>
+                            <Text style={styles.feedAuthorName}>{post.user.name}</Text>
+                            <Text style={styles.feedAuthorSub}>
+                              {post.type === 'ROOM_JOINED'
+                                ? 'Entró en una sala de lectura'
+                                : post.type === 'BOOK_COMPLETED'
+                                  ? 'Ha terminado de leer un libro'
+                                  : post.type === 'BOOK_READING'
+                                    ? 'Está leyendo actualmente'
+                                    : post.type === 'BOOK_FAVORITE'
+                                      ? 'Marcó un libro como favorito ♥'
+                                      : post.type === 'BOOK_RECOMMENDATION'
+                                        ? 'Recomendó un libro'
+                                        : 'Publicó en su muro'}
                             </Text>
-                          )}
+                          </View>
+                          <Icon name="dots" size={20} color={colors.muted} />
                         </View>
 
-                        {(ub.status === 'READING' || ub.status === 'ABANDONED') && (
-                          <View style={styles.progressTrack}>
-                            <View
-                              style={[
-                                styles.progressFill,
-                                { width: `${ub.progress}%` },
-                                ub.status === 'ABANDONED' && { backgroundColor: '#8B5E58' },
-                              ]}
+                        {post.type === 'ROOM_JOINED' && post.room ? (
+                          <>
+                            {post.content ? (
+                              <Text style={styles.muroPostCaption}>{post.content}</Text>
+                            ) : null}
+                            <View style={styles.roomBookBannerCard}>
+                              <Image
+                                source={{ uri: post.room.book.coverUrl }}
+                                style={styles.roomBookCover}
+                              />
+                              <View style={{ flex: 1, marginLeft: 14 }}>
+                                <View style={styles.liveSageBadge}>
+                                  <Text style={styles.liveSageBadgeText}>
+                                    En vivo • {post.room.memberCount} lectores
+                                  </Text>
+                                </View>
+                                <Text style={[styles.bookCardSerifTitle, { marginTop: 6 }]}>
+                                  {post.room.name}
+                                </Text>
+                                <Text style={styles.bookCardAuthor}>
+                                  {post.room.book.title} — {post.room.book.author}
+                                </Text>
+                                <Text style={[styles.feedAuthorSub, { marginTop: 4 }]}>
+                                  {post.room.chapterProgress}
+                                </Text>
+                                <TouchableOpacity
+                                  style={[
+                                    styles.joinRoomPillBtn,
+                                    { alignSelf: 'flex-start', marginTop: 10, paddingVertical: 6 },
+                                  ]}
+                                  onPress={() => {
+                                    const target =
+                                      rooms.find((r) => r.id === post.room?.id) || rooms[0];
+                                    if (target) {
+                                      setActiveRoom(target);
+                                      setScreen('RoomDetail');
+                                    }
+                                  }}
+                                >
+                                  <Text style={styles.joinRoomPillText}>Entrar a la sala</Text>
+                                </TouchableOpacity>
+                              </View>
+                            </View>
+                          </>
+                        ) : post.book ? (
+                          <View style={styles.muroBookFeatureRow}>
+                            <Image
+                              source={{ uri: post.book.coverUrl }}
+                              style={styles.muroBookCoverLg}
                             />
+                            <View style={{ flex: 1, marginLeft: 16 }}>
+                              <View style={{ flexDirection: 'row', marginBottom: 6 }}>
+                                <View
+                                  style={[
+                                    styles.bookStateBadge,
+                                    post.type === 'BOOK_READING' && { backgroundColor: colors.sage },
+                                    post.type === 'BOOK_COMPLETED' && {
+                                      backgroundColor: colors.primary,
+                                    },
+                                    post.type === 'BOOK_FAVORITE' && {
+                                      backgroundColor: '#D99B26',
+                                    },
+                                  ]}
+                                >
+                                  <Text style={styles.bookStateBadgeText}>
+                                    {post.type === 'BOOK_READING'
+                                      ? `📖 Leyendo • ${post.progress || 65}%`
+                                      : post.type === 'BOOK_FAVORITE'
+                                        ? '★ Favorito'
+                                        : '✓ Leído'}
+                                  </Text>
+                                </View>
+                              </View>
+                              <Text style={styles.muroBookTitle}>{post.book.title}</Text>
+                              <Text style={styles.bookCardAuthor}>{post.book.author}</Text>
+
+                              {post.type === 'BOOK_READING' ? (
+                                <View style={[styles.progressTrack, { marginVertical: 8 }]}>
+                                  <View
+                                    style={[
+                                      styles.progressFill,
+                                      { width: `${post.progress || 65}%` },
+                                    ]}
+                                  />
+                                </View>
+                              ) : (
+                                <Text style={styles.amberStarsRow}>
+                                  {'★ '.repeat(Math.round(post.rating || 5))}
+                                </Text>
+                              )}
+
+                              <Text style={styles.muroBookQuote}>
+                                “{post.content.replace(/#\S+/g, '').trim() || 'Una obra maestra inolvidable...'}”
+                              </Text>
+                            </View>
                           </View>
+                        ) : (
+                          <>
+                            {post.content ? (
+                              <Text style={styles.muroPostCaption}>{post.content}</Text>
+                            ) : null}
+                            {post.imageUrl ? (
+                              <Image source={{ uri: post.imageUrl }} style={styles.muroPostPhoto} />
+                            ) : null}
+                          </>
                         )}
 
-                        {ub.status === 'COMPLETED' && (
-                          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}>
-                            <Text style={styles.amberStarsSm}>★★★★★</Text>
-                            <Text style={styles.bookPagesMeta}> 5 reseñas</Text>
+                        <View style={styles.feedFooterBar}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
+                            <TouchableOpacity
+                              onPress={() =>
+                                setLikedPostIds((prev) =>
+                                  prev.includes(post.id)
+                                    ? prev.filter((id) => id !== post.id)
+                                    : [...prev, post.id]
+                                )
+                              }
+                            >
+                              <Icon
+                                name="heart"
+                                size={21}
+                                color={isLiked ? colors.primary : colors.ink}
+                                filled={isLiked}
+                              />
+                            </TouchableOpacity>
+                            <TouchableOpacity onPress={() => setScreen('Salas')}>
+                              <Icon name="comment" size={20} color={colors.ink} />
+                            </TouchableOpacity>
                           </View>
-                        )}
+                          <TouchableOpacity
+                            onPress={() =>
+                              setSavedPostIds((prev) =>
+                                prev.includes(post.id)
+                                  ? prev.filter((id) => id !== post.id)
+                                  : [...prev, post.id]
+                              )
+                            }
+                          >
+                            <Icon
+                              name="bookmark"
+                              size={20}
+                              color={isSaved ? colors.primary : colors.ink}
+                              filled={isSaved}
+                            />
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    );
+                  })}
+                </ScrollView>
+              </>
+            )}
 
-                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
-                          {(
-                            [
-                              ['READING', 'Leyendo'],
-                              ['WANT_TO_READ', 'Por Leer'],
-                              ['COMPLETED', 'Leídos'],
-                              ['ABANDONED', 'Abandonados'],
-                            ] as const
-                          ).map(([stKey, stLabel]) => {
-                            const isCurrent = ub.status === stKey;
-                            return (
+            {/* 06_LIBROS */}
+            {screen === 'Libros' && (
+              <>
+                <View style={styles.sectionHeaderBar}>
+                  <Text style={styles.displaySerifTitle}>Mis Libros</Text>
+                  <TouchableOpacity
+                    style={styles.terracottaPillBtn}
+                    onPress={() => setShowAddBookModal(true)}
+                  >
+                    <Icon name="plus" size={16} color={colors.white} />
+                    <Text style={styles.terracottaPillBtnText}>Añadir</Text>
+                  </TouchableOpacity>
+                </View>
+
+                <View style={{ paddingHorizontal: 18, paddingBottom: 10 }}>
+                  <View style={styles.whiteSearchPill}>
+                    <Icon name="search" size={18} color={colors.muted} />
+                    <TextInput
+                      style={styles.searchPillInput}
+                      value={bookSearch}
+                      onChangeText={setBookSearch}
+                      placeholder="Buscar por título o autor..."
+                      placeholderTextColor={colors.placeholder}
+                    />
+                  </View>
+
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    style={{ marginTop: 14 }}
+                    contentContainerStyle={{ paddingRight: 28 }}
+                  >
+                    {(
+                      [
+                        ['ALL', 'Todos'],
+                        ['READING', 'Leyendo'],
+                        ['WANT_TO_READ', 'Por Leer'],
+                        ['COMPLETED', 'Leídos'],
+                        ['ABANDONED', 'Abandonados'],
+                      ] as const
+                    ).map(([key, label]) => {
+                      const active = bookFilter === key;
+                      return (
+                        <TouchableOpacity
+                          key={key}
+                          style={[styles.filterTabPill, active && styles.filterTabPillActive]}
+                          onPress={() => setBookFilter(key)}
+                        >
+                          <Text
+                            style={[
+                              styles.filterTabPillText,
+                              active && styles.filterTabPillTextActive,
+                            ]}
+                          >
+                            {label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+
+                <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
+                  {books
+                    .filter((ub) => (bookFilter === 'ALL' ? true : ub.status === bookFilter))
+                    .filter(
+                      (ub) =>
+                        ub.book.title.toLowerCase().includes(bookSearch.toLowerCase()) ||
+                        ub.book.author.toLowerCase().includes(bookSearch.toLowerCase())
+                    ).length === 0 && (
+                      <View style={{ alignItems: 'center', paddingVertical: 48 }}>
+                        <Text style={styles.mutedText}>
+                          No hay libros en esta sección. Pulsa "+ Añadir" para agregar uno.
+                        </Text>
+                      </View>
+                    )}
+                  {books
+                    .filter((ub) => (bookFilter === 'ALL' ? true : ub.status === bookFilter))
+                    .filter(
+                      (ub) =>
+                        ub.book.title.toLowerCase().includes(bookSearch.toLowerCase()) ||
+                        ub.book.author.toLowerCase().includes(bookSearch.toLowerCase())
+                    )
+                    .map((ub) => {
+                      const currentPages = Math.round((ub.progress / 100) * ub.book.pages);
+                      return (
+                        <View key={ub.id} style={styles.bookListCard}>
+                          <Image source={{ uri: ub.book.coverUrl }} style={styles.bookCardCoverLg} />
+                          <View style={{ flex: 1, marginLeft: 16 }}>
+                            <Text style={styles.bookCardSerifTitle}>{ub.book.title}</Text>
+                            <Text style={styles.bookCardAuthor}>Autor: {ub.book.author}</Text>
+                            <Text style={[styles.bookPagesMeta, { marginTop: 3, color: colors.primary }]}>
+                              Género: {ub.book.genre || 'Ficción Literaria'}
+                            </Text>
+                            <Text style={[styles.bookPagesMeta, { marginTop: 2 }]}>
+                              Páginas: {ub.book.pages} págs
+                            </Text>
+
+                            <View style={styles.bookStatusMetaRow}>
                               <TouchableOpacity
-                                key={stKey}
-                                onPress={() => handleSetBookStatus(ub, stKey)}
+                                style={[
+                                  styles.bookStateBadge,
+                                  ub.status === 'READING' && { backgroundColor: colors.sage },
+                                  ub.status === 'COMPLETED' && { backgroundColor: colors.primary },
+                                  ub.status === 'WANT_TO_READ' && {
+                                    backgroundColor: colors.surfaceSecondary,
+                                  },
+                                  ub.status === 'ABANDONED' && { backgroundColor: '#8B5E58' },
+                                ]}
+                                onPress={() => handleCycleBookStatus(ub)}
+                              >
+                                <Text
+                                  style={[
+                                    styles.bookStateBadgeText,
+                                    ub.status === 'WANT_TO_READ' && { color: colors.ink },
+                                  ]}
+                                >
+                                  Estado:{' '}
+                                  {ub.status === 'READING'
+                                    ? 'Leyendo'
+                                    : ub.status === 'COMPLETED'
+                                      ? 'Leídos'
+                                      : ub.status === 'ABANDONED'
+                                        ? 'Abandonados'
+                                        : 'Por leer'}
+                                </Text>
+                              </TouchableOpacity>
+
+                              {(ub.status === 'READING' || ub.status === 'ABANDONED') && (
+                                <Text style={styles.bookPagesMeta}>
+                                  {ub.progress}% ({currentPages}/{ub.book.pages})
+                                </Text>
+                              )}
+                            </View>
+
+                            {(ub.status === 'READING' || ub.status === 'ABANDONED') && (
+                              <View style={styles.progressTrack}>
+                                <View
+                                  style={[
+                                    styles.progressFill,
+                                    { width: `${ub.progress}%` },
+                                    ub.status === 'ABANDONED' && { backgroundColor: '#8B5E58' },
+                                  ]}
+                                />
+                              </View>
+                            )}
+
+                            {ub.status === 'COMPLETED' && (
+                              <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}>
+                                <Text style={styles.amberStarsSm}>★★★★★</Text>
+                                <Text style={styles.bookPagesMeta}> 5 reseñas</Text>
+                              </View>
+                            )}
+
+                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+                              {(
+                                [
+                                  ['READING', 'Leyendo'],
+                                  ['WANT_TO_READ', 'Por Leer'],
+                                  ['COMPLETED', 'Leídos'],
+                                  ['ABANDONED', 'Abandonados'],
+                                ] as const
+                              ).map(([stKey, stLabel]) => {
+                                const isCurrent = ub.status === stKey;
+                                return (
+                                  <TouchableOpacity
+                                    key={stKey}
+                                    onPress={() => handleSetBookStatus(ub, stKey)}
+                                    style={{
+                                      paddingHorizontal: 8,
+                                      paddingVertical: 3,
+                                      borderRadius: 999,
+                                      borderWidth: 1,
+                                      borderColor: isCurrent ? colors.primary : colors.border,
+                                      backgroundColor: isCurrent
+                                        ? colors.primarySoft
+                                        : colors.background,
+                                    }}
+                                  >
+                                    <Text
+                                      style={{
+                                        fontSize: 11,
+                                        fontWeight: isCurrent ? '700' : '500',
+                                        color: isCurrent ? colors.primary : colors.muted,
+                                      }}
+                                    >
+                                      {stLabel}
+                                    </Text>
+                                  </TouchableOpacity>
+                                );
+                              })}
+                              <TouchableOpacity
+                                onPress={() => handleDeleteBook(ub)}
                                 style={{
                                   paddingHorizontal: 8,
                                   paddingVertical: 3,
                                   borderRadius: 999,
                                   borderWidth: 1,
-                                  borderColor: isCurrent ? colors.primary : colors.border,
-                                  backgroundColor: isCurrent
-                                    ? colors.primarySoft
-                                    : colors.background,
+                                  borderColor: colors.danger,
+                                  backgroundColor: colors.dangerSoft,
                                 }}
                               >
-                                <Text
-                                  style={{
-                                    fontSize: 11,
-                                    fontWeight: isCurrent ? '700' : '500',
-                                    color: isCurrent ? colors.primary : colors.muted,
-                                  }}
-                                >
-                                  {stLabel}
+                                <Text style={{ fontSize: 11, fontWeight: '700', color: colors.danger }}>
+                                  Eliminar
                                 </Text>
                               </TouchableOpacity>
-                            );
-                          })}
-                          <TouchableOpacity
-                            onPress={() => handleDeleteBook(ub)}
-                            style={{
-                              paddingHorizontal: 8,
-                              paddingVertical: 3,
-                              borderRadius: 999,
-                              borderWidth: 1,
-                              borderColor: colors.danger,
-                              backgroundColor: colors.dangerSoft,
-                            }}
-                          >
-                            <Text style={{ fontSize: 11, fontWeight: '700', color: colors.danger }}>
-                              Eliminar
-                            </Text>
-                          </TouchableOpacity>
+                            </View>
+                          </View>
+                        </View>
+                      );
+                    })}
+                </ScrollView>
+              </>
+            )}
+
+            {/* 05_PUBLICAR */}
+            {screen === 'Publicar' && (
+              <>
+                <View style={styles.subScreenHeader}>
+                  <TouchableOpacity onPress={() => setScreen('Muro')} style={styles.iconHitBox}>
+                    <Icon name="arrow-left" size={22} color={colors.ink} />
+                  </TouchableOpacity>
+                  <Text style={styles.subScreenSerifTitle}>Nueva Publicación</Text>
+                  <TouchableOpacity style={styles.terracottaPillBtnSm} onPress={handlePublishPost}>
+                    <Text style={styles.terracottaPillBtnText}>Publicar</Text>
+                  </TouchableOpacity>
+                </View>
+
+                <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
+                  <View style={styles.publishHeroWrap}>
+                    <View style={styles.publishHeroBox}>
+                      <Image source={{ uri: selectedPostImg }} style={styles.publishHeroImg} />
+                      <View style={styles.publishOverlayTopRight}>
+                        <View style={styles.frostedPill}>
+                          <Text style={styles.frostedPillText}>Múltiple</Text>
+                        </View>
+                        <View style={styles.frostedCircle}>
+                          <Icon name="layers" size={15} color={colors.ink} />
+                        </View>
+                      </View>
+                      <View style={styles.publishOverlayBottomRight}>
+                        <View style={styles.frostedCircle}>
+                          <Icon name="crop" size={15} color={colors.ink} />
                         </View>
                       </View>
                     </View>
-                  );
-                })}
-            </ScrollView>
-          </>
-        )}
-
-        {/* 05_PUBLICAR */}
-        {screen === 'Publicar' && (
-          <>
-            <View style={styles.subScreenHeader}>
-              <TouchableOpacity onPress={() => setScreen('Muro')} style={styles.iconHitBox}>
-                <Icon name="arrow-left" size={22} color={colors.ink} />
-              </TouchableOpacity>
-              <Text style={styles.subScreenSerifTitle}>Nueva Publicación</Text>
-              <TouchableOpacity style={styles.terracottaPillBtnSm} onPress={handlePublishPost}>
-                <Text style={styles.terracottaPillBtnText}>Publicar</Text>
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
-              <View style={styles.publishHeroWrap}>
-                <View style={styles.publishHeroBox}>
-                  <Image source={{ uri: selectedPostImg }} style={styles.publishHeroImg} />
-                  <View style={styles.publishOverlayTopRight}>
-                    <View style={styles.frostedPill}>
-                      <Text style={styles.frostedPillText}>Múltiple</Text>
-                    </View>
-                    <View style={styles.frostedCircle}>
-                      <Icon name="layers" size={15} color={colors.ink} />
-                    </View>
                   </View>
-                  <View style={styles.publishOverlayBottomRight}>
-                    <View style={styles.frostedCircle}>
-                      <Icon name="crop" size={15} color={colors.ink} />
-                    </View>
-                  </View>
-                </View>
-              </View>
 
-              <View style={styles.galleryRowHeader}>
-                <Text style={styles.gallerySerifHeading}>Galería de Fotos</Text>
-                <TouchableOpacity
-                  style={styles.outlineTerracottaPill}
-                  onPress={() =>
-                    pickWebImageFile((uri) => {
-                      setGalleryList((prev) => [uri, ...prev]);
-                      setSelectedPostImg(uri);
-                    })
-                  }
-                >
-                  <Text style={styles.outlineTerracottaPillText}>Subir archivo</Text>
-                </TouchableOpacity>
-              </View>
-
-              <View style={styles.roundedGrid3}>
-                <TouchableOpacity
-                  style={styles.roundedGridTile}
-                  onPress={() =>
-                    pickWebImageFile((uri) => {
-                      setGalleryList((prev) => [uri, ...prev]);
-                      setSelectedPostImg(uri);
-                    })
-                  }
-                >
-                  <View style={styles.dashedUploadBox}>
-                    <Icon name="camera" size={26} color={colors.primary} />
-                    <Text style={styles.dashedUploadText}>Subir foto</Text>
-                  </View>
-                </TouchableOpacity>
-
-                {galleryList.map((uri, idx) => {
-                  const selected = selectedPostImg === uri;
-                  return (
+                  <View style={styles.galleryRowHeader}>
+                    <Text style={styles.gallerySerifHeading}>Galería de Fotos</Text>
                     <TouchableOpacity
-                      key={idx}
-                      style={styles.roundedGridTile}
-                      onPress={() => setSelectedPostImg(uri)}
-                    >
-                      <Image source={{ uri }} style={styles.roundedGridImg} />
-                      {selected && (
-                        <View style={styles.selectedCheckCircle}>
-                          <Icon name="check" size={13} color={colors.white} />
-                        </View>
-                      )}
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              <View style={[styles.feedCard, { marginTop: 18 }]}>
-                <Text style={styles.cardBoldHeading}>Pie de Foto & Pensamiento</Text>
-                <TextInput
-                  style={styles.captionCleanInput}
-                  multiline
-                  value={postCaption}
-                  onChangeText={setPostCaption}
-                  placeholder="¿Qué opinas de esta lectura?..."
-                  placeholderTextColor={colors.placeholder}
-                />
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
-                  {['#LecturaActual', '#Recomendado', '#CitaFavorita', '#ClubDeLectura'].map((t) => (
-                    <TouchableOpacity
-                      key={t}
-                      style={styles.cleanTagPill}
+                      style={styles.outlineTerracottaPill}
                       onPress={() =>
-                        setPostCaption((prev) => (prev.includes(t) ? prev : `${prev} ${t}`.trim()))
+                        pickWebImageFile((uri) => {
+                          setGalleryList((prev) => [uri, ...prev]);
+                          setSelectedPostImg(uri);
+                        })
                       }
                     >
-                      <Text style={styles.cleanTagPillText}>{t}</Text>
+                      <Text style={styles.outlineTerracottaPillText}>Subir archivo</Text>
                     </TouchableOpacity>
-                  ))}
-                </ScrollView>
-              </View>
-            </ScrollView>
-          </>
-        )}
-
-        {/* 07_AMIGOS */}
-        {screen === 'Amigos' && (
-          <>
-            <View style={styles.sectionHeaderBar}>
-              <Text style={styles.displaySerifTitle}>Amigos</Text>
-              <TouchableOpacity
-                style={styles.iconHitBox}
-                onPress={() => setFriendTab('DISCOVER')}
-              >
-                <Icon name="plus" size={24} color={colors.primary} />
-              </TouchableOpacity>
-            </View>
-
-            <View style={{ paddingHorizontal: 18, paddingBottom: 10 }}>
-              <View style={styles.whiteSearchPill}>
-                <Icon name="search" size={18} color={colors.muted} />
-                <TextInput
-                  style={styles.searchPillInput}
-                  value={friendSearch}
-                  onChangeText={setFriendSearch}
-                  autoCapitalize="none"
-                  onSubmitEditing={handleAddFriendByUsernameQuery}
-                  placeholder="Buscar por nombre de usuario (@usuario)..."
-                  placeholderTextColor={colors.placeholder}
-                />
-                {friendSearch.trim().length > 0 && (
-                  <TouchableOpacity
-                    style={styles.terracottaPillBtnSm}
-                    onPress={handleAddFriendByUsernameQuery}
-                  >
-                    <Text style={styles.terracottaPillBtnText}>+ Agregar</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-
-              {/* Desplegable de sugerencias por @usuario cuando se escribe en el buscador */}
-              {friendSearch.trim().length > 0 && (
-                <View
-                  style={{
-                    marginTop: 8,
-                    backgroundColor: colors.surface,
-                    borderWidth: 1,
-                    borderColor: '#D8CFC2',
-                    borderRadius: 14,
-                    overflow: 'hidden',
-                  }}
-                >
-                  <View
-                    style={{
-                      paddingHorizontal: 12,
-                      paddingVertical: 6,
-                      backgroundColor: colors.surfaceSecondary,
-                      borderBottomWidth: 1,
-                      borderBottomColor: colors.border,
-                    }}
-                  >
-                    <Text style={{ fontSize: 11, fontWeight: '700', color: colors.inkSoft }}>
-                      Usuarios encontrados por @{friendSearch.trim().replace(/^@/, '')}
-                    </Text>
                   </View>
-                  {discoverUsers
-                    .filter((u) =>
-                      u.username
-                        .toLowerCase()
-                        .includes(friendSearch.trim().replace(/^@/, '').toLowerCase())
-                    )
-                    .slice(0, 4)
-                    .map((u) => (
+
+                  <View style={styles.roundedGrid3}>
+                    <TouchableOpacity
+                      style={styles.roundedGridTile}
+                      onPress={() =>
+                        pickWebImageFile((uri) => {
+                          setGalleryList((prev) => [uri, ...prev]);
+                          setSelectedPostImg(uri);
+                        })
+                      }
+                    >
+                      <View style={styles.dashedUploadBox}>
+                        <Icon name="camera" size={26} color={colors.primary} />
+                        <Text style={styles.dashedUploadText}>Subir foto</Text>
+                      </View>
+                    </TouchableOpacity>
+
+                    {galleryList.map((uri, idx) => {
+                      const selected = selectedPostImg === uri;
+                      return (
+                        <TouchableOpacity
+                          key={idx}
+                          style={styles.roundedGridTile}
+                          onPress={() => setSelectedPostImg(uri)}
+                        >
+                          <Image source={{ uri }} style={styles.roundedGridImg} />
+                          {selected && (
+                            <View style={styles.selectedCheckCircle}>
+                              <Icon name="check" size={13} color={colors.white} />
+                            </View>
+                          )}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+
+                  <View style={[styles.feedCard, { marginTop: 18 }]}>
+                    <Text style={styles.cardBoldHeading}>Pie de Foto & Pensamiento</Text>
+                    <TextInput
+                      style={styles.captionCleanInput}
+                      multiline
+                      value={postCaption}
+                      onChangeText={setPostCaption}
+                      placeholder="¿Qué opinas de esta lectura?..."
+                      placeholderTextColor={colors.placeholder}
+                    />
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
+                      {['#LecturaActual', '#Recomendado', '#CitaFavorita', '#ClubDeLectura'].map((t) => (
+                        <TouchableOpacity
+                          key={t}
+                          style={styles.cleanTagPill}
+                          onPress={() =>
+                            setPostCaption((prev) => (prev.includes(t) ? prev : `${prev} ${t}`.trim()))
+                          }
+                        >
+                          <Text style={styles.cleanTagPillText}>{t}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                  </View>
+                </ScrollView>
+              </>
+            )}
+
+            {/* 07_AMIGOS */}
+            {screen === 'Amigos' && (
+              <>
+                <View style={styles.sectionHeaderBar}>
+                  <Text style={styles.displaySerifTitle}>Amigos</Text>
+                  <TouchableOpacity
+                    style={styles.iconHitBox}
+                    onPress={() => setFriendTab('DISCOVER')}
+                  >
+                    <Icon name="plus" size={24} color={colors.primary} />
+                  </TouchableOpacity>
+                </View>
+
+                <View style={{ paddingHorizontal: 18, paddingBottom: 10 }}>
+                  <View style={styles.whiteSearchPill}>
+                    <Icon name="search" size={18} color={colors.muted} />
+                    <TextInput
+                      style={styles.searchPillInput}
+                      value={friendSearch}
+                      onChangeText={setFriendSearch}
+                      autoCapitalize="none"
+                      onSubmitEditing={handleAddFriendByUsernameQuery}
+                      placeholder="Buscar por nombre de usuario (@usuario)..."
+                      placeholderTextColor={colors.placeholder}
+                    />
+                    {friendSearch.trim().length > 0 && (
+                      <TouchableOpacity
+                        style={styles.terracottaPillBtnSm}
+                        onPress={handleAddFriendByUsernameQuery}
+                      >
+                        <Text style={styles.terracottaPillBtnText}>+ Agregar</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+
+                  {/* Desplegable de sugerencias por @usuario cuando se escribe en el buscador */}
+                  {friendSearch.trim().length > 0 && (
+                    <View
+                      style={{
+                        marginTop: 8,
+                        backgroundColor: colors.surface,
+                        borderWidth: 1,
+                        borderColor: '#D8CFC2',
+                        borderRadius: 14,
+                        overflow: 'hidden',
+                      }}
+                    >
                       <View
-                        key={u.id}
                         style={{
-                          flexDirection: 'row',
-                          alignItems: 'center',
                           paddingHorizontal: 12,
-                          paddingVertical: 10,
+                          paddingVertical: 6,
+                          backgroundColor: colors.surfaceSecondary,
                           borderBottomWidth: 1,
                           borderBottomColor: colors.border,
                         }}
                       >
-                        <Image
-                          source={{ uri: u.profilePhoto }}
-                          style={{ width: 38, height: 38, borderRadius: 19 }}
-                        />
-                        <View style={{ flex: 1, marginLeft: 10 }}>
-                          <Text style={{ fontSize: 14, fontWeight: '700', color: colors.ink }}>
-                            @{u.username}
-                          </Text>
-                          <Text style={{ fontSize: 12, color: colors.muted }}>
-                            {u.name} {u.lastName || ''}
-                          </Text>
-                        </View>
-                        <TouchableOpacity
-                          style={styles.acceptPillBtn}
-                          onPress={() => handleAddFriendByUser(u)}
-                        >
-                          <Text style={styles.acceptPillBtnText}>+ Agregar</Text>
-                        </TouchableOpacity>
-                      </View>
-                    ))}
-                </View>
-              )}
-
-              <View style={styles.friendsTabsRow}>
-                <TouchableOpacity
-                  style={[
-                    styles.filterTabPill,
-                    friendTab === 'FRIENDS' && styles.filterTabPillActive,
-                  ]}
-                  onPress={() => setFriendTab('FRIENDS')}
-                >
-                  <Text
-                    style={[
-                      styles.filterTabPillText,
-                      friendTab === 'FRIENDS' && styles.filterTabPillTextActive,
-                    ]}
-                  >
-                    Mis Amigos ({friends.length})
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.friendTabPlain}
-                  onPress={() => setFriendTab('REQUESTS')}
-                >
-                  <Text
-                    style={[
-                      styles.friendTabPlainText,
-                      friendTab === 'REQUESTS' && { fontWeight: '800', color: colors.ink },
-                    ]}
-                  >
-                    Solicitudes
-                  </Text>
-                  <View style={styles.smallCountPill}>
-                    <Text style={styles.smallCountPillText}>({pendingRequests.length})</Text>
-                  </View>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.friendTabPlain}
-                  onPress={() => setFriendTab('DISCOVER')}
-                >
-                  <Text
-                    style={[
-                      styles.friendTabPlainText,
-                      friendTab === 'DISCOVER' && { fontWeight: '800', color: colors.ink },
-                    ]}
-                  >
-                    Descubrir
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
-              {pendingRequests.length > 0 && friendTab !== 'DISCOVER' && (
-                <>
-                  <Text style={styles.subSectionTitle}>
-                    Solicitudes Pendientes{' '}
-                    <Text style={{ color: colors.sage }}>({pendingRequests.length})</Text>
-                  </Text>
-                  {pendingRequests.map((req) => (
-                    <View key={req.id} style={styles.friendCardBox}>
-                      <Image
-                        source={{ uri: req.fromUser.profilePhoto }}
-                        style={styles.avatarLgSm}
-                      />
-                      <View style={{ flex: 1, marginLeft: 14 }}>
-                        <Text style={styles.friendNameText}>{req.fromUser.name}</Text>
-                        <Text style={{ fontSize: 12, color: colors.primary, fontWeight: '600' }}>
-                          @{req.fromUser.username}
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: colors.inkSoft }}>
+                          Usuarios encontrados por @{friendSearch.trim().replace(/^@/, '')}
                         </Text>
-                        <Text style={styles.friendSubText}>4 libros en común</Text>
                       </View>
-                      <View style={{ gap: 6 }}>
-                        <TouchableOpacity
-                          style={styles.acceptPillBtn}
-                          onPress={async () => {
-                            await handleAddFriendByUser(req.fromUser);
-                            setPendingRequests((prev) => prev.filter((r) => r.id !== req.id));
-                            try {
-                              await api.respondFriendRequest(req.id, true);
-                            } catch {
-                              // ignore
-                            }
-                          }}
-                        >
-                          <Text style={styles.acceptPillBtnText}>Aceptar</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={styles.rejectPillBtn}
-                          onPress={async () => {
-                            setPendingRequests((prev) => prev.filter((r) => r.id !== req.id));
-                            try {
-                              await api.respondFriendRequest(req.id, false);
-                            } catch {
-                              // ignore
-                            }
-                          }}
-                        >
-                          <Text style={styles.rejectPillBtnText}>Rechazar</Text>
-                        </TouchableOpacity>
-                      </View>
+                      {discoverUsers
+                        .filter((u) =>
+                          u.username
+                            .toLowerCase()
+                            .includes(friendSearch.trim().replace(/^@/, '').toLowerCase())
+                        )
+                        .slice(0, 4)
+                        .map((u) => (
+                          <View
+                            key={u.id}
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              paddingHorizontal: 12,
+                              paddingVertical: 10,
+                              borderBottomWidth: 1,
+                              borderBottomColor: colors.border,
+                            }}
+                          >
+                            <Image
+                              source={{ uri: u.profilePhoto }}
+                              style={{ width: 38, height: 38, borderRadius: 19 }}
+                            />
+                            <View style={{ flex: 1, marginLeft: 10 }}>
+                              <Text style={{ fontSize: 14, fontWeight: '700', color: colors.ink }}>
+                                @{u.username}
+                              </Text>
+                              <Text style={{ fontSize: 12, color: colors.muted }}>
+                                {u.name} {u.lastName || ''}
+                              </Text>
+                            </View>
+                            <TouchableOpacity
+                              style={styles.acceptPillBtn}
+                              onPress={() => handleAddFriendByUser(u)}
+                            >
+                              <Text style={styles.acceptPillBtnText}>+ Agregar</Text>
+                            </TouchableOpacity>
+                          </View>
+                        ))}
                     </View>
-                  ))}
-                </>
-              )}
+                  )}
 
-              {friendTab !== 'DISCOVER' &&
-                friends
-                  .filter((f) => {
-                    const clean = friendSearch.trim().replace(/^@/, '').toLowerCase();
-                    if (!clean) return true;
-                    return f.username.toLowerCase().includes(clean);
-                  })
-                  .map((fr, idx) => (
-                    <View key={fr.id} style={styles.friendCardBox}>
-                      <Image source={{ uri: fr.profilePhoto }} style={styles.avatarLgSm} />
-                      <View style={{ flex: 1, marginLeft: 14 }}>
-                        <Text style={styles.friendNameText}>
-                          {fr.name} {fr.lastName || ''}
-                        </Text>
-                        <Text style={{ fontSize: 12, color: colors.primary, fontWeight: '600' }}>
-                          @{fr.username}
-                        </Text>
-                        <Text style={styles.friendSubText}>
-                          Leyendo: {idx % 2 === 0 ? 'Cien años de soledad' : 'Ficciones'}
-                        </Text>
-                      </View>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                        <TouchableOpacity
-                          style={styles.friendIconCol}
-                          onPress={() => setRecommendTargetFriend(fr)}
-                        >
-                          <Icon name="book" size={20} color={colors.sage} />
-                          <Text style={styles.friendIconLabel}>Recomendar</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={styles.friendIconCol}
-                          onPress={() => openChatWith(fr)}
-                        >
-                          <Icon name="comment" size={20} color={colors.sage} />
-                          <Text style={styles.friendIconLabel}>Mensaje</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={[styles.friendIconCol, { paddingLeft: 4 }]}
-                          onPress={() => handleRemoveFriend(fr.id)}
-                        >
-                          <Text style={{ fontSize: 15, color: colors.danger, fontWeight: '700' }}>
-                            ✕
-                          </Text>
-                          <Text style={[styles.friendIconLabel, { color: colors.danger }]}>
-                            Eliminar
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-                  ))}
-
-              {friendTab === 'DISCOVER' &&
-                discoverUsers
-                  .filter((u) => {
-                    const clean = friendSearch.trim().replace(/^@/, '').toLowerCase();
-                    if (!clean) return true;
-                    return u.username.toLowerCase().includes(clean);
-                  })
-                  .map((u) => (
-                    <View key={u.id} style={styles.friendCardBox}>
-                      <Image source={{ uri: u.profilePhoto }} style={styles.avatarLgSm} />
-                      <View style={{ flex: 1, marginLeft: 14 }}>
-                        <Text style={styles.friendNameText}>
-                          {u.name} {u.lastName || ''}
-                        </Text>
-                        <Text style={{ fontSize: 13, color: colors.primary, fontWeight: '700' }}>
-                          @{u.username}
-                        </Text>
-                        {u.bio ? <Text style={styles.friendSubText}>{u.bio}</Text> : null}
-                      </View>
-                      <TouchableOpacity
-                        style={styles.acceptPillBtn}
-                        onPress={() => handleAddFriendByUser(u)}
-                      >
-                        <Text style={styles.acceptPillBtnText}>+ Agregar</Text>
-                      </TouchableOpacity>
-                    </View>
-                  ))}
-            </ScrollView>
-          </>
-        )}
-
-        {/* 03_SALAS DE LECTURA */}
-        {screen === 'Salas' && (
-          <View style={{ flex: 1, position: 'relative' }}>
-            <View style={styles.sectionHeaderBar}>
-              <Text style={styles.displaySerifTitle}>{'Salas de\nLectura'}</Text>
-              <TouchableOpacity
-                style={styles.terracottaPillBtn}
-                onPress={() => setShowCreateRoomModal(true)}
-              >
-                <Icon name="plus" size={16} color={colors.white} />
-                <Text style={styles.terracottaPillBtnText}>Nueva Sala</Text>
-              </TouchableOpacity>
-            </View>
-
-            <View style={{ paddingHorizontal: 18, paddingBottom: 10 }}>
-              {/* Buscador por nombre de la sala */}
-              <View style={[styles.whiteSearchPill, { marginBottom: 12 }]}>
-                <Icon name="search" size={18} color={colors.muted} />
-                <TextInput
-                  style={styles.searchPillInput}
-                  value={roomSearch}
-                  onChangeText={setRoomSearch}
-                  placeholder="Buscar por nombre de la sala..."
-                  placeholderTextColor={colors.placeholder}
-                />
-              </View>
-
-              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                {(
-                  [
-                    ['ALL', 'Todas'],
-                    ['PUBLIC', 'Públicas'],
-                    ['PRIVATE', 'Privadas'],
-                  ] as const
-                ).map(([key, label]) => {
-                  const active = roomFilter === key;
-                  return (
+                  <View style={styles.friendsTabsRow}>
                     <TouchableOpacity
-                      key={key}
                       style={[
-                        styles.roomFilterPill,
-                        active && styles.filterTabPillActive,
+                        styles.filterTabPill,
+                        friendTab === 'FRIENDS' && styles.filterTabPillActive,
                       ]}
-                      onPress={() => setRoomFilter(key)}
+                      onPress={() => setFriendTab('FRIENDS')}
                     >
                       <Text
                         style={[
                           styles.filterTabPillText,
-                          active && styles.filterTabPillTextActive,
+                          friendTab === 'FRIENDS' && styles.filterTabPillTextActive,
                         ]}
                       >
-                        {label}
+                        Mis Amigos ({friends.length})
                       </Text>
                     </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            </View>
 
-            <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
-              {/* Panel de solicitudes para el Administrador de salas privadas */}
-              {adminRoomJoinRequests.length > 0 && roomFilter !== 'PUBLIC' && (
-                <View
-                  style={{
-                    backgroundColor: colors.surface,
-                    borderRadius: 16,
-                    padding: 14,
-                    borderWidth: 1,
-                    borderColor: colors.primary,
-                    marginBottom: 14,
-                  }}
-                >
-                  <Text style={{ fontSize: 13, fontWeight: '800', color: colors.primary }}>
-                    🔑 Solicitudes de acceso a tus Salas Privadas (Administrador)
-                  </Text>
-                  {adminRoomJoinRequests.map((req) => (
+                    <TouchableOpacity
+                      style={styles.friendTabPlain}
+                      onPress={() => setFriendTab('REQUESTS')}
+                    >
+                      <Text
+                        style={[
+                          styles.friendTabPlainText,
+                          friendTab === 'REQUESTS' && { fontWeight: '800', color: colors.ink },
+                        ]}
+                      >
+                        Solicitudes
+                      </Text>
+                      <View style={styles.smallCountPill}>
+                        <Text style={styles.smallCountPillText}>({pendingRequests.length})</Text>
+                      </View>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={styles.friendTabPlain}
+                      onPress={() => setFriendTab('DISCOVER')}
+                    >
+                      <Text
+                        style={[
+                          styles.friendTabPlainText,
+                          friendTab === 'DISCOVER' && { fontWeight: '800', color: colors.ink },
+                        ]}
+                      >
+                        Descubrir
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
+                  {pendingRequests.length > 0 && friendTab !== 'DISCOVER' && (
+                    <>
+                      <Text style={styles.subSectionTitle}>
+                        Solicitudes Pendientes{' '}
+                        <Text style={{ color: colors.sage }}>({pendingRequests.length})</Text>
+                      </Text>
+                      {pendingRequests.map((req) => (
+                        <View key={req.id} style={styles.friendCardBox}>
+                          <Image
+                            source={{ uri: req.fromUser.profilePhoto }}
+                            style={styles.avatarLgSm}
+                          />
+                          <View style={{ flex: 1, marginLeft: 14 }}>
+                            <Text style={styles.friendNameText}>{req.fromUser.name}</Text>
+                            <Text style={{ fontSize: 12, color: colors.primary, fontWeight: '600' }}>
+                              @{req.fromUser.username}
+                            </Text>
+                            <Text style={styles.friendSubText}>4 libros en común</Text>
+                          </View>
+                          <View style={{ gap: 6 }}>
+                            <TouchableOpacity
+                              style={styles.acceptPillBtn}
+                              onPress={async () => {
+                                await handleAddFriendByUser(req.fromUser);
+                                setPendingRequests((prev) => prev.filter((r) => r.id !== req.id));
+                                try {
+                                  await api.respondFriendRequest(req.id, true);
+                                } catch {
+                                  // ignore
+                                }
+                              }}
+                            >
+                              <Text style={styles.acceptPillBtnText}>Aceptar</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={styles.rejectPillBtn}
+                              onPress={async () => {
+                                setPendingRequests((prev) => prev.filter((r) => r.id !== req.id));
+                                try {
+                                  await api.respondFriendRequest(req.id, false);
+                                } catch {
+                                  // ignore
+                                }
+                              }}
+                            >
+                              <Text style={styles.rejectPillBtnText}>Rechazar</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      ))}
+                    </>
+                  )}
+
+                  {friendTab !== 'DISCOVER' &&
+                    friends
+                      .filter((f) => {
+                        const clean = friendSearch.trim().replace(/^@/, '').toLowerCase();
+                        if (!clean) return true;
+                        return f.username.toLowerCase().includes(clean);
+                      })
+                      .map((fr, idx) => (
+                        <View key={fr.id} style={styles.friendCardBox}>
+                          <Image source={{ uri: fr.profilePhoto }} style={styles.avatarLgSm} />
+                          <View style={{ flex: 1, marginLeft: 14 }}>
+                            <Text style={styles.friendNameText}>
+                              {fr.name} {fr.lastName || ''}
+                            </Text>
+                            <Text style={{ fontSize: 12, color: colors.primary, fontWeight: '600' }}>
+                              @{fr.username}
+                            </Text>
+                            <Text style={styles.friendSubText}>
+                              Leyendo: {idx % 2 === 0 ? 'Cien años de soledad' : 'Ficciones'}
+                            </Text>
+                          </View>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                            <TouchableOpacity
+                              style={styles.friendIconCol}
+                              onPress={() => setRecommendTargetFriend(fr)}
+                            >
+                              <Icon name="book" size={20} color={colors.sage} />
+                              <Text style={styles.friendIconLabel}>Recomendar</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={styles.friendIconCol}
+                              onPress={() => openChatWith(fr)}
+                            >
+                              <Icon name="comment" size={20} color={colors.sage} />
+                              <Text style={styles.friendIconLabel}>Mensaje</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={[styles.friendIconCol, { paddingLeft: 4 }]}
+                              onPress={() => handleRemoveFriend(fr.id)}
+                            >
+                              <Text style={{ fontSize: 15, color: colors.danger, fontWeight: '700' }}>
+                                ✕
+                              </Text>
+                              <Text style={[styles.friendIconLabel, { color: colors.danger }]}>
+                                Eliminar
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      ))}
+
+                  {friendTab === 'DISCOVER' &&
+                    discoverUsers
+                      .filter((u) => {
+                        const clean = friendSearch.trim().replace(/^@/, '').toLowerCase();
+                        if (!clean) return true;
+                        return u.username.toLowerCase().includes(clean);
+                      })
+                      .map((u) => (
+                        <View key={u.id} style={styles.friendCardBox}>
+                          <Image source={{ uri: u.profilePhoto }} style={styles.avatarLgSm} />
+                          <View style={{ flex: 1, marginLeft: 14 }}>
+                            <Text style={styles.friendNameText}>
+                              {u.name} {u.lastName || ''}
+                            </Text>
+                            <Text style={{ fontSize: 13, color: colors.primary, fontWeight: '700' }}>
+                              @{u.username}
+                            </Text>
+                            {u.bio ? <Text style={styles.friendSubText}>{u.bio}</Text> : null}
+                          </View>
+                          <TouchableOpacity
+                            style={styles.acceptPillBtn}
+                            onPress={() => handleAddFriendByUser(u)}
+                          >
+                            <Text style={styles.acceptPillBtnText}>+ Agregar</Text>
+                          </TouchableOpacity>
+                        </View>
+                      ))}
+                </ScrollView>
+              </>
+            )}
+
+            {/* 03_SALAS DE LECTURA */}
+            {screen === 'Salas' && (
+              <View style={{ flex: 1, position: 'relative' }}>
+                <View style={styles.sectionHeaderBar}>
+                  <Text style={styles.displaySerifTitle}>{'Salas de\nLectura'}</Text>
+                  <TouchableOpacity
+                    style={styles.terracottaPillBtn}
+                    onPress={() => setShowCreateRoomModal(true)}
+                  >
+                    <Icon name="plus" size={16} color={colors.white} />
+                    <Text style={styles.terracottaPillBtnText}>Nueva Sala</Text>
+                  </TouchableOpacity>
+                </View>
+
+                <View style={{ paddingHorizontal: 18, paddingBottom: 10 }}>
+                  {/* Buscador por nombre de la sala */}
+                  <View style={[styles.whiteSearchPill, { marginBottom: 12 }]}>
+                    <Icon name="search" size={18} color={colors.muted} />
+                    <TextInput
+                      style={styles.searchPillInput}
+                      value={roomSearch}
+                      onChangeText={setRoomSearch}
+                      placeholder="Buscar por nombre de la sala..."
+                      placeholderTextColor={colors.placeholder}
+                    />
+                  </View>
+
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                    {(
+                      [
+                        ['ALL', 'Todas'],
+                        ['PUBLIC', 'Públicas'],
+                        ['PRIVATE', 'Privadas'],
+                      ] as const
+                    ).map(([key, label]) => {
+                      const active = roomFilter === key;
+                      return (
+                        <TouchableOpacity
+                          key={key}
+                          style={[
+                            styles.roomFilterPill,
+                            active && styles.filterTabPillActive,
+                          ]}
+                          onPress={() => setRoomFilter(key)}
+                        >
+                          <Text
+                            style={[
+                              styles.filterTabPillText,
+                              active && styles.filterTabPillTextActive,
+                            ]}
+                          >
+                            {label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+
+                <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
+                  {/* Panel de solicitudes para el Administrador de salas privadas */}
+                  {adminRoomJoinRequests.length > 0 && roomFilter !== 'PUBLIC' && (
                     <View
-                      key={req.id}
                       style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        marginTop: 10,
-                        paddingTop: 10,
-                        borderTopWidth: 1,
-                        borderTopColor: colors.border,
+                        backgroundColor: colors.surface,
+                        borderRadius: 16,
+                        padding: 14,
+                        borderWidth: 1,
+                        borderColor: colors.primary,
+                        marginBottom: 14,
                       }}
                     >
-                      <Image
-                        source={{ uri: req.avatar }}
-                        style={{ width: 38, height: 38, borderRadius: 19 }}
-                      />
-                      <View style={{ flex: 1, marginLeft: 10 }}>
-                        <Text style={{ fontSize: 13, fontWeight: '700', color: colors.ink }}>
-                          {req.userName} (@{req.username})
-                        </Text>
-                        <Text style={{ fontSize: 11, color: colors.muted }}>
-                          Solicita entrar en: {req.roomName}
-                        </Text>
-                      </View>
-                      <View style={{ flexDirection: 'row', gap: 6 }}>
-                        <TouchableOpacity
-                          style={styles.acceptPillBtn}
-                          onPress={() => {
-                            setRooms((prev) =>
-                              prev.map((r) =>
-                                r.id === req.roomId
-                                  ? { ...r, memberIds: [...r.memberIds, 999] }
-                                  : r
-                              )
-                            );
-                            setAdminRoomJoinRequests((prev) =>
-                              prev.filter((item) => item.id !== req.id)
-                            );
+                      <Text style={{ fontSize: 13, fontWeight: '800', color: colors.primary }}>
+                        🔑 Solicitudes de acceso a tus Salas Privadas (Administrador)
+                      </Text>
+                      {adminRoomJoinRequests.map((req) => (
+                        <View
+                          key={req.id}
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            marginTop: 10,
+                            paddingTop: 10,
+                            borderTopWidth: 1,
+                            borderTopColor: colors.border,
                           }}
                         >
-                          <Text style={styles.acceptPillBtnText}>Aceptar</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={styles.rejectPillBtn}
-                          onPress={() =>
-                            setAdminRoomJoinRequests((prev) =>
-                              prev.filter((item) => item.id !== req.id)
-                            )
-                          }
-                        >
-                          <Text style={styles.rejectPillBtnText}>Rechazar</Text>
-                        </TouchableOpacity>
+                          <Image
+                            source={{ uri: req.avatar }}
+                            style={{ width: 38, height: 38, borderRadius: 19 }}
+                          />
+                          <View style={{ flex: 1, marginLeft: 10 }}>
+                            <Text style={{ fontSize: 13, fontWeight: '700', color: colors.ink }}>
+                              {req.userName} (@{req.username})
+                            </Text>
+                            <Text style={{ fontSize: 11, color: colors.muted }}>
+                              Solicita entrar en: {req.roomName}
+                            </Text>
+                          </View>
+                          <View style={{ flexDirection: 'row', gap: 6 }}>
+                            <TouchableOpacity
+                              style={styles.acceptPillBtn}
+                              onPress={() => {
+                                setRooms((prev) =>
+                                  prev.map((r) =>
+                                    r.id === req.roomId
+                                      ? { ...r, memberIds: [...r.memberIds, 999] }
+                                      : r
+                                  )
+                                );
+                                setAdminRoomJoinRequests((prev) =>
+                                  prev.filter((item) => item.id !== req.id)
+                                );
+                              }}
+                            >
+                              <Text style={styles.acceptPillBtnText}>Aceptar</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={styles.rejectPillBtn}
+                              onPress={() =>
+                                setAdminRoomJoinRequests((prev) =>
+                                  prev.filter((item) => item.id !== req.id)
+                                )
+                              }
+                            >
+                              <Text style={styles.rejectPillBtnText}>Rechazar</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+
+                  {(() => {
+                    const currentUserId = profile?.id || 1;
+                    const cleanQuery = roomSearch.trim().toLowerCase();
+                    const isSearching = cleanQuery.length > 0;
+
+                    const filteredRooms = rooms
+                      .filter((r) => {
+                        const isInRoom =
+                          r.creatorId === currentUserId ||
+                          r.memberIds.includes(currentUserId) ||
+                          approvedPrivateRoomIds.includes(r.id);
+
+                        if (isSearching) {
+                          return (
+                            r.name.toLowerCase().includes(cleanQuery) ||
+                            r.book.title.toLowerCase().includes(cleanQuery)
+                          );
+                        }
+                        return isInRoom;
+                      })
+                      .filter((r) =>
+                        roomFilter === 'ALL'
+                          ? true
+                          : roomFilter === 'PRIVATE'
+                            ? r.isPrivate
+                            : !r.isPrivate
+                      );
+
+                    if (filteredRooms.length === 0) {
+                      return (
+                        <View style={{ alignItems: 'center', paddingVertical: 48 }}>
+                          <Text style={[styles.mutedText, { textAlign: 'center' }]}>
+                            {isSearching
+                              ? `No se encontraron salas que coincidan con "${roomSearch.trim()}".`
+                              : 'No estás en ninguna sala todavía. Usa el buscador para encontrar salas o pulsa "+ Nueva Sala".'}
+                          </Text>
+                        </View>
+                      );
+                    }
+
+                    return filteredRooms.map((room) => {
+                      const isAdmin = room.creatorId === currentUserId;
+                      const isApprovedMember =
+                        !room.isPrivate ||
+                        isAdmin ||
+                        room.memberIds.includes(currentUserId) ||
+                        approvedPrivateRoomIds.includes(room.id);
+                      const isPendingApproval =
+                        room.isPrivate &&
+                        !isApprovedMember &&
+                        requestedPrivateRoomIds.includes(room.id);
+
+                      return (
+                        <View key={room.id} style={styles.roomCardBox}>
+                          <View style={{ flexDirection: 'row' }}>
+                            <Image source={{ uri: room.book.coverUrl }} style={styles.roomBookCover} />
+                            <View style={{ flex: 1, marginLeft: 14 }}>
+                              <Text style={styles.roomCardSerifTitle}>{room.name}</Text>
+                              <Text style={{ fontSize: 12, color: colors.inkSoft, marginTop: 2 }}>
+                                Libro: {room.book.title}
+                              </Text>
+                              <View
+                                style={[
+                                  styles.liveSageBadge,
+                                  room.isPrivate && { backgroundColor: colors.primary },
+                                ]}
+                              >
+                                <Text style={styles.liveSageBadgeText}>
+                                  {room.isPrivate
+                                    ? isAdmin
+                                      ? '🔒 Privada (Eres Admin)'
+                                      : '🔒 Privada (Requiere aceptación)'
+                                    : '🌐 Pública (Entrada libre)'}{' '}
+                                  • {room.memberIds.length} lectores
+                                </Text>
+                              </View>
+                            </View>
+                          </View>
+
+                          <View style={styles.roomCardFooterRow}>
+                            <View style={styles.avatarStackRow}>
+                              {MEMBER_AVATARS.map((av, idx) => (
+                                <Image
+                                  key={idx}
+                                  source={{ uri: av }}
+                                  style={[styles.stackAvatar, idx > 0 && { marginLeft: -10 }]}
+                                />
+                              ))}
+                              <View style={[styles.stackAvatarMore, { marginLeft: -10 }]}>
+                                <Text style={styles.stackAvatarMoreText}>+2</Text>
+                              </View>
+                            </View>
+
+                            {isApprovedMember ? (
+                              <TouchableOpacity
+                                style={styles.joinRoomPillBtn}
+                                onPress={() => {
+                                  if (!room.memberIds.includes(currentUserId)) {
+                                    setRooms((prev) =>
+                                      prev.map((item) =>
+                                        item.id === room.id
+                                          ? { ...item, memberIds: [...item.memberIds, currentUserId] }
+                                          : item
+                                      )
+                                    );
+                                  }
+                                  setActiveRoom(room);
+                                  setScreen('RoomDetail');
+                                }}
+                              >
+                                <Text style={styles.joinRoomPillText}>
+                                  {room.isPrivate ? 'Entrar a la sala' : 'Entrar'}
+                                </Text>
+                              </TouchableOpacity>
+                            ) : isPendingApproval ? (
+                              <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                                <View
+                                  style={[
+                                    styles.joinRoomPillBtn,
+                                    { backgroundColor: colors.surfaceSecondary },
+                                  ]}
+                                >
+                                  <Text style={{ color: colors.inkSoft, fontWeight: '700', fontSize: 12 }}>
+                                    ⏳ Pendiente de aceptación
+                                  </Text>
+                                </View>
+                                <TouchableOpacity
+                                  onPress={() =>
+                                    setApprovedPrivateRoomIds((prev) => [...prev, room.id])
+                                  }
+                                >
+                                  <Text
+                                    style={{
+                                      fontSize: 11,
+                                      color: colors.sage,
+                                      fontWeight: '700',
+                                    }}
+                                  >
+                                    ✓ Simular aceptación del admin
+                                  </Text>
+                                </TouchableOpacity>
+                              </View>
+                            ) : (
+                              <TouchableOpacity
+                                style={[styles.joinRoomPillBtn, { backgroundColor: '#566F5B' }]}
+                                onPress={() =>
+                                  setRequestedPrivateRoomIds((prev) => [...prev, room.id])
+                                }
+                              >
+                                <Text style={styles.joinRoomPillText}>🔒 Solicitar acceso</Text>
+                              </TouchableOpacity>
+                            )}
+                          </View>
+                        </View>
+                      );
+                    });
+                  })()}
+                </ScrollView>
+              </View>
+            )}
+
+            {/* 10_DETALLE DE SALA */}
+            {screen === 'RoomDetail' && activeRoom && (
+              <>
+                <View style={styles.roomDetailHeader}>
+                  <TouchableOpacity onPress={() => setScreen('Salas')} style={styles.iconHitBox}>
+                    <Icon name="arrow-left" size={22} color={colors.ink} />
+                  </TouchableOpacity>
+                  <View style={{ flex: 1, marginLeft: 8 }}>
+                    <Text style={styles.subScreenSerifTitle} numberOfLines={1}>
+                      {activeRoom.name}
+                    </Text>
+                    <View style={styles.roomDetailSagePill}>
+                      <Icon name="lock" size={12} color={colors.ink} />
+                      <Text style={styles.roomDetailSageText}>
+                        {activeRoom.isPrivate ? 'Privada' : 'Pública'} •{' '}
+                        {activeRoom.memberIds.length + 5} lectores
+                      </Text>
+                    </View>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.outlineTerracottaPill}
+                    onPress={() => setScreen('Amigos')}
+                  >
+                    <Text style={styles.outlineTerracottaPillText}>+ Invitar</Text>
+                  </TouchableOpacity>
+                </View>
+
+                <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
+                  <View style={styles.roomBookBannerCard}>
+                    <Image source={{ uri: activeRoom.book.coverUrl }} style={styles.roomBookCover} />
+                    <View style={{ flex: 1, marginLeft: 14 }}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                        <Text style={styles.bookCardSerifTitle}>{activeRoom.book.title}</Text>
+                        <Icon name="bookmark" size={18} color={colors.primary} filled />
+                      </View>
+                      <Text style={styles.bookCardAuthor}>{activeRoom.book.author}</Text>
+                      <View style={styles.chapterPillBox}>
+                        <Icon name="book" size={13} color={colors.inkSoft} />
+                        <Text style={styles.chapterPillText}>{activeRoom.chapterProgress}</Text>
+                      </View>
+                      <View style={[styles.progressTrack, { marginTop: 10 }]}>
+                        <View style={[styles.progressFill, { width: '58%' }]} />
+                      </View>
+                    </View>
+                  </View>
+
+                  <Text style={[styles.gallerySerifHeading, { marginVertical: 12 }]}>
+                    Live Discussion
+                  </Text>
+
+                  {activeRoom.messages.map((m, i) => (
+                    <View key={m.id} style={styles.timelineItemRow}>
+                      <View style={styles.timelineAvatarCol}>
+                        <Image source={{ uri: m.userAvatar }} style={styles.avatarMd} />
+                        {i < activeRoom.messages.length - 1 && <View style={styles.timelineLine} />}
+                      </View>
+                      <View style={{ flex: 1, marginLeft: 12 }}>
+                        <View style={styles.timelineHeaderRow}>
+                          <Text style={styles.feedAuthorName}>{m.userName}</Text>
+                          <Text style={styles.timelineTime}>hace {5 * (i + 1)}m</Text>
+                        </View>
+                        <View style={styles.timelineBubbleCard}>
+                          <Text style={styles.timelineMsgText}>{m.content}</Text>
+                          {i === 1 && (
+                            <View style={{ flexDirection: 'row', gap: 14, marginTop: 10 }}>
+                              <Text style={{ fontSize: 12, color: colors.primary, fontWeight: '700' }}>
+                                ♥ 27
+                              </Text>
+                              <Text style={{ fontSize: 12, color: colors.muted }}>💬 16</Text>
+                            </View>
+                          )}
+                        </View>
                       </View>
                     </View>
                   ))}
+                </ScrollView>
+
+                <View style={styles.floatingComposerWrap}>
+                  <View style={styles.floatingComposerPill}>
+                    <TextInput
+                      style={styles.floatingComposerInput}
+                      value={roomInput}
+                      onChangeText={setRoomInput}
+                      placeholder="Comparte tu opinión sobre el libro..."
+                      placeholderTextColor={colors.placeholder}
+                    />
+                    <Icon name="quote" size={18} color={colors.muted} />
+                    <TouchableOpacity style={styles.sendRoundBtn} onPress={handleSendRoomMessage}>
+                      <Icon name="send" size={16} color={colors.white} />
+                    </TouchableOpacity>
+                  </View>
                 </View>
-              )}
+              </>
+            )}
 
-              {(() => {
-                const currentUserId = profile?.id || 1;
-                const cleanQuery = roomSearch.trim().toLowerCase();
-                const isSearching = cleanQuery.length > 0;
-
-                const filteredRooms = rooms
-                  .filter((r) => {
-                    const isInRoom =
-                      r.creatorId === currentUserId ||
-                      r.memberIds.includes(currentUserId) ||
-                      approvedPrivateRoomIds.includes(r.id);
-
-                    if (isSearching) {
-                      return (
-                        r.name.toLowerCase().includes(cleanQuery) ||
-                        r.book.title.toLowerCase().includes(cleanQuery)
-                      );
-                    }
-                    return isInRoom;
-                  })
-                  .filter((r) =>
-                    roomFilter === 'ALL'
-                      ? true
-                      : roomFilter === 'PRIVATE'
-                      ? r.isPrivate
-                      : !r.isPrivate
-                  );
-
-                if (filteredRooms.length === 0) {
-                  return (
-                    <View style={{ alignItems: 'center', paddingVertical: 48 }}>
-                      <Text style={[styles.mutedText, { textAlign: 'center' }]}>
-                        {isSearching
-                          ? `No se encontraron salas que coincidan con "${roomSearch.trim()}".`
-                          : 'No estás en ninguna sala todavía. Usa el buscador para encontrar salas o pulsa "+ Nueva Sala".'}
+            {/* 08_CHAT (LISTA DE CHATS + CONVERSACIÓN + PANEL DE ADJUNTOS DE ARCHIVOS E IMÁGENES) */}
+            {screen === 'Chat' && (
+              <>
+                {chatViewMode === 'LIST' || !activeFriend ? (
+                  <View style={{ flex: 1, position: 'relative', backgroundColor: colors.surface }}>
+                    {/* Cabecera estilo referencia: icono menú, título Chats en rojo/terracota, avatar derecha */}
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        paddingHorizontal: 20,
+                        paddingTop: 16,
+                        paddingBottom: 12,
+                      }}
+                    >
+                      <Text style={{ fontSize: 22, color: '#C84B31', fontWeight: '700' }}>☰</Text>
+                      <Text
+                        style={{
+                          fontSize: 20,
+                          fontWeight: '800',
+                          color: '#C84B31',
+                          letterSpacing: 0.3,
+                        }}
+                      >
+                        Chats
                       </Text>
+                      <Image
+                        source={{
+                          uri:
+                            profile?.profilePhoto ||
+                            'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
+                        }}
+                        style={{ width: 34, height: 34, borderRadius: 17 }}
+                      />
                     </View>
-                  );
-                }
 
-                return filteredRooms.map((room) => {
-                  const isAdmin = room.creatorId === currentUserId;
-                  const isApprovedMember =
-                    !room.isPrivate ||
-                    isAdmin ||
-                    room.memberIds.includes(currentUserId) ||
-                    approvedPrivateRoomIds.includes(room.id);
-                  const isPendingApproval =
-                    room.isPrivate &&
-                    !isApprovedMember &&
-                    requestedPrivateRoomIds.includes(room.id);
+                    {/* Barra de búsqueda redondeada */}
+                    <View style={{ paddingHorizontal: 20, marginBottom: 10 }}>
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          backgroundColor: '#F5F4F6',
+                          borderRadius: 999,
+                          paddingHorizontal: 16,
+                          height: 42,
+                        }}
+                      >
+                        <TextInput
+                          style={{ flex: 1, fontSize: 13, color: colors.ink }}
+                          value={chatListSearch}
+                          onChangeText={setChatListSearch}
+                          placeholder="Buscar conversación..."
+                          placeholderTextColor={colors.placeholder}
+                        />
+                        <Icon name="search" size={16} color={colors.muted} />
+                      </View>
+                    </View>
 
-                  return (
-                    <View key={room.id} style={styles.roomCardBox}>
-                      <View style={{ flexDirection: 'row' }}>
-                        <Image source={{ uri: room.book.coverUrl }} style={styles.roomBookCover} />
-                        <View style={{ flex: 1, marginLeft: 14 }}>
-                          <Text style={styles.roomCardSerifTitle}>{room.name}</Text>
-                          <Text style={{ fontSize: 12, color: colors.inkSoft, marginTop: 2 }}>
-                            Libro: {room.book.title}
+                    {/* Lista de conversaciones */}
+                    <ScrollView
+                      contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 80 }}
+                      showsVerticalScrollIndicator={false}
+                    >
+                      {friends
+                        .filter(
+                          (u, idx, arr) =>
+                            arr.findIndex((item) => item.username === u.username) === idx &&
+                            (u.name.toLowerCase().includes(chatListSearch.toLowerCase()) ||
+                              u.username.toLowerCase().includes(chatListSearch.toLowerCase()))
+                        )
+                        .map((contact, idx) => {
+                          const sampleTimes = ['15:30', '15:07', '15:06', '10:00', '09:45'];
+                          const sampleUnread = [2, 5, 0, 0, 2];
+                          const samplePreviews = [
+                            '¡Sí! Te invito a comentarlo en la sala de lectura...',
+                            '¿Qué te pareció el capítulo 4 de Cien años de soledad?',
+                            'Te envié el archivo con las notas del club de lectura.',
+                            'Acabo de empezar Ficciones de Borges.',
+                            '¡Nos vemos mañana en la tertulia literaria!',
+                          ];
+                          const lastLocal = (localChatsByFriend[contact.id] || []).slice(-1)[0];
+                          const previewText = lastLocal
+                            ? lastLocal.content
+                            : samplePreviews[idx % samplePreviews.length];
+                          const unreadCount = sampleUnread[idx % sampleUnread.length];
+
+                          return (
+                            <TouchableOpacity
+                              key={contact.id}
+                              style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                paddingVertical: 14,
+                                borderBottomWidth: 1,
+                                borderBottomColor: '#F1EFEA',
+                              }}
+                              onPress={() => openChatWith(contact)}
+                            >
+                              <Image
+                                source={{ uri: contact.profilePhoto }}
+                                style={{ width: 48, height: 48, borderRadius: 24 }}
+                              />
+                              <View style={{ flex: 1, marginLeft: 14, marginRight: 10 }}>
+                                <Text
+                                  style={{ fontSize: 15, fontWeight: '700', color: colors.ink }}
+                                >
+                                  {contact.name} {contact.lastName || ''}
+                                </Text>
+                                <Text
+                                  style={{ fontSize: 12, color: colors.muted, marginTop: 3 }}
+                                  numberOfLines={1}
+                                >
+                                  {previewText}
+                                </Text>
+                              </View>
+                              <View style={{ alignItems: 'flex-end', gap: 5 }}>
+                                <Text style={{ fontSize: 11, color: colors.muted }}>
+                                  {sampleTimes[idx % sampleTimes.length]}
+                                </Text>
+                                {unreadCount > 0 ? (
+                                  <View
+                                    style={{
+                                      width: 20,
+                                      height: 20,
+                                      borderRadius: 10,
+                                      backgroundColor: '#C84B31',
+                                      justifyContent: 'center',
+                                      alignItems: 'center',
+                                    }}
+                                  >
+                                    <Text
+                                      style={{
+                                        color: colors.white,
+                                        fontSize: 10,
+                                        fontWeight: '700',
+                                      }}
+                                    >
+                                      {unreadCount}
+                                    </Text>
+                                  </View>
+                                ) : null}
+                              </View>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      {friends.length === 0 && (
+                        <View style={{ alignItems: 'center', paddingVertical: 48 }}>
+                          <Text style={styles.mutedText}>
+                            No tienes chats aún. Agrega amigos para empezar a conversar.
                           </Text>
+                        </View>
+                      )}
+                    </ScrollView>
+
+                    {/* Botón flotante + inferior derecho */}
+                    <TouchableOpacity
+                      style={{
+                        position: 'absolute',
+                        right: 22,
+                        bottom: 20,
+                        width: 50,
+                        height: 50,
+                        borderRadius: 25,
+                        backgroundColor: '#C84B31',
+                        justifyContent: 'center',
+                        alignItems: 'center',
+                        shadowColor: '#C84B31',
+                        shadowOpacity: 0.35,
+                        shadowRadius: 8,
+                        elevation: 5,
+                      }}
+                      onPress={() => setScreen('Amigos')}
+                    >
+                      <Icon name="plus" size={24} color={colors.white} />
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  /* VISTA DE CONVERSACIÓN CON BANDEJA DE ADJUNTOS (ARCHIVOS E IMÁGENES) */
+                  <View style={{ flex: 1, backgroundColor: colors.surface }}>
+                    {/* Cabecera de conversación */}
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        paddingHorizontal: 16,
+                        paddingVertical: 12,
+                        borderBottomWidth: 1,
+                        borderBottomColor: '#F1EFEA',
+                      }}
+                    >
+                      <TouchableOpacity
+                        onPress={() => {
+                          setShowAttachTray(false);
+                          setChatViewMode('LIST');
+                        }}
+                        style={styles.iconHitBox}
+                      >
+                        <Icon name="chevron-left" size={24} color="#C84B31" />
+                      </TouchableOpacity>
+                      <Image
+                        source={{ uri: activeFriend.profilePhoto }}
+                        style={{ width: 42, height: 42, borderRadius: 21, marginLeft: 6 }}
+                      />
+                      <View style={{ flex: 1, marginLeft: 12 }}>
+                        <Text style={{ fontSize: 16, fontWeight: '800', color: colors.ink }}>
+                          {activeFriend.name} {activeFriend.lastName || ''}
+                        </Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
                           <View
-                            style={[
-                              styles.liveSageBadge,
-                              room.isPrivate && { backgroundColor: colors.primary },
-                            ]}
-                          >
-                            <Text style={styles.liveSageBadgeText}>
-                              {room.isPrivate
-                                ? isAdmin
-                                  ? '🔒 Privada (Eres Admin)'
-                                  : '🔒 Privada (Requiere aceptación)'
-                                : '🌐 Pública (Entrada libre)'}{' '}
-                              • {room.memberIds.length} lectores
-                            </Text>
-                          </View>
+                            style={{
+                              width: 7,
+                              height: 7,
+                              borderRadius: 4,
+                              backgroundColor: '#4E9A68',
+                              marginRight: 5,
+                            }}
+                          />
+                          <Text style={{ fontSize: 11, color: colors.muted }}>Online</Text>
                         </View>
                       </View>
+                      <TouchableOpacity
+                        onPress={() => setShowAttachTray(!showAttachTray)}
+                        style={styles.iconHitBox}
+                      >
+                        <Text style={{ fontSize: 18, color: colors.muted, fontWeight: '800' }}>⋮</Text>
+                      </TouchableOpacity>
+                    </View>
 
-                      <View style={styles.roomCardFooterRow}>
-                        <View style={styles.avatarStackRow}>
-                          {MEMBER_AVATARS.map((av, idx) => (
-                            <Image
-                              key={idx}
-                              source={{ uri: av }}
-                              style={[styles.stackAvatar, idx > 0 && { marginLeft: -10 }]}
-                            />
-                          ))}
-                          <View style={[styles.stackAvatarMore, { marginLeft: -10 }]}>
-                            <Text style={styles.stackAvatarMoreText}>+2</Text>
-                          </View>
-                        </View>
-
-                        {isApprovedMember ? (
-                          <TouchableOpacity
-                            style={styles.joinRoomPillBtn}
-                            onPress={() => {
-                              if (!room.memberIds.includes(currentUserId)) {
-                                setRooms((prev) =>
-                                  prev.map((item) =>
-                                    item.id === room.id
-                                      ? { ...item, memberIds: [...item.memberIds, currentUserId] }
-                                      : item
-                                  )
-                                );
-                              }
-                              setActiveRoom(room);
-                              setScreen('RoomDetail');
-                            }}
-                          >
-                            <Text style={styles.joinRoomPillText}>
-                              {room.isPrivate ? 'Entrar a la sala' : 'Entrar'}
-                            </Text>
-                          </TouchableOpacity>
-                        ) : isPendingApproval ? (
-                          <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                    {/* Mensajes */}
+                    <ScrollView
+                      contentContainerStyle={{ padding: 16, paddingBottom: 24 }}
+                      showsVerticalScrollIndicator={false}
+                    >
+                      {chatMessages.map((msg, i) => {
+                        const isMine = msg.senderId === profile?.id;
+                        const timeStr = `15:${20 + (i % 35)}`;
+                        return (
+                          <View key={msg.id} style={{ marginBottom: 12 }}>
                             <View
-                              style={[
-                                styles.joinRoomPillBtn,
-                                { backgroundColor: colors.surfaceSecondary },
-                              ]}
+                              style={{
+                                alignSelf: isMine ? 'flex-end' : 'flex-start',
+                                maxWidth: '80%',
+                                backgroundColor: isMine ? '#C84B31' : '#F7F5F2',
+                                borderRadius: 16,
+                                borderTopRightRadius: isMine ? 4 : 16,
+                                borderTopLeftRadius: isMine ? 16 : 4,
+                                paddingHorizontal: 14,
+                                paddingVertical: 10,
+                              }}
                             >
-                              <Text style={{ color: colors.inkSoft, fontWeight: '700', fontSize: 12 }}>
-                                ⏳ Pendiente de aceptación
+                              {msg.imageUrl ? (
+                                <TouchableOpacity
+                                  activeOpacity={0.9}
+                                  onPress={() =>
+                                    setPreviewModalImage({
+                                      id: msg.id,
+                                      imageUrl: msg.imageUrl!,
+                                      content: msg.content,
+                                      createdAt: msg.createdAt,
+                                    })
+                                  }
+                                >
+                                  <Image
+                                    source={{ uri: msg.imageUrl }}
+                                    style={{
+                                      width: 220,
+                                      height: 160,
+                                      borderRadius: 10,
+                                      marginBottom: 6,
+                                      backgroundColor: colors.surfaceSecondary,
+                                    }}
+                                    resizeMode="cover"
+                                  />
+                                </TouchableOpacity>
+                              ) : null}
+
+                              {msg.fileAttachment ? (
+                                <View
+                                  style={{
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    backgroundColor: isMine
+                                      ? 'rgba(255,255,255,0.18)'
+                                      : colors.surface,
+                                    padding: 10,
+                                    borderRadius: 10,
+                                    marginBottom: 6,
+                                  }}
+                                >
+                                  <Text style={{ fontSize: 22, marginRight: 8 }}>📄</Text>
+                                  <View style={{ flex: 1 }}>
+                                    <Text
+                                      style={{
+                                        fontSize: 13,
+                                        fontWeight: '700',
+                                        color: isMine ? colors.white : colors.ink,
+                                      }}
+                                      numberOfLines={1}
+                                    >
+                                      {msg.fileAttachment.name}
+                                    </Text>
+                                    <Text
+                                      style={{
+                                        fontSize: 11,
+                                        color: isMine ? 'rgba(255,255,255,0.8)' : colors.muted,
+                                      }}
+                                    >
+                                      {msg.fileAttachment.size} • Documento adjunto
+                                    </Text>
+                                  </View>
+                                </View>
+                              ) : null}
+
+                              <Text
+                                style={{
+                                  fontSize: 13,
+                                  lineHeight: 19,
+                                  color: isMine ? colors.white : colors.ink,
+                                }}
+                              >
+                                {msg.content}
+                              </Text>
+
+                              <Text
+                                style={{
+                                  fontSize: 10,
+                                  color: isMine ? 'rgba(255,255,255,0.75)' : colors.muted,
+                                  alignSelf: 'flex-end',
+                                  marginTop: 4,
+                                }}
+                              >
+                                {!isMine ? '✓✓ ' : ''}
+                                {timeStr}
                               </Text>
                             </View>
+
+                            {msg.roomInvite ? (
+                              <View style={styles.chatInviteCard}>
+                                <Image
+                                  source={{ uri: msg.roomInvite.coverUrl }}
+                                  style={styles.chatInviteCover}
+                                />
+                                <View style={{ flex: 1, marginLeft: 14 }}>
+                                  <Text style={styles.chatInviteTitle}>
+                                    Invitación a Sala: {msg.roomInvite.roomName}
+                                  </Text>
+                                  <TouchableOpacity
+                                    style={styles.chatInviteSageBtn}
+                                    onPress={() => {
+                                      const target = rooms.find(
+                                        (r) => r.id === msg.roomInvite?.roomId
+                                      );
+                                      if (target) {
+                                        setActiveRoom(target);
+                                        setScreen('RoomDetail');
+                                      }
+                                    }}
+                                  >
+                                    <Text style={styles.chatInviteSageBtnText}>Unirse a la sala</Text>
+                                  </TouchableOpacity>
+                                </View>
+                              </View>
+                            ) : null}
+                          </View>
+                        );
+                      })}
+                    </ScrollView>
+
+                    {/* Barra de entrada + botón clip para adjuntar archivos/imágenes */}
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        paddingHorizontal: 14,
+                        paddingVertical: 10,
+                        gap: 10,
+                        borderTopWidth: 1,
+                        borderTopColor: '#F1EFEA',
+                      }}
+                    >
+                      <View
+                        style={{
+                          flex: 1,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          backgroundColor: '#F5F4F6',
+                          borderRadius: 999,
+                          paddingHorizontal: 14,
+                          height: 44,
+                        }}
+                      >
+                        <Text style={{ fontSize: 16, marginRight: 8, color: colors.muted }}>☺</Text>
+                        <TextInput
+                          style={{ flex: 1, fontSize: 13, color: colors.ink }}
+                          value={chatInput}
+                          onChangeText={setChatInput}
+                          onSubmitEditing={() => handleSendChat()}
+                          placeholder="Escribe un mensaje..."
+                          placeholderTextColor={colors.placeholder}
+                        />
+                        <TouchableOpacity
+                          onPress={() => setShowAttachTray(!showAttachTray)}
+                          style={{ paddingHorizontal: 6 }}
+                        >
+                          <Text style={{ fontSize: 17, color: '#C84B31' }}>📎</Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      <TouchableOpacity
+                        style={{
+                          width: 44,
+                          height: 44,
+                          borderRadius: 22,
+                          backgroundColor: '#C84B31',
+                          justifyContent: 'center',
+                          alignItems: 'center',
+                        }}
+                        onPress={() => handleSendChat()}
+                      >
+                        <Icon name="send" size={17} color={colors.white} />
+                      </TouchableOpacity>
+                    </View>
+
+                    {/* Bandeja desplegable de adjuntos (6 iconos circulares: Documento, Cámara, Galería, Audio, Sala, Libro) */}
+                    {showAttachTray && (
+                      <View
+                        style={{
+                          marginHorizontal: 14,
+                          marginBottom: 12,
+                          backgroundColor: '#F8F7F9',
+                          borderRadius: 20,
+                          paddingVertical: 18,
+                          paddingHorizontal: 12,
+                          borderWidth: 1,
+                          borderColor: '#ECEAE6',
+                        }}
+                      >
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            flexWrap: 'wrap',
+                            justifyContent: 'space-around',
+                            rowGap: 16,
+                          }}
+                        >
+                          {[
+                            {
+                              label: 'Documento',
+                              icon: '📄',
+                              action: () =>
+                                pickWebAnyFile(
+                                  '.pdf,.epub,.doc,.docx,.txt,application/*',
+                                  (file) => {
+                                    handleSendChat({
+                                      fileAttachment: {
+                                        name: file.name,
+                                        size: file.size,
+                                        dataUrl: file.dataUrl,
+                                      },
+                                    });
+                                  }
+                                ),
+                            },
+                            {
+                              label: 'Cámara',
+                              icon: '📷',
+                              action: () =>
+                                pickWebImageFile((dataUrl) => {
+                                  handleSendChat({ imageUrl: dataUrl });
+                                }),
+                            },
+                            {
+                              label: 'Galería',
+                              icon: '🖼️',
+                              action: () =>
+                                pickWebImageFile((dataUrl) => {
+                                  handleSendChat({ imageUrl: dataUrl });
+                                }),
+                            },
+                            {
+                              label: 'Audio',
+                              icon: '🎧',
+                              action: () =>
+                                pickWebAnyFile('audio/*', (file) => {
+                                  handleSendChat({
+                                    fileAttachment: {
+                                      name: file.name,
+                                      size: file.size,
+                                      dataUrl: file.dataUrl,
+                                    },
+                                  });
+                                }),
+                            },
+                            {
+                              label: 'Sala',
+                              icon: '📍',
+                              action: () => {
+                                setShowAttachTray(false);
+                                handleSendChat({ roomId: rooms[0]?.id || 1 });
+                              },
+                            },
+                            {
+                              label: 'Libro',
+                              icon: '📚',
+                              action: () => {
+                                setShowAttachTray(false);
+                                setRecommendTargetFriend(activeFriend);
+                              },
+                            },
+                          ].map((item) => (
                             <TouchableOpacity
-                              onPress={() =>
-                                setApprovedPrivateRoomIds((prev) => [...prev, room.id])
-                              }
+                              key={item.label}
+                              style={{ width: '30%', alignItems: 'center' }}
+                              onPress={item.action}
+                            >
+                              <View
+                                style={{
+                                  width: 52,
+                                  height: 52,
+                                  borderRadius: 26,
+                                  backgroundColor: '#FADCD6',
+                                  justifyContent: 'center',
+                                  alignItems: 'center',
+                                  marginBottom: 6,
+                                }}
+                              >
+                                <Text style={{ fontSize: 22 }}>{item.icon}</Text>
+                              </View>
+                              <Text style={{ fontSize: 11, color: colors.muted, fontWeight: '600' }}>
+                                {item.label}
+                              </Text>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                      </View>
+                    )}
+                  </View>
+                )}
+              </>
+            )}
+
+            {/* 04_PERFIL */}
+            {screen === 'Perfil' && profile && (
+              <>
+                <View style={styles.editorialTopWrap}>
+                  <View style={styles.perfilTopBrandRow}>
+                    <Text style={styles.smallSerifBrand}>AmigoLector</Text>
+                    <TouchableOpacity
+                      style={styles.iconHitBox}
+                      onPress={() => setShowLogoutConfirm(true)}
+                    >
+                      <Icon name="logout" size={22} color={colors.danger} />
+                    </TouchableOpacity>
+                  </View>
+                  <Text style={styles.displaySerifTitle}>Mi Perfil</Text>
+                </View>
+
+                <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
+                  {/* Tarjeta con avatar superpuesto */}
+                  <View style={styles.profileIdentityCard}>
+                    <View style={styles.overlappingAvatarWrap}>
+                      <Image source={{ uri: profile.profilePhoto }} style={styles.overlappingAvatar} />
+                    </View>
+                    <Text style={styles.profileTitleName}>
+                      {profile.name} {profile.lastName || ''}
+                    </Text>
+                    <Text style={styles.profileSubHandle}>@{profile.username}</Text>
+                    {profile.bio ? (
+                      <Text style={styles.profileCleanBio}>{profile.bio} ☕📖</Text>
+                    ) : null}
+
+                    <TouchableOpacity style={styles.editProfileOutlinePill} onPress={openEditProfile}>
+                      <Text style={styles.editProfileOutlineText}>Editar Perfil</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {/* Tarjeta unificada de métricas con divisor vertical */}
+                  <View style={styles.unifiedStatsCard}>
+                    <View style={styles.unifiedStatCol}>
+                      <Text style={styles.unifiedStatNum}>{profile.booksRead}</Text>
+                      <Text style={styles.unifiedStatLabel}>Libros Leídos</Text>
+                    </View>
+                    <View style={styles.unifiedStatDivider} />
+                    <View style={styles.unifiedStatCol}>
+                      <Text style={styles.unifiedStatNum}>
+                        {profile.pagesRead.toLocaleString('es-ES')}
+                      </Text>
+                      <Text style={styles.unifiedStatLabel}>Páginas</Text>
+                    </View>
+                  </View>
+
+                  {/* GALERÍA DE FOTOS */}
+                  <View style={styles.galleryRowHeader}>
+                    <Text style={styles.gallerySerifHeading}>Galería de Fotos</Text>
+                    <TouchableOpacity
+                      style={styles.terracottaPillBtnSm}
+                      onPress={handleUploadFromProfile}
+                    >
+                      <Text style={styles.terracottaPillBtnText}>Subir archivo</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={styles.roundedGrid3}>
+                    <TouchableOpacity
+                      style={styles.roundedGridTile}
+                      onPress={handleUploadFromProfile}
+                    >
+                      <View style={styles.dashedUploadBox}>
+                        <Icon name="camera" size={26} color={colors.primary} />
+                        <Text style={styles.dashedUploadText}>Subir foto</Text>
+                      </View>
+                    </TouchableOpacity>
+
+                    {(profile.uploadedImages || []).map((img) => (
+                      <TouchableOpacity
+                        key={img.id}
+                        style={styles.roundedGridTile}
+                        onPress={() => setPreviewModalImage(img)}
+                      >
+                        <Image source={{ uri: img.imageUrl }} style={styles.roundedGridImg} />
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+
+                  {/* ESTANTERÍA PERSONAL DE MADERA */}
+                  <Text style={[styles.gallerySerifHeading, { marginTop: 22, marginBottom: 12 }]}>
+                    Estantería Personal
+                  </Text>
+                  <View style={styles.woodBookcaseOuter}>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.woodBookcaseShelfRow}
+                    >
+                      {(profile.userBooks || []).map((ub) => (
+                        <Image
+                          key={ub.id}
+                          source={{ uri: ub.book.coverUrl }}
+                          style={styles.woodShelfBook}
+                        />
+                      ))}
+                    </ScrollView>
+                    <View style={styles.woodBookcaseLedge} />
+                  </View>
+
+                  <TouchableOpacity
+                    style={styles.dangerLogoutBtn}
+                    onPress={() => setShowLogoutConfirm(true)}
+                  >
+                    <Text style={styles.dangerLogoutText}>Cerrar Sesión</Text>
+                  </TouchableOpacity>
+                </ScrollView>
+              </>
+            )}
+
+            {/* 11_EDITAR PERFIL */}
+            {screen === 'EditProfile' && profile && (
+              <>
+                <View style={styles.subScreenHeader}>
+                  <TouchableOpacity onPress={() => setScreen('Perfil')} style={styles.iconHitBox}>
+                    <Icon name="chevron-left" size={24} color={colors.ink} />
+                  </TouchableOpacity>
+                  <Text style={styles.subScreenSerifTitle}>Editar Perfil</Text>
+                  <TouchableOpacity style={styles.terracottaPillBtnSm} onPress={handleSaveProfile}>
+                    <Text style={styles.terracottaPillBtnText}>Guardar</Text>
+                  </TouchableOpacity>
+                </View>
+
+                <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
+                  <View style={{ alignItems: 'center', marginBottom: 18 }}>
+                    <View style={{ position: 'relative' }}>
+                      <Image source={{ uri: profile.profilePhoto }} style={styles.editAvatarLg} />
+                      <TouchableOpacity
+                        style={styles.editAvatarCameraBadge}
+                        onPress={() =>
+                          pickWebImageFile(async (uri) => {
+                            await api.updateProfile({ profilePhoto: uri });
+                            await loadAllData();
+                          })
+                        }
+                      >
+                        <Icon name="camera" size={16} color={colors.white} />
+                      </TouchableOpacity>
+                    </View>
+                    <TouchableOpacity
+                      style={styles.changePhotoPill}
+                      onPress={() =>
+                        pickWebImageFile(async (uri) => {
+                          await api.updateProfile({ profilePhoto: uri });
+                          await loadAllData();
+                        })
+                      }
+                    >
+                      <Text style={styles.changePhotoPillText}>Cambiar foto</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={styles.authCard}>
+                    <Text style={styles.authFieldLabel}>Nombre</Text>
+                    <TextInput
+                      style={styles.authInputWhite}
+                      value={editName}
+                      onChangeText={setEditName}
+                    />
+
+                    <Text style={styles.authFieldLabel}>Ubicación</Text>
+                    <TextInput
+                      style={styles.authInputWhite}
+                      value={editLocation}
+                      onChangeText={setEditLocation}
+                    />
+
+                    <Text style={styles.authFieldLabel}>Biografía</Text>
+                    <TextInput
+                      style={[styles.authInputWhite, { minHeight: 84, textAlignVertical: 'top' }]}
+                      multiline
+                      value={editBio}
+                      onChangeText={setEditBio}
+                    />
+
+                    <Text style={styles.authFieldLabel}>Meta de Reto Anual (libros)</Text>
+                    <View style={styles.stepperBox}>
+                      <TouchableOpacity
+                        style={styles.stepperBtn}
+                        onPress={() => setEditGoal(Math.max(1, editGoal - 1))}
+                      >
+                        <Text style={styles.stepperBtnText}>−</Text>
+                      </TouchableOpacity>
+                      <View style={styles.stepperValueBox}>
+                        <Text style={styles.stepperValueText}>{editGoal}</Text>
+                      </View>
+                      <TouchableOpacity
+                        style={styles.stepperBtn}
+                        onPress={() => setEditGoal(editGoal + 1)}
+                      >
+                        <Text style={styles.stepperBtnText}>+</Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    <Text style={styles.authFieldLabel}>Géneros Favoritos</Text>
+                    <View style={styles.genresWrapRow}>
+                      {editGenreList.map((g) => (
+                        <TouchableOpacity
+                          key={g}
+                          style={styles.solidGenrePill}
+                          onPress={() =>
+                            setEditGenreList((prev) => prev.filter((item) => item !== g))
+                          }
+                        >
+                          <Text style={styles.solidGenrePillText}>{g}</Text>
+                        </TouchableOpacity>
+                      ))}
+                      <TouchableOpacity
+                        style={styles.addGenreOutlinePill}
+                        onPress={() => setShowAddGenre(!showAddGenre)}
+                      >
+                        <Text style={styles.addGenreOutlineText}>+ Añadir</Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    {showAddGenre && (
+                      <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                        <TextInput
+                          style={[styles.authInputWhite, { flex: 1 }]}
+                          value={newGenreInput}
+                          onChangeText={setNewGenreInput}
+                          placeholder="Nuevo género..."
+                        />
+                        <TouchableOpacity
+                          style={styles.terracottaPillBtnSm}
+                          onPress={() => {
+                            if (newGenreInput.trim()) {
+                              setEditGenreList((prev) => [...prev, newGenreInput.trim()]);
+                              setNewGenreInput('');
+                              setShowAddGenre(false);
+                            }
+                          }}
+                        >
+                          <Text style={styles.terracottaPillBtnText}>OK</Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
+                  </View>
+                </ScrollView>
+              </>
+            )}
+
+            {/* BARRA DE NAVEGACIÓN INFERIOR */}
+            {showBottomTabs && (
+              <View style={styles.bottomNav}>
+                {(
+                  [
+                    ['Muro', 'home', 'Muro'],
+                    ['Libros', 'book', 'Libros'],
+                    ['Amigos', 'users', 'Amigos'],
+                    ['Publicar', 'plus', ''],
+                    ['Chat', 'comment', 'Chat'],
+                    ['Salas', 'rooms', 'Salas'],
+                    ['Perfil', 'user', 'Perfil'],
+                  ] as const
+                ).map(([tabName, iconName, label]) => {
+                  if (tabName === 'Publicar') {
+                    return (
+                      <TouchableOpacity
+                        key={tabName}
+                        style={styles.fabPlusBtn}
+                        onPress={() => setScreen('Publicar')}
+                      >
+                        <Icon name="plus" size={24} color={colors.white} />
+                      </TouchableOpacity>
+                    );
+                  }
+                  const active = screen === tabName;
+                  return (
+                    <TouchableOpacity
+                      key={tabName}
+                      style={styles.navItem}
+                      onPress={() => {
+                        if (tabName === 'Chat') {
+                          setChatViewMode('LIST');
+                        }
+                        setScreen(tabName);
+                      }}
+                    >
+                      <Icon
+                        name={iconName}
+                        size={22}
+                        color={active ? colors.primary : colors.ink}
+                        filled={active}
+                      />
+                      <Text style={[styles.navLabel, active && styles.navLabelActive]}>{label}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+
+            {/* MODAL VISOR DE IMAGEN */}
+            <Modal
+              visible={Boolean(previewModalImage)}
+              transparent
+              animationType="fade"
+              onRequestClose={() => setPreviewModalImage(null)}
+            >
+              <View style={styles.modalOverlay}>
+                <View style={styles.modalCard}>
+                  {previewModalImage && (
+                    <>
+                      <Image
+                        source={{ uri: previewModalImage.imageUrl }}
+                        style={{ width: '100%', height: 320, borderRadius: radius.md }}
+                        resizeMode="cover"
+                      />
+                      {previewModalImage.content ? (
+                        <Text style={[styles.muroPostCaption, { marginTop: 12 }]}>
+                          {previewModalImage.content}
+                        </Text>
+                      ) : null}
+                    </>
+                  )}
+                  <TouchableOpacity
+                    style={styles.primaryBtn}
+                    onPress={() => setPreviewModalImage(null)}
+                  >
+                    <Text style={styles.primaryBtnText}>Cerrar</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </Modal>
+
+            {/* MODAL AÑADIR LIBRO (CON BUSCADOR OPEN LIBRARY API) */}
+            <Modal visible={showAddBookModal} transparent animationType="fade">
+              <View style={styles.modalOverlay}>
+                <View style={[styles.modalCard, { maxHeight: '88%' }]}>
+                  <Text style={styles.subScreenSerifTitle}>Añadir desde Open Library API</Text>
+
+                  <View style={[styles.whiteSearchPill, { marginTop: 10 }]}>
+                    <Icon name="search" size={16} color={colors.muted} />
+                    <TextInput
+                      style={styles.searchPillInput}
+                      value={olSearchQuery}
+                      onChangeText={setOlSearchQuery}
+                      onSubmitEditing={() => handleSearchOpenLibrary()}
+                      placeholder="Buscar en Open Library (ej. Borges, Dune...)"
+                      placeholderTextColor={colors.placeholder}
+                    />
+                    <TouchableOpacity
+                      style={styles.terracottaPillBtnSm}
+                      onPress={() => handleSearchOpenLibrary()}
+                    >
+                      <Text style={styles.terracottaPillBtnText}>
+                        {olLoading ? '...' : 'Buscar'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {showOlDropdown && (
+                    <View
+                      style={{
+                        marginTop: 6,
+                        backgroundColor: colors.surface,
+                        borderWidth: 1,
+                        borderColor: '#D8CFC2',
+                        borderRadius: 12,
+                        maxHeight: 220,
+                        overflow: 'hidden',
+                        shadowColor: '#000',
+                        shadowOpacity: 0.12,
+                        shadowRadius: 10,
+                        elevation: 5,
+                      }}
+                    >
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          paddingHorizontal: 12,
+                          paddingVertical: 8,
+                          backgroundColor: colors.surfaceSecondary,
+                          borderBottomWidth: 1,
+                          borderBottomColor: colors.border,
+                        }}
+                      >
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: colors.ink }}>
+                          {olLoading
+                            ? 'Buscando en Open Library API...'
+                            : `Sugerencias encontradas (${olResults.length})`}
+                        </Text>
+                        <TouchableOpacity onPress={() => setShowOlDropdown(false)}>
+                          <Text style={{ fontSize: 13, fontWeight: '700', color: colors.muted }}>
+                            ✕
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      <ScrollView style={{ maxHeight: 180 }} nestedScrollEnabled>
+                        {olResults.map((ol) => (
+                          <TouchableOpacity
+                            key={ol.key}
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              paddingHorizontal: 12,
+                              paddingVertical: 10,
+                              borderBottomWidth: 1,
+                              borderBottomColor: colors.border,
+                            }}
+                            onPress={() => {
+                              setNewBookTitle(ol.title);
+                              setNewBookAuthor(ol.author);
+                              setNewBookGenre(ol.subject || ol.genre);
+                              setNewBookPages(String(ol.pages));
+                              setNewBookCover(ol.coverUrl);
+                              setShowOlDropdown(false);
+                            }}
+                          >
+                            <Image
+                              source={{ uri: ol.coverUrl }}
+                              style={{
+                                width: 36,
+                                height: 52,
+                                borderRadius: 4,
+                                backgroundColor: colors.surfaceSecondary,
+                              }}
+                            />
+                            <View style={{ flex: 1, marginLeft: 10 }}>
+                              <Text
+                                style={{ fontSize: 13, fontWeight: '700', color: colors.ink }}
+                                numberOfLines={1}
+                              >
+                                {ol.title}
+                              </Text>
+                              <Text
+                                style={{ fontSize: 12, color: colors.inkSoft, marginTop: 1 }}
+                                numberOfLines={1}
+                              >
+                                {ol.author}
+                              </Text>
+                              <Text
+                                style={{ fontSize: 11, color: colors.primary, marginTop: 2 }}
+                                numberOfLines={1}
+                              >
+                                {ol.genre} • {ol.pages} págs
+                              </Text>
+                            </View>
+                            <View
+                              style={{
+                                backgroundColor: colors.primarySoft,
+                                paddingHorizontal: 10,
+                                paddingVertical: 5,
+                                borderRadius: 999,
+                              }}
                             >
                               <Text
                                 style={{
                                   fontSize: 11,
-                                  color: colors.sage,
                                   fontWeight: '700',
+                                  color: colors.primary,
                                 }}
                               >
-                                ✓ Simular aceptación del admin
+                                Elegir
                               </Text>
-                            </TouchableOpacity>
-                          </View>
-                        ) : (
-                          <TouchableOpacity
-                            style={[styles.joinRoomPillBtn, { backgroundColor: '#566F5B' }]}
-                            onPress={() =>
-                              setRequestedPrivateRoomIds((prev) => [...prev, room.id])
-                            }
-                          >
-                            <Text style={styles.joinRoomPillText}>🔒 Solicitar acceso</Text>
+                            </View>
                           </TouchableOpacity>
-                        )}
-                      </View>
+                        ))}
+                      </ScrollView>
                     </View>
-                  );
-                });
-              })()}
-            </ScrollView>
-          </View>
-        )}
+                  )}
 
-        {/* 10_DETALLE DE SALA */}
-        {screen === 'RoomDetail' && activeRoom && (
-          <>
-            <View style={styles.roomDetailHeader}>
-              <TouchableOpacity onPress={() => setScreen('Salas')} style={styles.iconHitBox}>
-                <Icon name="arrow-left" size={22} color={colors.ink} />
-              </TouchableOpacity>
-              <View style={{ flex: 1, marginLeft: 8 }}>
-                <Text style={styles.subScreenSerifTitle} numberOfLines={1}>
-                  {activeRoom.name}
-                </Text>
-                <View style={styles.roomDetailSagePill}>
-                  <Icon name="lock" size={12} color={colors.ink} />
-                  <Text style={styles.roomDetailSageText}>
-                    {activeRoom.isPrivate ? 'Privada' : 'Pública'} •{' '}
-                    {activeRoom.memberIds.length + 5} lectores
-                  </Text>
-                </View>
-              </View>
-              <TouchableOpacity
-                style={styles.outlineTerracottaPill}
-                onPress={() => setScreen('Amigos')}
-              >
-                <Text style={styles.outlineTerracottaPillText}>+ Invitar</Text>
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
-              <View style={styles.roomBookBannerCard}>
-                <Image source={{ uri: activeRoom.book.coverUrl }} style={styles.roomBookCover} />
-                <View style={{ flex: 1, marginLeft: 14 }}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                    <Text style={styles.bookCardSerifTitle}>{activeRoom.book.title}</Text>
-                    <Icon name="bookmark" size={18} color={colors.primary} filled />
-                  </View>
-                  <Text style={styles.bookCardAuthor}>{activeRoom.book.author}</Text>
-                  <View style={styles.chapterPillBox}>
-                    <Icon name="book" size={13} color={colors.inkSoft} />
-                    <Text style={styles.chapterPillText}>{activeRoom.chapterProgress}</Text>
-                  </View>
-                  <View style={[styles.progressTrack, { marginTop: 10 }]}>
-                    <View style={[styles.progressFill, { width: '58%' }]} />
-                  </View>
-                </View>
-              </View>
-
-              <Text style={[styles.gallerySerifHeading, { marginVertical: 12 }]}>
-                Live Discussion
-              </Text>
-
-              {activeRoom.messages.map((m, i) => (
-                <View key={m.id} style={styles.timelineItemRow}>
-                  <View style={styles.timelineAvatarCol}>
-                    <Image source={{ uri: m.userAvatar }} style={styles.avatarMd} />
-                    {i < activeRoom.messages.length - 1 && <View style={styles.timelineLine} />}
-                  </View>
-                  <View style={{ flex: 1, marginLeft: 12 }}>
-                    <View style={styles.timelineHeaderRow}>
-                      <Text style={styles.feedAuthorName}>{m.userName}</Text>
-                      <Text style={styles.timelineTime}>hace {5 * (i + 1)}m</Text>
-                    </View>
-                    <View style={styles.timelineBubbleCard}>
-                      <Text style={styles.timelineMsgText}>{m.content}</Text>
-                      {i === 1 && (
-                        <View style={{ flexDirection: 'row', gap: 14, marginTop: 10 }}>
-                          <Text style={{ fontSize: 12, color: colors.primary, fontWeight: '700' }}>
-                            ♥ 27
-                          </Text>
-                          <Text style={{ fontSize: 12, color: colors.muted }}>💬 16</Text>
-                        </View>
-                      )}
-                    </View>
-                  </View>
-                </View>
-              ))}
-            </ScrollView>
-
-            <View style={styles.floatingComposerWrap}>
-              <View style={styles.floatingComposerPill}>
-                <TextInput
-                  style={styles.floatingComposerInput}
-                  value={roomInput}
-                  onChangeText={setRoomInput}
-                  placeholder="Comparte tu opinión sobre el libro..."
-                  placeholderTextColor={colors.placeholder}
-                />
-                <Icon name="quote" size={18} color={colors.muted} />
-                <TouchableOpacity style={styles.sendRoundBtn} onPress={handleSendRoomMessage}>
-                  <Icon name="send" size={16} color={colors.white} />
-                </TouchableOpacity>
-              </View>
-            </View>
-          </>
-        )}
-
-        {/* 08_CHAT (LISTA DE CHATS + CONVERSACIÓN + PANEL DE ADJUNTOS DE ARCHIVOS E IMÁGENES) */}
-        {screen === 'Chat' && (
-          <>
-            {chatViewMode === 'LIST' || !activeFriend ? (
-              <View style={{ flex: 1, position: 'relative', backgroundColor: colors.surface }}>
-                {/* Cabecera estilo referencia: icono menú, título Chats en rojo/terracota, avatar derecha */}
-                <View
-                  style={{
-                    flexDirection: 'row',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    paddingHorizontal: 20,
-                    paddingTop: 16,
-                    paddingBottom: 12,
-                  }}
-                >
-                  <Text style={{ fontSize: 22, color: '#C84B31', fontWeight: '700' }}>☰</Text>
-                  <Text
-                    style={{
-                      fontSize: 20,
-                      fontWeight: '800',
-                      color: '#C84B31',
-                      letterSpacing: 0.3,
-                    }}
-                  >
-                    Chats
-                  </Text>
-                  <Image
-                    source={{
-                      uri:
-                        profile?.profilePhoto ||
-                        'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
-                    }}
-                    style={{ width: 34, height: 34, borderRadius: 17 }}
+                  <Text style={styles.authFieldLabel}>Título del libro</Text>
+                  <TextInput
+                    style={styles.authInputWhite}
+                    value={newBookTitle}
+                    onChangeText={setNewBookTitle}
+                    placeholder="Ej. El amor en los tiempos del cólera"
                   />
-                </View>
-
-                {/* Barra de búsqueda redondeada */}
-                <View style={{ paddingHorizontal: 20, marginBottom: 10 }}>
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      backgroundColor: '#F5F4F6',
-                      borderRadius: 999,
-                      paddingHorizontal: 16,
-                      height: 42,
-                    }}
-                  >
-                    <TextInput
-                      style={{ flex: 1, fontSize: 13, color: colors.ink }}
-                      value={chatListSearch}
-                      onChangeText={setChatListSearch}
-                      placeholder="Buscar conversación..."
-                      placeholderTextColor={colors.placeholder}
-                    />
-                    <Icon name="search" size={16} color={colors.muted} />
+                  <Text style={styles.authFieldLabel}>Autor</Text>
+                  <TextInput
+                    style={styles.authInputWhite}
+                    value={newBookAuthor}
+                    onChangeText={setNewBookAuthor}
+                    placeholder="Ej. Gabriel García Márquez"
+                  />
+                  <View style={{ flexDirection: 'row', gap: 10 }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.authFieldLabel}>Género</Text>
+                      <TextInput
+                        style={styles.authInputWhite}
+                        value={newBookGenre}
+                        onChangeText={setNewBookGenre}
+                        placeholder="Ej. Fantasía / Novela"
+                      />
+                    </View>
+                    <View style={{ width: 100 }}>
+                      <Text style={styles.authFieldLabel}>Páginas</Text>
+                      <TextInput
+                        style={styles.authInputWhite}
+                        value={newBookPages}
+                        onChangeText={setNewBookPages}
+                        keyboardType="numeric"
+                      />
+                    </View>
                   </View>
-                </View>
-
-                {/* Lista de conversaciones */}
-                <ScrollView
-                  contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 80 }}
-                  showsVerticalScrollIndicator={false}
-                >
-                  {friends
-                    .filter(
-                      (u, idx, arr) =>
-                        arr.findIndex((item) => item.username === u.username) === idx &&
-                        (u.name.toLowerCase().includes(chatListSearch.toLowerCase()) ||
-                          u.username.toLowerCase().includes(chatListSearch.toLowerCase()))
-                    )
-                    .map((contact, idx) => {
-                      const sampleTimes = ['15:30', '15:07', '15:06', '10:00', '09:45'];
-                      const sampleUnread = [2, 5, 0, 0, 2];
-                      const samplePreviews = [
-                        '¡Sí! Te invito a comentarlo en la sala de lectura...',
-                        '¿Qué te pareció el capítulo 4 de Cien años de soledad?',
-                        'Te envié el archivo con las notas del club de lectura.',
-                        'Acabo de empezar Ficciones de Borges.',
-                        '¡Nos vemos mañana en la tertulia literaria!',
-                      ];
-                      const lastLocal = (localChatsByFriend[contact.id] || []).slice(-1)[0];
-                      const previewText = lastLocal
-                        ? lastLocal.content
-                        : samplePreviews[idx % samplePreviews.length];
-                      const unreadCount = sampleUnread[idx % sampleUnread.length];
-
+                  <Text style={styles.authFieldLabel}>Estado del libro</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                    {(
+                      [
+                        ['READING', 'Leyendo'],
+                        ['WANT_TO_READ', 'Por Leer'],
+                        ['COMPLETED', 'Leídos'],
+                        ['ABANDONED', 'Abandonados'],
+                      ] as const
+                    ).map(([stKey, stLabel]) => {
+                      const selected = newBookStatus === stKey;
                       return (
                         <TouchableOpacity
-                          key={contact.id}
-                          style={{
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            paddingVertical: 14,
-                            borderBottomWidth: 1,
-                            borderBottomColor: '#F1EFEA',
-                          }}
-                          onPress={() => openChatWith(contact)}
+                          key={stKey}
+                          style={[
+                            styles.filterTabPill,
+                            selected && styles.filterTabPillActive,
+                            { marginRight: 0, paddingHorizontal: 12, paddingVertical: 6 },
+                          ]}
+                          onPress={() => setNewBookStatus(stKey)}
                         >
-                          <Image
-                            source={{ uri: contact.profilePhoto }}
-                            style={{ width: 48, height: 48, borderRadius: 24 }}
-                          />
-                          <View style={{ flex: 1, marginLeft: 14, marginRight: 10 }}>
-                            <Text
-                              style={{ fontSize: 15, fontWeight: '700', color: colors.ink }}
-                            >
-                              {contact.name} {contact.lastName || ''}
-                            </Text>
-                            <Text
-                              style={{ fontSize: 12, color: colors.muted, marginTop: 3 }}
-                              numberOfLines={1}
-                            >
-                              {previewText}
-                            </Text>
-                          </View>
-                          <View style={{ alignItems: 'flex-end', gap: 5 }}>
-                            <Text style={{ fontSize: 11, color: colors.muted }}>
-                              {sampleTimes[idx % sampleTimes.length]}
-                            </Text>
-                            {unreadCount > 0 ? (
-                              <View
-                                style={{
-                                  width: 20,
-                                  height: 20,
-                                  borderRadius: 10,
-                                  backgroundColor: '#C84B31',
-                                  justifyContent: 'center',
-                                  alignItems: 'center',
-                                }}
-                              >
-                                <Text
-                                  style={{
-                                    color: colors.white,
-                                    fontSize: 10,
-                                    fontWeight: '700',
-                                  }}
-                                >
-                                  {unreadCount}
-                                </Text>
-                              </View>
-                            ) : null}
-                          </View>
+                          <Text
+                            style={[
+                              styles.filterTabPillText,
+                              selected && styles.filterTabPillTextActive,
+                              { fontSize: 12 },
+                            ]}
+                          >
+                            {stLabel}
+                          </Text>
                         </TouchableOpacity>
                       );
                     })}
-                  {friends.length === 0 && (
-                    <View style={{ alignItems: 'center', paddingVertical: 48 }}>
-                      <Text style={styles.mutedText}>
-                        No tienes chats aún. Agrega amigos para empezar a conversar.
-                      </Text>
-                    </View>
-                  )}
-                </ScrollView>
-
-                {/* Botón flotante + inferior derecho */}
-                <TouchableOpacity
-                  style={{
-                    position: 'absolute',
-                    right: 22,
-                    bottom: 20,
-                    width: 50,
-                    height: 50,
-                    borderRadius: 25,
-                    backgroundColor: '#C84B31',
-                    justifyContent: 'center',
-                    alignItems: 'center',
-                    shadowColor: '#C84B31',
-                    shadowOpacity: 0.35,
-                    shadowRadius: 8,
-                    elevation: 5,
-                  }}
-                  onPress={() => setScreen('Amigos')}
-                >
-                  <Icon name="plus" size={24} color={colors.white} />
-                </TouchableOpacity>
-              </View>
-            ) : (
-              /* VISTA DE CONVERSACIÓN CON BANDEJA DE ADJUNTOS (ARCHIVOS E IMÁGENES) */
-              <View style={{ flex: 1, backgroundColor: colors.surface }}>
-                {/* Cabecera de conversación */}
-                <View
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    paddingHorizontal: 16,
-                    paddingVertical: 12,
-                    borderBottomWidth: 1,
-                    borderBottomColor: '#F1EFEA',
-                  }}
-                >
-                  <TouchableOpacity
-                    onPress={() => {
-                      setShowAttachTray(false);
-                      setChatViewMode('LIST');
-                    }}
-                    style={styles.iconHitBox}
-                  >
-                    <Icon name="chevron-left" size={24} color="#C84B31" />
-                  </TouchableOpacity>
-                  <Image
-                    source={{ uri: activeFriend.profilePhoto }}
-                    style={{ width: 42, height: 42, borderRadius: 21, marginLeft: 6 }}
-                  />
-                  <View style={{ flex: 1, marginLeft: 12 }}>
-                    <Text style={{ fontSize: 16, fontWeight: '800', color: colors.ink }}>
-                      {activeFriend.name} {activeFriend.lastName || ''}
-                    </Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
-                      <View
-                        style={{
-                          width: 7,
-                          height: 7,
-                          borderRadius: 4,
-                          backgroundColor: '#4E9A68',
-                          marginRight: 5,
-                        }}
-                      />
-                      <Text style={{ fontSize: 11, color: colors.muted }}>Online</Text>
-                    </View>
                   </View>
-                  <TouchableOpacity
-                    onPress={() => setShowAttachTray(!showAttachTray)}
-                    style={styles.iconHitBox}
-                  >
-                    <Text style={{ fontSize: 18, color: colors.muted, fontWeight: '800' }}>⋮</Text>
-                  </TouchableOpacity>
-                </View>
-
-                {/* Mensajes */}
-                <ScrollView
-                  contentContainerStyle={{ padding: 16, paddingBottom: 24 }}
-                  showsVerticalScrollIndicator={false}
-                >
-                  {chatMessages.map((msg, i) => {
-                    const isMine = msg.senderId === profile?.id;
-                    const timeStr = `15:${20 + (i % 35)}`;
-                    return (
-                      <View key={msg.id} style={{ marginBottom: 12 }}>
-                        <View
-                          style={{
-                            alignSelf: isMine ? 'flex-end' : 'flex-start',
-                            maxWidth: '80%',
-                            backgroundColor: isMine ? '#C84B31' : '#F7F5F2',
-                            borderRadius: 16,
-                            borderTopRightRadius: isMine ? 4 : 16,
-                            borderTopLeftRadius: isMine ? 16 : 4,
-                            paddingHorizontal: 14,
-                            paddingVertical: 10,
-                          }}
-                        >
-                          {msg.imageUrl ? (
-                            <TouchableOpacity
-                              activeOpacity={0.9}
-                              onPress={() =>
-                                setPreviewModalImage({
-                                  id: msg.id,
-                                  imageUrl: msg.imageUrl!,
-                                  content: msg.content,
-                                  createdAt: msg.createdAt,
-                                })
-                              }
-                            >
-                              <Image
-                                source={{ uri: msg.imageUrl }}
-                                style={{
-                                  width: 220,
-                                  height: 160,
-                                  borderRadius: 10,
-                                  marginBottom: 6,
-                                  backgroundColor: colors.surfaceSecondary,
-                                }}
-                                resizeMode="cover"
-                              />
-                            </TouchableOpacity>
-                          ) : null}
-
-                          {msg.fileAttachment ? (
-                            <View
-                              style={{
-                                flexDirection: 'row',
-                                alignItems: 'center',
-                                backgroundColor: isMine
-                                  ? 'rgba(255,255,255,0.18)'
-                                  : colors.surface,
-                                padding: 10,
-                                borderRadius: 10,
-                                marginBottom: 6,
-                              }}
-                            >
-                              <Text style={{ fontSize: 22, marginRight: 8 }}>📄</Text>
-                              <View style={{ flex: 1 }}>
-                                <Text
-                                  style={{
-                                    fontSize: 13,
-                                    fontWeight: '700',
-                                    color: isMine ? colors.white : colors.ink,
-                                  }}
-                                  numberOfLines={1}
-                                >
-                                  {msg.fileAttachment.name}
-                                </Text>
-                                <Text
-                                  style={{
-                                    fontSize: 11,
-                                    color: isMine ? 'rgba(255,255,255,0.8)' : colors.muted,
-                                  }}
-                                >
-                                  {msg.fileAttachment.size} • Documento adjunto
-                                </Text>
-                              </View>
-                            </View>
-                          ) : null}
-
-                          <Text
-                            style={{
-                              fontSize: 13,
-                              lineHeight: 19,
-                              color: isMine ? colors.white : colors.ink,
-                            }}
-                          >
-                            {msg.content}
-                          </Text>
-
-                          <Text
-                            style={{
-                              fontSize: 10,
-                              color: isMine ? 'rgba(255,255,255,0.75)' : colors.muted,
-                              alignSelf: 'flex-end',
-                              marginTop: 4,
-                            }}
-                          >
-                            {!isMine ? '✓✓ ' : ''}
-                            {timeStr}
-                          </Text>
-                        </View>
-
-                        {msg.roomInvite ? (
-                          <View style={styles.chatInviteCard}>
-                            <Image
-                              source={{ uri: msg.roomInvite.coverUrl }}
-                              style={styles.chatInviteCover}
-                            />
-                            <View style={{ flex: 1, marginLeft: 14 }}>
-                              <Text style={styles.chatInviteTitle}>
-                                Invitación a Sala: {msg.roomInvite.roomName}
-                              </Text>
-                              <TouchableOpacity
-                                style={styles.chatInviteSageBtn}
-                                onPress={() => {
-                                  const target = rooms.find(
-                                    (r) => r.id === msg.roomInvite?.roomId
-                                  );
-                                  if (target) {
-                                    setActiveRoom(target);
-                                    setScreen('RoomDetail');
-                                  }
-                                }}
-                              >
-                                <Text style={styles.chatInviteSageBtnText}>Unirse a la sala</Text>
-                              </TouchableOpacity>
-                            </View>
-                          </View>
-                        ) : null}
-                      </View>
-                    );
-                  })}
-                </ScrollView>
-
-                {/* Barra de entrada + botón clip para adjuntar archivos/imágenes */}
-                <View
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    paddingHorizontal: 14,
-                    paddingVertical: 10,
-                    gap: 10,
-                    borderTopWidth: 1,
-                    borderTopColor: '#F1EFEA',
-                  }}
-                >
-                  <View
-                    style={{
-                      flex: 1,
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      backgroundColor: '#F5F4F6',
-                      borderRadius: 999,
-                      paddingHorizontal: 14,
-                      height: 44,
-                    }}
-                  >
-                    <Text style={{ fontSize: 16, marginRight: 8, color: colors.muted }}>☺</Text>
-                    <TextInput
-                      style={{ flex: 1, fontSize: 13, color: colors.ink }}
-                      value={chatInput}
-                      onChangeText={setChatInput}
-                      onSubmitEditing={() => handleSendChat()}
-                      placeholder="Escribe un mensaje..."
-                      placeholderTextColor={colors.placeholder}
-                    />
-                    <TouchableOpacity
-                      onPress={() => setShowAttachTray(!showAttachTray)}
-                      style={{ paddingHorizontal: 6 }}
-                    >
-                      <Text style={{ fontSize: 17, color: '#C84B31' }}>📎</Text>
-                    </TouchableOpacity>
-                  </View>
-
-                  <TouchableOpacity
-                    style={{
-                      width: 44,
-                      height: 44,
-                      borderRadius: 22,
-                      backgroundColor: '#C84B31',
-                      justifyContent: 'center',
-                      alignItems: 'center',
-                    }}
-                    onPress={() => handleSendChat()}
-                  >
-                    <Icon name="send" size={17} color={colors.white} />
-                  </TouchableOpacity>
-                </View>
-
-                {/* Bandeja desplegable de adjuntos (6 iconos circulares: Documento, Cámara, Galería, Audio, Sala, Libro) */}
-                {showAttachTray && (
-                  <View
-                    style={{
-                      marginHorizontal: 14,
-                      marginBottom: 12,
-                      backgroundColor: '#F8F7F9',
-                      borderRadius: 20,
-                      paddingVertical: 18,
-                      paddingHorizontal: 12,
-                      borderWidth: 1,
-                      borderColor: '#ECEAE6',
-                    }}
-                  >
-                    <View
-                      style={{
-                        flexDirection: 'row',
-                        flexWrap: 'wrap',
-                        justifyContent: 'space-around',
-                        rowGap: 16,
-                      }}
-                    >
-                      {[
-                        {
-                          label: 'Documento',
-                          icon: '📄',
-                          action: () =>
-                            pickWebAnyFile(
-                              '.pdf,.epub,.doc,.docx,.txt,application/*',
-                              (file) => {
-                                handleSendChat({
-                                  fileAttachment: {
-                                    name: file.name,
-                                    size: file.size,
-                                    dataUrl: file.dataUrl,
-                                  },
-                                });
-                              }
-                            ),
-                        },
-                        {
-                          label: 'Cámara',
-                          icon: '📷',
-                          action: () =>
-                            pickWebImageFile((dataUrl) => {
-                              handleSendChat({ imageUrl: dataUrl });
-                            }),
-                        },
-                        {
-                          label: 'Galería',
-                          icon: '🖼️',
-                          action: () =>
-                            pickWebImageFile((dataUrl) => {
-                              handleSendChat({ imageUrl: dataUrl });
-                            }),
-                        },
-                        {
-                          label: 'Audio',
-                          icon: '🎧',
-                          action: () =>
-                            pickWebAnyFile('audio/*', (file) => {
-                              handleSendChat({
-                                fileAttachment: {
-                                  name: file.name,
-                                  size: file.size,
-                                  dataUrl: file.dataUrl,
-                                },
-                              });
-                            }),
-                        },
-                        {
-                          label: 'Sala',
-                          icon: '📍',
-                          action: () => {
-                            setShowAttachTray(false);
-                            handleSendChat({ roomId: rooms[0]?.id || 1 });
-                          },
-                        },
-                        {
-                          label: 'Libro',
-                          icon: '📚',
-                          action: () => {
-                            setShowAttachTray(false);
-                            setRecommendTargetFriend(activeFriend);
-                          },
-                        },
-                      ].map((item) => (
-                        <TouchableOpacity
-                          key={item.label}
-                          style={{ width: '30%', alignItems: 'center' }}
-                          onPress={item.action}
-                        >
-                          <View
-                            style={{
-                              width: 52,
-                              height: 52,
-                              borderRadius: 26,
-                              backgroundColor: '#FADCD6',
-                              justifyContent: 'center',
-                              alignItems: 'center',
-                              marginBottom: 6,
-                            }}
-                          >
-                            <Text style={{ fontSize: 22 }}>{item.icon}</Text>
-                          </View>
-                          <Text style={{ fontSize: 11, color: colors.muted, fontWeight: '600' }}>
-                            {item.label}
-                          </Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                  </View>
-                )}
-              </View>
-            )}
-          </>
-        )}
-
-        {/* 04_PERFIL */}
-        {screen === 'Perfil' && profile && (
-          <>
-            <View style={styles.editorialTopWrap}>
-              <View style={styles.perfilTopBrandRow}>
-                <Text style={styles.smallSerifBrand}>AmigoLector</Text>
-                <TouchableOpacity
-                  style={styles.iconHitBox}
-                  onPress={() => setShowLogoutConfirm(true)}
-                >
-                  <Icon name="logout" size={22} color={colors.danger} />
-                </TouchableOpacity>
-              </View>
-              <Text style={styles.displaySerifTitle}>Mi Perfil</Text>
-            </View>
-
-            <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
-              {/* Tarjeta con avatar superpuesto */}
-              <View style={styles.profileIdentityCard}>
-                <View style={styles.overlappingAvatarWrap}>
-                  <Image source={{ uri: profile.profilePhoto }} style={styles.overlappingAvatar} />
-                </View>
-                <Text style={styles.profileTitleName}>
-                  {profile.name} {profile.lastName || ''}
-                </Text>
-                <Text style={styles.profileSubHandle}>@{profile.username}</Text>
-                {profile.bio ? (
-                  <Text style={styles.profileCleanBio}>{profile.bio} ☕📖</Text>
-                ) : null}
-
-                <TouchableOpacity style={styles.editProfileOutlinePill} onPress={openEditProfile}>
-                  <Text style={styles.editProfileOutlineText}>Editar Perfil</Text>
-                </TouchableOpacity>
-              </View>
-
-              {/* Tarjeta unificada de métricas con divisor vertical */}
-              <View style={styles.unifiedStatsCard}>
-                <View style={styles.unifiedStatCol}>
-                  <Text style={styles.unifiedStatNum}>{profile.booksRead}</Text>
-                  <Text style={styles.unifiedStatLabel}>Libros Leídos</Text>
-                </View>
-                <View style={styles.unifiedStatDivider} />
-                <View style={styles.unifiedStatCol}>
-                  <Text style={styles.unifiedStatNum}>
-                    {profile.pagesRead.toLocaleString('es-ES')}
-                  </Text>
-                  <Text style={styles.unifiedStatLabel}>Páginas</Text>
-                </View>
-              </View>
-
-              {/* GALERÍA DE FOTOS */}
-              <View style={styles.galleryRowHeader}>
-                <Text style={styles.gallerySerifHeading}>Galería de Fotos</Text>
-                <TouchableOpacity
-                  style={styles.terracottaPillBtnSm}
-                  onPress={handleUploadFromProfile}
-                >
-                  <Text style={styles.terracottaPillBtnText}>Subir archivo</Text>
-                </TouchableOpacity>
-              </View>
-
-              <View style={styles.roundedGrid3}>
-                <TouchableOpacity
-                  style={styles.roundedGridTile}
-                  onPress={handleUploadFromProfile}
-                >
-                  <View style={styles.dashedUploadBox}>
-                    <Icon name="camera" size={26} color={colors.primary} />
-                    <Text style={styles.dashedUploadText}>Subir foto</Text>
-                  </View>
-                </TouchableOpacity>
-
-                {(profile.uploadedImages || []).map((img) => (
-                  <TouchableOpacity
-                    key={img.id}
-                    style={styles.roundedGridTile}
-                    onPress={() => setPreviewModalImage(img)}
-                  >
-                    <Image source={{ uri: img.imageUrl }} style={styles.roundedGridImg} />
-                  </TouchableOpacity>
-                ))}
-              </View>
-
-              {/* ESTANTERÍA PERSONAL DE MADERA */}
-              <Text style={[styles.gallerySerifHeading, { marginTop: 22, marginBottom: 12 }]}>
-                Estantería Personal
-              </Text>
-              <View style={styles.woodBookcaseOuter}>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.woodBookcaseShelfRow}
-                >
-                  {(profile.userBooks || []).map((ub) => (
-                    <Image
-                      key={ub.id}
-                      source={{ uri: ub.book.coverUrl }}
-                      style={styles.woodShelfBook}
-                    />
-                  ))}
-                </ScrollView>
-                <View style={styles.woodBookcaseLedge} />
-              </View>
-
-              <TouchableOpacity
-                style={styles.dangerLogoutBtn}
-                onPress={() => setShowLogoutConfirm(true)}
-              >
-                <Text style={styles.dangerLogoutText}>Cerrar Sesión</Text>
-              </TouchableOpacity>
-            </ScrollView>
-          </>
-        )}
-
-        {/* 11_EDITAR PERFIL */}
-        {screen === 'EditProfile' && profile && (
-          <>
-            <View style={styles.subScreenHeader}>
-              <TouchableOpacity onPress={() => setScreen('Perfil')} style={styles.iconHitBox}>
-                <Icon name="chevron-left" size={24} color={colors.ink} />
-              </TouchableOpacity>
-              <Text style={styles.subScreenSerifTitle}>Editar Perfil</Text>
-              <TouchableOpacity style={styles.terracottaPillBtnSm} onPress={handleSaveProfile}>
-                <Text style={styles.terracottaPillBtnText}>Guardar</Text>
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
-              <View style={{ alignItems: 'center', marginBottom: 18 }}>
-                <View style={{ position: 'relative' }}>
-                  <Image source={{ uri: profile.profilePhoto }} style={styles.editAvatarLg} />
-                  <TouchableOpacity
-                    style={styles.editAvatarCameraBadge}
-                    onPress={() =>
-                      pickWebImageFile(async (uri) => {
-                        await api.updateProfile({ profilePhoto: uri });
-                        await loadAllData();
-                      })
-                    }
-                  >
-                    <Icon name="camera" size={16} color={colors.white} />
-                  </TouchableOpacity>
-                </View>
-                <TouchableOpacity
-                  style={styles.changePhotoPill}
-                  onPress={() =>
-                    pickWebImageFile(async (uri) => {
-                      await api.updateProfile({ profilePhoto: uri });
-                      await loadAllData();
-                    })
-                  }
-                >
-                  <Text style={styles.changePhotoPillText}>Cambiar foto</Text>
-                </TouchableOpacity>
-              </View>
-
-              <View style={styles.authCard}>
-                <Text style={styles.authFieldLabel}>Nombre</Text>
-                <TextInput
-                  style={styles.authInputWhite}
-                  value={editName}
-                  onChangeText={setEditName}
-                />
-
-                <Text style={styles.authFieldLabel}>Ubicación</Text>
-                <TextInput
-                  style={styles.authInputWhite}
-                  value={editLocation}
-                  onChangeText={setEditLocation}
-                />
-
-                <Text style={styles.authFieldLabel}>Biografía</Text>
-                <TextInput
-                  style={[styles.authInputWhite, { minHeight: 84, textAlignVertical: 'top' }]}
-                  multiline
-                  value={editBio}
-                  onChangeText={setEditBio}
-                />
-
-                <Text style={styles.authFieldLabel}>Meta de Reto Anual (libros)</Text>
-                <View style={styles.stepperBox}>
-                  <TouchableOpacity
-                    style={styles.stepperBtn}
-                    onPress={() => setEditGoal(Math.max(1, editGoal - 1))}
-                  >
-                    <Text style={styles.stepperBtnText}>−</Text>
-                  </TouchableOpacity>
-                  <View style={styles.stepperValueBox}>
-                    <Text style={styles.stepperValueText}>{editGoal}</Text>
-                  </View>
-                  <TouchableOpacity
-                    style={styles.stepperBtn}
-                    onPress={() => setEditGoal(editGoal + 1)}
-                  >
-                    <Text style={styles.stepperBtnText}>+</Text>
-                  </TouchableOpacity>
-                </View>
-
-                <Text style={styles.authFieldLabel}>Géneros Favoritos</Text>
-                <View style={styles.genresWrapRow}>
-                  {editGenreList.map((g) => (
-                    <TouchableOpacity
-                      key={g}
-                      style={styles.solidGenrePill}
-                      onPress={() =>
-                        setEditGenreList((prev) => prev.filter((item) => item !== g))
-                      }
-                    >
-                      <Text style={styles.solidGenrePillText}>{g}</Text>
-                    </TouchableOpacity>
-                  ))}
-                  <TouchableOpacity
-                    style={styles.addGenreOutlinePill}
-                    onPress={() => setShowAddGenre(!showAddGenre)}
-                  >
-                    <Text style={styles.addGenreOutlineText}>+ Añadir</Text>
-                  </TouchableOpacity>
-                </View>
-
-                {showAddGenre && (
-                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-                    <TextInput
-                      style={[styles.authInputWhite, { flex: 1 }]}
-                      value={newGenreInput}
-                      onChangeText={setNewGenreInput}
-                      placeholder="Nuevo género..."
-                    />
-                    <TouchableOpacity
-                      style={styles.terracottaPillBtnSm}
-                      onPress={() => {
-                        if (newGenreInput.trim()) {
-                          setEditGenreList((prev) => [...prev, newGenreInput.trim()]);
-                          setNewGenreInput('');
-                          setShowAddGenre(false);
-                        }
-                      }}
-                    >
-                      <Text style={styles.terracottaPillBtnText}>OK</Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-              </View>
-            </ScrollView>
-          </>
-        )}
-
-        {/* BARRA DE NAVEGACIÓN INFERIOR */}
-        {showBottomTabs && (
-          <View style={styles.bottomNav}>
-            {(
-              [
-                ['Muro', 'home', 'Muro'],
-                ['Libros', 'book', 'Libros'],
-                ['Amigos', 'users', 'Amigos'],
-                ['Publicar', 'plus', ''],
-                ['Chat', 'comment', 'Chat'],
-                ['Salas', 'rooms', 'Salas'],
-                ['Perfil', 'user', 'Perfil'],
-              ] as const
-            ).map(([tabName, iconName, label]) => {
-              if (tabName === 'Publicar') {
-                return (
-                  <TouchableOpacity
-                    key={tabName}
-                    style={styles.fabPlusBtn}
-                    onPress={() => setScreen('Publicar')}
-                  >
-                    <Icon name="plus" size={24} color={colors.white} />
-                  </TouchableOpacity>
-                );
-              }
-              const active = screen === tabName;
-              return (
-                <TouchableOpacity
-                  key={tabName}
-                  style={styles.navItem}
-                  onPress={() => {
-                    if (tabName === 'Chat') {
-                      setChatViewMode('LIST');
-                    }
-                    setScreen(tabName);
-                  }}
-                >
-                  <Icon
-                    name={iconName}
-                    size={22}
-                    color={active ? colors.primary : colors.ink}
-                    filled={active}
-                  />
-                  <Text style={[styles.navLabel, active && styles.navLabelActive]}>{label}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        )}
-
-        {/* MODAL VISOR DE IMAGEN */}
-        <Modal
-          visible={Boolean(previewModalImage)}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setPreviewModalImage(null)}
-        >
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalCard}>
-              {previewModalImage && (
-                <>
-                  <Image
-                    source={{ uri: previewModalImage.imageUrl }}
-                    style={{ width: '100%', height: 320, borderRadius: radius.md }}
-                    resizeMode="cover"
-                  />
-                  {previewModalImage.content ? (
-                    <Text style={[styles.muroPostCaption, { marginTop: 12 }]}>
-                      {previewModalImage.content}
-                    </Text>
-                  ) : null}
-                </>
-              )}
-              <TouchableOpacity
-                style={styles.primaryBtn}
-                onPress={() => setPreviewModalImage(null)}
-              >
-                <Text style={styles.primaryBtnText}>Cerrar</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </Modal>
-
-        {/* MODAL AÑADIR LIBRO (CON BUSCADOR OPEN LIBRARY API) */}
-        <Modal visible={showAddBookModal} transparent animationType="fade">
-          <View style={styles.modalOverlay}>
-            <View style={[styles.modalCard, { maxHeight: '88%' }]}>
-              <Text style={styles.subScreenSerifTitle}>Añadir desde Open Library API</Text>
-
-              <View style={[styles.whiteSearchPill, { marginTop: 10 }]}>
-                <Icon name="search" size={16} color={colors.muted} />
-                <TextInput
-                  style={styles.searchPillInput}
-                  value={olSearchQuery}
-                  onChangeText={setOlSearchQuery}
-                  onSubmitEditing={() => handleSearchOpenLibrary()}
-                  placeholder="Buscar en Open Library (ej. Borges, Dune...)"
-                  placeholderTextColor={colors.placeholder}
-                />
-                <TouchableOpacity
-                  style={styles.terracottaPillBtnSm}
-                  onPress={() => handleSearchOpenLibrary()}
-                >
-                  <Text style={styles.terracottaPillBtnText}>
-                    {olLoading ? '...' : 'Buscar'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              {showOlDropdown && (
-                <View
-                  style={{
-                    marginTop: 6,
-                    backgroundColor: colors.surface,
-                    borderWidth: 1,
-                    borderColor: '#D8CFC2',
-                    borderRadius: 12,
-                    maxHeight: 220,
-                    overflow: 'hidden',
-                    shadowColor: '#000',
-                    shadowOpacity: 0.12,
-                    shadowRadius: 10,
-                    elevation: 5,
-                  }}
-                >
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      paddingHorizontal: 12,
-                      paddingVertical: 8,
-                      backgroundColor: colors.surfaceSecondary,
-                      borderBottomWidth: 1,
-                      borderBottomColor: colors.border,
-                    }}
-                  >
-                    <Text style={{ fontSize: 12, fontWeight: '700', color: colors.ink }}>
-                      {olLoading
-                        ? 'Buscando en Open Library API...'
-                        : `Sugerencias encontradas (${olResults.length})`}
-                    </Text>
-                    <TouchableOpacity onPress={() => setShowOlDropdown(false)}>
-                      <Text style={{ fontSize: 13, fontWeight: '700', color: colors.muted }}>
-                        ✕
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-
-                  <ScrollView style={{ maxHeight: 180 }} nestedScrollEnabled>
-                    {olResults.map((ol) => (
-                      <TouchableOpacity
-                        key={ol.key}
-                        style={{
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          paddingHorizontal: 12,
-                          paddingVertical: 10,
-                          borderBottomWidth: 1,
-                          borderBottomColor: colors.border,
-                        }}
-                        onPress={() => {
-                          setNewBookTitle(ol.title);
-                          setNewBookAuthor(ol.author);
-                          setNewBookGenre(ol.subject || ol.genre);
-                          setNewBookPages(String(ol.pages));
-                          setNewBookCover(ol.coverUrl);
-                          setShowOlDropdown(false);
-                        }}
-                      >
-                        <Image
-                          source={{ uri: ol.coverUrl }}
-                          style={{
-                            width: 36,
-                            height: 52,
-                            borderRadius: 4,
-                            backgroundColor: colors.surfaceSecondary,
-                          }}
-                        />
-                        <View style={{ flex: 1, marginLeft: 10 }}>
-                          <Text
-                            style={{ fontSize: 13, fontWeight: '700', color: colors.ink }}
-                            numberOfLines={1}
-                          >
-                            {ol.title}
-                          </Text>
-                          <Text
-                            style={{ fontSize: 12, color: colors.inkSoft, marginTop: 1 }}
-                            numberOfLines={1}
-                          >
-                            {ol.author}
-                          </Text>
-                          <Text
-                            style={{ fontSize: 11, color: colors.primary, marginTop: 2 }}
-                            numberOfLines={1}
-                          >
-                            {ol.genre} • {ol.pages} págs
-                          </Text>
-                        </View>
-                        <View
-                          style={{
-                            backgroundColor: colors.primarySoft,
-                            paddingHorizontal: 10,
-                            paddingVertical: 5,
-                            borderRadius: 999,
-                          }}
-                        >
-                          <Text
-                            style={{
-                              fontSize: 11,
-                              fontWeight: '700',
-                              color: colors.primary,
-                            }}
-                          >
-                            Elegir
-                          </Text>
-                        </View>
-                      </TouchableOpacity>
-                    ))}
-                  </ScrollView>
-                </View>
-              )}
-
-              <Text style={styles.authFieldLabel}>Título del libro</Text>
-              <TextInput
-                style={styles.authInputWhite}
-                value={newBookTitle}
-                onChangeText={setNewBookTitle}
-                placeholder="Ej. El amor en los tiempos del cólera"
-              />
-              <Text style={styles.authFieldLabel}>Autor</Text>
-              <TextInput
-                style={styles.authInputWhite}
-                value={newBookAuthor}
-                onChangeText={setNewBookAuthor}
-                placeholder="Ej. Gabriel García Márquez"
-              />
-              <View style={{ flexDirection: 'row', gap: 10 }}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.authFieldLabel}>Género</Text>
-                  <TextInput
-                    style={styles.authInputWhite}
-                    value={newBookGenre}
-                    onChangeText={setNewBookGenre}
-                    placeholder="Ej. Fantasía / Novela"
-                  />
-                </View>
-                <View style={{ width: 100 }}>
-                  <Text style={styles.authFieldLabel}>Páginas</Text>
-                  <TextInput
-                    style={styles.authInputWhite}
-                    value={newBookPages}
-                    onChangeText={setNewBookPages}
-                    keyboardType="numeric"
-                  />
-                </View>
-              </View>
-              <Text style={styles.authFieldLabel}>Estado del libro</Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {(
-                  [
-                    ['READING', 'Leyendo'],
-                    ['WANT_TO_READ', 'Por Leer'],
-                    ['COMPLETED', 'Leídos'],
-                    ['ABANDONED', 'Abandonados'],
-                  ] as const
-                ).map(([stKey, stLabel]) => {
-                  const selected = newBookStatus === stKey;
-                  return (
-                    <TouchableOpacity
-                      key={stKey}
-                      style={[
-                        styles.filterTabPill,
-                        selected && styles.filterTabPillActive,
-                        { marginRight: 0, paddingHorizontal: 12, paddingVertical: 6 },
-                      ]}
-                      onPress={() => setNewBookStatus(stKey)}
-                    >
-                      <Text
-                        style={[
-                          styles.filterTabPillText,
-                          selected && styles.filterTabPillTextActive,
-                          { fontSize: 12 },
-                        ]}
-                      >
-                        {stLabel}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-              <View style={styles.modalActionsRow}>
-                <TouchableOpacity
-                  style={[styles.secondaryBtn, styles.modalHalfBtn]}
-                  onPress={() => setShowAddBookModal(false)}
-                >
-                  <Text style={styles.secondaryBtnText}>Cancelar</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.primaryBtn, styles.modalHalfBtn]}
-                  onPress={handleAddBook}
-                >
-                  <Text style={styles.primaryBtnText}>Guardar</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </View>
-        </Modal>
-
-        {/* MODAL CREAR SALA */}
-        <Modal visible={showCreateRoomModal} transparent animationType="fade">
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalCard}>
-              <Text style={styles.subScreenSerifTitle}>Crear Sala de Lectura</Text>
-              <Text style={styles.authFieldLabel}>Nombre de la sala</Text>
-              <TextInput
-                style={styles.authInputWhite}
-                value={newRoomName}
-                onChangeText={setNewRoomName}
-                placeholder="Ej. Tertulia Rayuela"
-              />
-              <Text style={styles.authFieldLabel}>Libro asociado</Text>
-              <TextInput
-                style={styles.authInputWhite}
-                value={newRoomBook}
-                onChangeText={setNewRoomBook}
-                placeholder="Ej. Rayuela"
-              />
-              <Text style={styles.authFieldLabel}>Tipo de sala</Text>
-              <View style={{ flexDirection: 'row', gap: 10 }}>
-                <TouchableOpacity
-                  style={[
-                    styles.filterTabPill,
-                    !newRoomPrivate && styles.filterTabPillActive,
-                    { flex: 1, marginRight: 0, alignItems: 'center', paddingVertical: 10 },
-                  ]}
-                  onPress={() => setNewRoomPrivate(false)}
-                >
-                  <Text
-                    style={[
-                      styles.filterTabPillText,
-                      !newRoomPrivate && styles.filterTabPillTextActive,
-                    ]}
-                  >
-                    🌐 Sala Pública
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[
-                    styles.filterTabPill,
-                    newRoomPrivate && styles.filterTabPillActive,
-                    { flex: 1, marginRight: 0, alignItems: 'center', paddingVertical: 10 },
-                  ]}
-                  onPress={() => setNewRoomPrivate(true)}
-                >
-                  <Text
-                    style={[
-                      styles.filterTabPillText,
-                      newRoomPrivate && styles.filterTabPillTextActive,
-                    ]}
-                  >
-                    🔒 Sala Privada
-                  </Text>
-                </TouchableOpacity>
-              </View>
-              <Text style={[styles.mutedText, { marginTop: 8, fontSize: 12 }]}>
-                {newRoomPrivate
-                  ? 'Necesita aceptación del administrador para que otros lectores puedan entrar.'
-                  : 'Cualquier lector puede entrar directamente sin necesidad de aceptación.'}
-              </Text>
-              <View style={styles.modalActionsRow}>
-                <TouchableOpacity
-                  style={[styles.secondaryBtn, styles.modalHalfBtn]}
-                  onPress={() => setShowCreateRoomModal(false)}
-                >
-                  <Text style={styles.secondaryBtnText}>Cancelar</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.primaryBtn, styles.modalHalfBtn]}
-                  onPress={handleCreateRoom}
-                >
-                  <Text style={styles.primaryBtnText}>Crear Sala</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </View>
-        </Modal>
-
-        {/* MODAL RECOMENDAR LIBRO A UN AMIGO */}
-        <Modal
-          visible={Boolean(recommendTargetFriend)}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setRecommendTargetFriend(null)}
-        >
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalCard}>
-              <Text style={styles.subScreenSerifTitle}>
-                Recomendar libro a @{recommendTargetFriend?.username}
-              </Text>
-              <Text style={[styles.mutedText, { marginTop: 4, marginBottom: 10 }]}>
-                Elige un libro de tu biblioteca para enviárselo por chat:
-              </Text>
-              <ScrollView style={{ maxHeight: 240 }}>
-                {books.map((ub) => (
-                  <TouchableOpacity
-                    key={ub.id}
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      paddingVertical: 8,
-                      borderBottomWidth: 1,
-                      borderBottomColor: colors.border,
-                    }}
-                    onPress={() => handleRecommendBookToFriend(ub.book)}
-                  >
-                    <Image
-                      source={{ uri: ub.book.coverUrl }}
-                      style={{ width: 36, height: 52, borderRadius: 4 }}
-                    />
-                    <View style={{ flex: 1, marginLeft: 10 }}>
-                      <Text style={{ fontSize: 13, fontWeight: '700', color: colors.ink }}>
-                        {ub.book.title}
-                      </Text>
-                      <Text style={{ fontSize: 11, color: colors.muted }}>
-                        {ub.book.author}
-                      </Text>
-                    </View>
-                    <View style={styles.acceptPillBtn}>
-                      <Text style={styles.acceptPillBtnText}>Enviar</Text>
-                    </View>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-              <TouchableOpacity
-                style={[styles.secondaryBtn, { marginTop: 12 }]}
-                onPress={() => setRecommendTargetFriend(null)}
-              >
-                <Text style={styles.secondaryBtnText}>Cancelar</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </Modal>
-
-        {/* MODAL RECUPERAR CONTRASEÑA */}
-        <Modal
-          visible={showForgotModal}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setShowForgotModal(false)}
-        >
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalCard}>
-              <Text style={styles.subScreenSerifTitle}>Recuperar Contraseña</Text>
-              <Text style={[styles.mutedText, { marginTop: 4, marginBottom: 10 }]}>
-                {forgotStep === 'EMAIL'
-                  ? 'Te enviaremos un código de verificación desde hola@oscarmangutdev.es a tu correo.'
-                  : 'Introduce el código recibido en tu correo y tu nueva contraseña.'}
-              </Text>
-
-              {forgotErrorMsg ? (
-                <Text style={[styles.errorBanner, { marginBottom: 8 }]}>{forgotErrorMsg}</Text>
-              ) : null}
-              {forgotStatusMsg ? (
-                <Text
-                  style={[
-                    styles.errorBanner,
-                    { backgroundColor: colors.sageSoft, color: colors.sage, marginBottom: 8 },
-                  ]}
-                >
-                  {forgotStatusMsg}
-                </Text>
-              ) : null}
-
-              {forgotStep === 'EMAIL' ? (
-                <>
-                  <Text style={styles.authFieldLabel}>Correo electrónico</Text>
-                  <TextInput
-                    style={styles.authInputWhite}
-                    value={forgotEmail}
-                    onChangeText={setForgotEmail}
-                    autoCapitalize="none"
-                    placeholder="tu@correo.com"
-                  />
                   <View style={styles.modalActionsRow}>
                     <TouchableOpacity
                       style={[styles.secondaryBtn, styles.modalHalfBtn]}
-                      onPress={() => setShowForgotModal(false)}
+                      onPress={() => setShowAddBookModal(false)}
                     >
                       <Text style={styles.secondaryBtnText}>Cancelar</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={[styles.primaryBtn, styles.modalHalfBtn]}
-                      onPress={handleSendForgotCode}
-                      disabled={forgotLoading}
+                      onPress={handleAddBook}
                     >
-                      <Text style={styles.primaryBtnText}>
-                        {forgotLoading ? 'Enviando...' : 'Enviar correo'}
+                      <Text style={styles.primaryBtnText}>Guardar</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </View>
+            </Modal>
+
+            {/* MODAL CREAR SALA */}
+            <Modal visible={showCreateRoomModal} transparent animationType="fade">
+              <View style={styles.modalOverlay}>
+                <View style={styles.modalCard}>
+                  <Text style={styles.subScreenSerifTitle}>Crear Sala de Lectura</Text>
+                  <Text style={styles.authFieldLabel}>Nombre de la sala</Text>
+                  <TextInput
+                    style={styles.authInputWhite}
+                    value={newRoomName}
+                    onChangeText={setNewRoomName}
+                    placeholder="Ej. Tertulia Rayuela"
+                  />
+                  <Text style={styles.authFieldLabel}>Libro asociado</Text>
+                  <TextInput
+                    style={styles.authInputWhite}
+                    value={newRoomBook}
+                    onChangeText={setNewRoomBook}
+                    placeholder="Ej. Rayuela"
+                  />
+                  <Text style={styles.authFieldLabel}>Tipo de sala</Text>
+                  <View style={{ flexDirection: 'row', gap: 10 }}>
+                    <TouchableOpacity
+                      style={[
+                        styles.filterTabPill,
+                        !newRoomPrivate && styles.filterTabPillActive,
+                        { flex: 1, marginRight: 0, alignItems: 'center', paddingVertical: 10 },
+                      ]}
+                      onPress={() => setNewRoomPrivate(false)}
+                    >
+                      <Text
+                        style={[
+                          styles.filterTabPillText,
+                          !newRoomPrivate && styles.filterTabPillTextActive,
+                        ]}
+                      >
+                        🌐 Sala Pública
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[
+                        styles.filterTabPill,
+                        newRoomPrivate && styles.filterTabPillActive,
+                        { flex: 1, marginRight: 0, alignItems: 'center', paddingVertical: 10 },
+                      ]}
+                      onPress={() => setNewRoomPrivate(true)}
+                    >
+                      <Text
+                        style={[
+                          styles.filterTabPillText,
+                          newRoomPrivate && styles.filterTabPillTextActive,
+                        ]}
+                      >
+                        🔒 Sala Privada
                       </Text>
                     </TouchableOpacity>
                   </View>
-                </>
-              ) : (
-                <>
-                  <Text style={styles.authFieldLabel}>Código recibido (6 dígitos)</Text>
-                  <TextInput
-                    style={styles.authInputWhite}
-                    value={resetCodeInput}
-                    onChangeText={setResetCodeInput}
-                    keyboardType="numeric"
-                    placeholder="123456"
-                  />
-                  <Text style={styles.authFieldLabel}>Nueva contraseña</Text>
-                  <TextInput
-                    style={styles.authInputWhite}
-                    value={newResetPassword}
-                    onChangeText={setNewResetPassword}
-                    secureTextEntry
-                    placeholder="Mínimo 4 caracteres"
-                  />
+                  <Text style={[styles.mutedText, { marginTop: 8, fontSize: 12 }]}>
+                    {newRoomPrivate
+                      ? 'Necesita aceptación del administrador para que otros lectores puedan entrar.'
+                      : 'Cualquier lector puede entrar directamente sin necesidad de aceptación.'}
+                  </Text>
                   <View style={styles.modalActionsRow}>
                     <TouchableOpacity
                       style={[styles.secondaryBtn, styles.modalHalfBtn]}
-                      onPress={() => setForgotStep('EMAIL')}
+                      onPress={() => setShowCreateRoomModal(false)}
                     >
-                      <Text style={styles.secondaryBtnText}>Volver</Text>
+                      <Text style={styles.secondaryBtnText}>Cancelar</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={[styles.primaryBtn, styles.modalHalfBtn]}
-                      onPress={handleResetPasswordSubmit}
-                      disabled={forgotLoading}
+                      onPress={handleCreateRoom}
                     >
-                      <Text style={styles.primaryBtnText}>
-                        {forgotLoading ? 'Guardando...' : 'Cambiar'}
-                      </Text>
+                      <Text style={styles.primaryBtnText}>Crear Sala</Text>
                     </TouchableOpacity>
                   </View>
-                </>
-              )}
-            </View>
-          </View>
-        </Modal>
-
-        {/* MODAL CONFIRMAR CERRAR SESIÓN */}
-        <Modal visible={showLogoutConfirm} transparent animationType="fade">
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalCard}>
-              <Text style={styles.subScreenSerifTitle}>Cerrar Sesión</Text>
-              <Text style={[styles.mutedText, { marginVertical: 12, textAlign: 'center' }]}>
-                ¿Estás seguro de que deseas salir de tu cuenta de AmigoLector?
-              </Text>
-              <View style={styles.modalActionsRow}>
-                <TouchableOpacity
-                  style={[styles.secondaryBtn, styles.modalHalfBtn]}
-                  onPress={() => setShowLogoutConfirm(false)}
-                >
-                  <Text style={styles.secondaryBtnText}>Cancelar</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.primaryBtn, styles.modalHalfBtn, { backgroundColor: colors.danger }]}
-                  onPress={handleConfirmLogout}
-                >
-                  <Text style={styles.primaryBtnText}>Salir</Text>
-                </TouchableOpacity>
+                </View>
               </View>
-            </View>
+            </Modal>
+
+            {/* MODAL RECOMENDAR LIBRO A UN AMIGO */}
+            <Modal
+              visible={Boolean(recommendTargetFriend)}
+              transparent
+              animationType="fade"
+              onRequestClose={() => setRecommendTargetFriend(null)}
+            >
+              <View style={styles.modalOverlay}>
+                <View style={styles.modalCard}>
+                  <Text style={styles.subScreenSerifTitle}>
+                    Recomendar libro a @{recommendTargetFriend?.username}
+                  </Text>
+                  <Text style={[styles.mutedText, { marginTop: 4, marginBottom: 10 }]}>
+                    Elige un libro de tu biblioteca para enviárselo por chat:
+                  </Text>
+                  <ScrollView style={{ maxHeight: 240 }}>
+                    {books.map((ub) => (
+                      <TouchableOpacity
+                        key={ub.id}
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          paddingVertical: 8,
+                          borderBottomWidth: 1,
+                          borderBottomColor: colors.border,
+                        }}
+                        onPress={() => handleRecommendBookToFriend(ub.book)}
+                      >
+                        <Image
+                          source={{ uri: ub.book.coverUrl }}
+                          style={{ width: 36, height: 52, borderRadius: 4 }}
+                        />
+                        <View style={{ flex: 1, marginLeft: 10 }}>
+                          <Text style={{ fontSize: 13, fontWeight: '700', color: colors.ink }}>
+                            {ub.book.title}
+                          </Text>
+                          <Text style={{ fontSize: 11, color: colors.muted }}>
+                            {ub.book.author}
+                          </Text>
+                        </View>
+                        <View style={styles.acceptPillBtn}>
+                          <Text style={styles.acceptPillBtnText}>Enviar</Text>
+                        </View>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                  <TouchableOpacity
+                    style={[styles.secondaryBtn, { marginTop: 12 }]}
+                    onPress={() => setRecommendTargetFriend(null)}
+                  >
+                    <Text style={styles.secondaryBtnText}>Cancelar</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </Modal>
+
+            {/* MODAL RECUPERAR CONTRASEÑA */}
+            <Modal
+              visible={showForgotModal}
+              transparent
+              animationType="fade"
+              onRequestClose={() => setShowForgotModal(false)}
+            >
+              <View style={styles.modalOverlay}>
+                <View style={styles.modalCard}>
+                  <Text style={styles.subScreenSerifTitle}>Recuperar Contraseña</Text>
+                  <Text style={[styles.mutedText, { marginTop: 4, marginBottom: 10 }]}>
+                    {forgotStep === 'EMAIL'
+                      ? 'Te enviaremos un código de verificación desde hola@oscarmangutdev.es a tu correo.'
+                      : 'Introduce el código recibido en tu correo y tu nueva contraseña.'}
+                  </Text>
+
+                  {forgotErrorMsg ? (
+                    <Text style={[styles.errorBanner, { marginBottom: 8 }]}>{forgotErrorMsg}</Text>
+                  ) : null}
+                  {forgotStatusMsg ? (
+                    <Text
+                      style={[
+                        styles.errorBanner,
+                        { backgroundColor: colors.sageSoft, color: colors.sage, marginBottom: 8 },
+                      ]}
+                    >
+                      {forgotStatusMsg}
+                    </Text>
+                  ) : null}
+
+                  {forgotStep === 'EMAIL' ? (
+                    <>
+                      <Text style={styles.authFieldLabel}>Correo electrónico</Text>
+                      <TextInput
+                        style={styles.authInputWhite}
+                        value={forgotEmail}
+                        onChangeText={setForgotEmail}
+                        autoCapitalize="none"
+                        placeholder="tu@correo.com"
+                      />
+                      <View style={styles.modalActionsRow}>
+                        <TouchableOpacity
+                          style={[styles.secondaryBtn, styles.modalHalfBtn]}
+                          onPress={() => setShowForgotModal(false)}
+                        >
+                          <Text style={styles.secondaryBtnText}>Cancelar</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[styles.primaryBtn, styles.modalHalfBtn]}
+                          onPress={handleSendForgotCode}
+                          disabled={forgotLoading}
+                        >
+                          <Text style={styles.primaryBtnText}>
+                            {forgotLoading ? 'Enviando...' : 'Enviar correo'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    </>
+                  ) : (
+                    <>
+                      <Text style={styles.authFieldLabel}>Código recibido (6 dígitos)</Text>
+                      <TextInput
+                        style={styles.authInputWhite}
+                        value={resetCodeInput}
+                        onChangeText={setResetCodeInput}
+                        keyboardType="numeric"
+                        placeholder="123456"
+                      />
+                      <Text style={styles.authFieldLabel}>Nueva contraseña</Text>
+                      <TextInput
+                        style={styles.authInputWhite}
+                        value={newResetPassword}
+                        onChangeText={setNewResetPassword}
+                        secureTextEntry
+                        placeholder="Mínimo 4 caracteres"
+                      />
+                      <View style={styles.modalActionsRow}>
+                        <TouchableOpacity
+                          style={[styles.secondaryBtn, styles.modalHalfBtn]}
+                          onPress={() => setForgotStep('EMAIL')}
+                        >
+                          <Text style={styles.secondaryBtnText}>Volver</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[styles.primaryBtn, styles.modalHalfBtn]}
+                          onPress={handleResetPasswordSubmit}
+                          disabled={forgotLoading}
+                        >
+                          <Text style={styles.primaryBtnText}>
+                            {forgotLoading ? 'Guardando...' : 'Cambiar'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    </>
+                  )}
+                </View>
+              </View>
+            </Modal>
+
+            {/* MODAL CONFIRMAR CERRAR SESIÓN */}
+            <Modal visible={showLogoutConfirm} transparent animationType="fade">
+              <View style={styles.modalOverlay}>
+                <View style={styles.modalCard}>
+                  <Text style={styles.subScreenSerifTitle}>Cerrar Sesión</Text>
+                  <Text style={[styles.mutedText, { marginVertical: 12, textAlign: 'center' }]}>
+                    ¿Estás seguro de que deseas salir de tu cuenta de AmigoLector?
+                  </Text>
+                  <View style={styles.modalActionsRow}>
+                    <TouchableOpacity
+                      style={[styles.secondaryBtn, styles.modalHalfBtn]}
+                      onPress={() => setShowLogoutConfirm(false)}
+                    >
+                      <Text style={styles.secondaryBtnText}>Cancelar</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.primaryBtn, styles.modalHalfBtn, { backgroundColor: colors.danger }]}
+                      onPress={handleConfirmLogout}
+                    >
+                      <Text style={styles.primaryBtnText}>Salir</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </View>
+            </Modal>
           </View>
-        </Modal>
-      </View>
-    </SafeAreaView>
+        </SafeAreaView>
       </NavigationContainer>
     </SafeAreaProvider>
   );
@@ -3975,6 +4077,37 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     height: 46,
     justifyContent: 'center',
+  },
+  loginOptionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 12,
+    gap: 8,
+  },
+  rememberRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  rememberCheckbox: {
+    width: 18,
+    height: 18,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: '#C5B8A5',
+    backgroundColor: '#F4F0E8',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rememberCheckboxActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  rememberText: {
+    fontSize: 13,
+    color: colors.ink,
+    fontWeight: '500',
   },
   forgotText: {
     fontSize: 13,

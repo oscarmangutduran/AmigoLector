@@ -1,6 +1,11 @@
 import { Platform } from 'react-native';
 
-const API_BASE = 'http://localhost:4000/api';
+export const API_ORIGIN = 'http://localhost:4000';
+const API_BASE = `${API_ORIGIN}/api`;
+
+export function getGoogleAuthStartUrl(origin: string): string {
+  return `${API_BASE}/auth/google/start?origin=${encodeURIComponent(origin)}`;
+}
 let memoryToken: string | null = null;
 
 export function getToken(): string | null {
@@ -57,8 +62,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ email, code, newPassword }),
     }),
-  googleDemo: () =>
-    request<{ token: string; user: any }>('/auth/google', { method: 'POST' }),
+  googleAuth: (payload: { idToken?: string; accessToken?: string }) =>
+    request<{ token: string; user: any }>('/auth/google', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   getProfile: () => request<any>('/users/profile'),
   updateProfile: (data: any) =>
     request<any>('/users/profile', { method: 'PUT', body: JSON.stringify(data) }),

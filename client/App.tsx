@@ -401,6 +401,19 @@ export default function App() {
           'input, textarea, input:focus, textarea:focus, input:focus-visible, textarea:focus-visible { outline: none !important; box-shadow: none !important; }';
         document.head.appendChild(styleEl);
       }
+      const faviconAsset = require('./assets/favicon.png');
+      const faviconHref =
+        typeof faviconAsset === 'string'
+          ? faviconAsset
+          : faviconAsset?.uri || faviconAsset?.default || './assets/favicon.png';
+      let link = document.querySelector("link[rel~='icon']") as HTMLLinkElement | null;
+      if (!link) {
+        link = document.createElement('link');
+        link.rel = 'icon';
+        document.head.appendChild(link);
+      }
+      link.type = 'image/png';
+      link.href = `${faviconHref}${String(faviconHref).includes('?') ? '&' : '?'}v=2`;
     }
   }, [screen]);
 

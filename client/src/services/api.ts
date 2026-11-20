@@ -3,8 +3,15 @@ import { Platform } from 'react-native';
 export const API_ORIGIN = 'http://localhost:4000';
 const API_BASE = `${API_ORIGIN}/api`;
 
-export function getGoogleAuthStartUrl(origin: string): string {
-  return `${API_BASE}/auth/google/start?origin=${encodeURIComponent(origin)}`;
+export function getGoogleAuthStartUrl(
+  origin: string,
+  mode: 'popup' | 'redirect' | 'mobile' = 'popup',
+  mobileRedirect?: string
+): string {
+  const params = new URLSearchParams({ mode });
+  if (origin) params.set('origin', origin);
+  if (mobileRedirect) params.set('redirect', mobileRedirect);
+  return `${API_BASE}/auth/google/start?${params.toString()}`;
 }
 let memoryToken: string | null = null;
 
@@ -30,13 +37,26 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-  });
-  const json = await res.json();
-  if (!res.ok || !json.success) {
-    throw new Error(json.error || 'Error en la petición');
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers,
+    });
+  } catch {
+    throw new Error('No se pudo conectar con el servidor. Verifica que el backend esté iniciado en el puerto 4000.');
+  }
+
+  let json: any = null;
+  try {
+    json = await res.json();
+  } catch {
+    throw new Error(`Error del servidor (HTTP ${res.status})`);
+  }
+
+  if (!res.ok || !json?.success) {
+    const detailMsg = Array.isArray(json?.details) && json.details[0]?.message ? `: ${json.details[0].message}` : '';
+    throw new Error((json?.error || `Error en la petición (HTTP ${res.status})`) + detailMsg);
   }
   return json.data as T;
 }
@@ -62,6 +82,13 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ email, code, newPassword }),
     }),
+  getGoogleAuthStatus: () =>
+    request<{
+      configured: boolean;
+      codeFlowConfigured: boolean;
+      clientId: string | null;
+      redirectUri: string;
+    }>('/auth/google/status'),
   googleAuth: (payload: { idToken?: string; accessToken?: string }) =>
     request<{ token: string; user: any }>('/auth/google', {
       method: 'POST',

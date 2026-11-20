@@ -11,6 +11,7 @@ import {
   SafeAreaView,
   Platform,
   ActivityIndicator,
+  Linking,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer } from '@react-navigation/native';
@@ -225,6 +226,7 @@ export default function App() {
   const [forgotStatusMsg, setForgotStatusMsg] = useState<string | null>(null);
   const [forgotErrorMsg, setForgotErrorMsg] = useState<string | null>(null);
   const [forgotLoading, setForgotLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
 
   // App data states
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -539,15 +541,49 @@ export default function App() {
     };
   }, []);
 
+  const parseGoogleAuthFragment = useCallback((rawUrlOrHash: string): { token?: string; error?: string } => {
+    const hashIndex = rawUrlOrHash.indexOf('#');
+    const fragment = hashIndex >= 0 ? rawUrlOrHash.slice(hashIndex + 1) : rawUrlOrHash;
+    if (!fragment || (!fragment.includes('google_token=') && !fragment.includes('google_error='))) {
+      return {};
+    }
+    const params = new URLSearchParams(fragment);
+    return {
+      token: params.get('google_token') || undefined,
+      error: params.get('google_error') || undefined,
+    };
+  }, []);
+
+  const completeGoogleTokenLogin = useCallback(
+    async (googleToken: string) => {
+      try {
+        setErrorMsg(null);
+        setAuthSuccessMsg(null);
+        setLoading(true);
+        setGoogleLoading(true);
+        setToken(googleToken);
+        await loadAllData();
+        setScreen('Muro');
+      } catch (e: any) {
+        setToken(null);
+        setErrorMsg(e.message || 'Error al cargar la sesión de Google');
+        setScreen('Login');
+      } finally {
+        setLoading(false);
+        setGoogleLoading(false);
+      }
+    },
+    [loadAllData]
+  );
+
   useEffect(() => {
     const init = async () => {
       if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
         try {
-          const rawSaved = window.localStorage.getItem('amigolector_remember_creds');
-          if (rawSaved) {
-            const saved = JSON.parse(rawSaved);
-            if (saved?.email) setEmail(String(saved.email));
-            if (saved?.password) setPassword(String(saved.password));
+          window.localStorage.removeItem('amigolector_remember_creds');
+          const savedEmail = window.localStorage.getItem('amigolector_remember_email');
+          if (savedEmail) {
+            setEmail(savedEmail);
             setRememberMe(true);
           }
         } catch {
@@ -555,6 +591,21 @@ export default function App() {
         }
       }
       try {
+        if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location.hash) {
+          const { token: googleToken, error: googleError } = parseGoogleAuthFragment(window.location.hash);
+          if (googleToken) {
+            window.history.replaceState(null, '', '/muro');
+            await completeGoogleTokenLogin(googleToken);
+            return;
+          }
+          if (googleError) {
+            window.history.replaceState(null, '', '/login');
+            setErrorMsg(googleError);
+            setScreen('Login');
+            return;
+          }
+        }
+
         const tok = getToken();
         const urlScreen = getScreenFromCurrentUrl();
         if (!tok) {
@@ -564,13 +615,31 @@ export default function App() {
         await loadAllData();
         setScreen(urlScreen && urlScreen !== 'Login' && urlScreen !== 'Register' ? urlScreen : 'Muro');
       } catch {
+        setToken(null);
         setScreen('Login');
       } finally {
         setLoading(false);
       }
     };
     init();
-  }, [loadAllData]);
+  }, [loadAllData, parseGoogleAuthFragment, completeGoogleTokenLogin]);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const handleDeepLink = (url?: string | null) => {
+      if (!url) return;
+      const { token: googleToken, error: googleError } = parseGoogleAuthFragment(url);
+      if (googleToken) {
+        completeGoogleTokenLogin(googleToken);
+      } else if (googleError) {
+        setGoogleLoading(false);
+        setErrorMsg(googleError);
+      }
+    };
+    Linking.getInitialURL().then(handleDeepLink).catch(() => {});
+    const sub = Linking.addEventListener('url', (event) => handleDeepLink(event.url));
+    return () => sub.remove();
+  }, [parseGoogleAuthFragment, completeGoogleTokenLogin]);
 
   useEffect(() => {
     if (!profile) return;
@@ -594,18 +663,28 @@ export default function App() {
   }, [profile]);
 
   const handleLogin = async () => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setErrorMsg('Introduce un correo electrónico válido');
+      return;
+    }
+    if (!password) {
+      setErrorMsg('Introduce tu contraseña');
+      return;
+    }
+    if (loading) return;
+
     try {
       setErrorMsg(null);
+      setAuthSuccessMsg(null);
       setLoading(true);
-      const res = await api.login(email, password);
+      const res = await api.login(cleanEmail, password);
       if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.removeItem('amigolector_remember_creds');
         if (rememberMe) {
-          window.localStorage.setItem(
-            'amigolector_remember_creds',
-            JSON.stringify({ email: email.trim(), password })
-          );
+          window.localStorage.setItem('amigolector_remember_email', cleanEmail);
         } else {
-          window.localStorage.removeItem('amigolector_remember_creds');
+          window.localStorage.removeItem('amigolector_remember_email');
         }
       }
       setToken(res.token);
@@ -678,16 +757,134 @@ export default function App() {
     }
   };
 
+  const loadGoogleIdentityScript = useCallback((): Promise<any> => {
+    return new Promise((resolve, reject) => {
+      if (Platform.OS !== 'web' || typeof window === 'undefined' || typeof document === 'undefined') {
+        reject(new Error('Google Identity Services solo está disponible en web'));
+        return;
+      }
+      const win = window as any;
+      if (win.google?.accounts?.oauth2) {
+        resolve(win.google);
+        return;
+      }
+      const existing = document.getElementById('google-gsi-client') as HTMLScriptElement | null;
+      if (existing) {
+        existing.addEventListener('load', () => resolve((window as any).google));
+        existing.addEventListener('error', () =>
+          reject(new Error('No se pudo cargar el script de Google Sign-In'))
+        );
+        return;
+      }
+      const script = document.createElement('script');
+      script.id = 'google-gsi-client';
+      script.src = 'https://accounts.google.com/gsi/client';
+      script.async = true;
+      script.defer = true;
+      script.onload = () => {
+        if ((window as any).google?.accounts?.oauth2) {
+          resolve((window as any).google);
+        } else {
+          reject(new Error('Google Identity Services no se inicializó correctamente'));
+        }
+      };
+      script.onerror = () =>
+        reject(new Error('No se pudo conectar con accounts.google.com. Verifica tu conexión.'));
+      document.head.appendChild(script);
+    });
+  }, []);
+
   const handleGoogleLogin = async () => {
+    if (googleLoading) return;
     setErrorMsg(null);
     setAuthSuccessMsg(null);
+    setGoogleLoading(true);
 
-    if (Platform.OS !== 'web' || typeof window === 'undefined') {
-      setErrorMsg('El inicio de sesión con Google está disponible desde el navegador web.');
+    let status: {
+      configured: boolean;
+      codeFlowConfigured: boolean;
+      clientId: string | null;
+      redirectUri: string;
+    };
+    try {
+      status = await api.getGoogleAuthStatus();
+      if (!status.configured || !status.clientId) {
+        setGoogleLoading(false);
+        setErrorMsg(
+          `Google OAuth no está configurado en el servidor. Añade GOOGLE_CLIENT_ID en serve/.env.`
+        );
+        return;
+      }
+    } catch (e: any) {
+      setGoogleLoading(false);
+      setErrorMsg(e.message || 'No se pudo comprobar la configuración de Google OAuth.');
       return;
     }
 
-    const authUrl = getGoogleAuthStartUrl(window.location.origin);
+    if (Platform.OS !== 'web' || typeof window === 'undefined') {
+      if (!status.codeFlowConfigured) {
+        setGoogleLoading(false);
+        setErrorMsg(
+          'Para iniciar sesión con Google desde móvil también necesitas añadir GOOGLE_CLIENT_SECRET en serve/.env.'
+        );
+        return;
+      }
+      try {
+        const mobileUrl = getGoogleAuthStartUrl('', 'mobile', 'amigolector://auth/google');
+        await Linking.openURL(mobileUrl);
+      } catch {
+        setErrorMsg('No se pudo abrir el navegador para iniciar sesión con Google.');
+        setGoogleLoading(false);
+      }
+      return;
+    }
+
+    // Si solo está configurado GOOGLE_CLIENT_ID (sin Client Secret), usamos Google Identity Services en Web
+    if (!status.codeFlowConfigured) {
+      try {
+        const googleObj = await loadGoogleIdentityScript();
+        const tokenClient = googleObj.accounts.oauth2.initTokenClient({
+          client_id: status.clientId,
+          scope: 'openid email profile',
+          callback: async (tokenResponse: { access_token?: string; error?: string; error_description?: string }) => {
+            if (tokenResponse?.error || !tokenResponse?.access_token) {
+              setGoogleLoading(false);
+              setErrorMsg(
+                tokenResponse?.error === 'access_denied'
+                  ? 'Inicio de sesión con Google cancelado por el usuario.'
+                  : tokenResponse?.error_description || 'No se recibió autorización de Google.'
+              );
+              return;
+            }
+            try {
+              const res = await api.googleAuth({ accessToken: tokenResponse.access_token });
+              await completeGoogleTokenLogin(res.token);
+            } catch (err: any) {
+              setGoogleLoading(false);
+              setErrorMsg(err?.message || 'Error al verificar tu cuenta de Google en el servidor.');
+            }
+          },
+          error_callback: (err: { type?: string; message?: string }) => {
+            setGoogleLoading(false);
+            if (err?.type === 'popup_closed') {
+              return;
+            }
+            setErrorMsg(
+              err?.type === 'popup_failed_to_open'
+                ? 'El navegador bloqueó la ventana emergente de Google. Permite los popups para este sitio.'
+                : err?.message || 'No se pudo iniciar sesión con Google.'
+            );
+          },
+        });
+        tokenClient.requestAccessToken({ prompt: 'select_account' });
+      } catch (e: any) {
+        setGoogleLoading(false);
+        setErrorMsg(e?.message || 'No se pudo iniciar Google Identity Services.');
+      }
+      return;
+    }
+
+    const authUrl = getGoogleAuthStartUrl(window.location.origin, 'popup');
     const width = 500;
     const height = 620;
     const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - width) / 2));
@@ -700,15 +897,27 @@ export default function App() {
     );
 
     if (!popup) {
-      setErrorMsg(
-        'El navegador bloqueó la ventana emergente de Google. Permite las ventanas emergentes e inténtalo de nuevo.'
-      );
+      // Si el navegador bloquea popups, continuamos automáticamente con redirección completa
+      window.location.href = getGoogleAuthStartUrl(window.location.origin, 'redirect');
       return;
     }
 
+    let focusResetTimer: number | null = null;
+    let safetyTimer: number | null = null;
+    let finished = false;
+
     const cleanup = () => {
+      finished = true;
       window.removeEventListener('message', onMessage);
-      window.clearInterval(closedCheck);
+      window.removeEventListener('focus', onWindowFocus);
+      if (focusResetTimer !== null) {
+        window.clearTimeout(focusResetTimer);
+        focusResetTimer = null;
+      }
+      if (safetyTimer !== null) {
+        window.clearTimeout(safetyTimer);
+        safetyTimer = null;
+      }
     };
 
     const onMessage = async (event: MessageEvent) => {
@@ -718,29 +927,36 @@ export default function App() {
 
       if (payload.type === 'AMIGOLECTOR_GOOGLE_AUTH_SUCCESS' && payload.token) {
         cleanup();
-        try {
-          setLoading(true);
-          setToken(payload.token);
-          await loadAllData();
-          setScreen('Muro');
-        } catch (e: any) {
-          setErrorMsg(e.message || 'Error al cargar la sesión de Google');
-        } finally {
-          setLoading(false);
-        }
+        await completeGoogleTokenLogin(payload.token);
       } else if (payload.type === 'AMIGOLECTOR_GOOGLE_AUTH_ERROR') {
         cleanup();
+        setGoogleLoading(false);
         setErrorMsg(payload.error || 'No se pudo iniciar sesión con Google');
       }
     };
 
-    const closedCheck = window.setInterval(() => {
-      if (popup.closed) {
+    // Sin consultar popup.closed (bloqueado por COOP en accounts.google.com):
+    // si el usuario vuelve a la ventana principal sin completar el login, liberamos el estado de carga.
+    const onWindowFocus = () => {
+      if (finished) return;
+      if (focusResetTimer !== null) window.clearTimeout(focusResetTimer);
+      focusResetTimer = window.setTimeout(() => {
+        if (!finished) {
+          cleanup();
+          setGoogleLoading(false);
+        }
+      }, 1200);
+    };
+
+    safetyTimer = window.setTimeout(() => {
+      if (!finished) {
         cleanup();
+        setGoogleLoading(false);
       }
-    }, 500);
+    }, 3 * 60 * 1000);
 
     window.addEventListener('message', onMessage);
+    window.addEventListener('focus', onWindowFocus);
   };
 
   const handleConfirmLogout = () => {
@@ -1207,10 +1423,15 @@ export default function App() {
                   <TextInput
                     style={styles.authInput}
                     value={email}
-                    onChangeText={setEmail}
+                    onChangeText={(text) => {
+                      setEmail(text);
+                      if (errorMsg) setErrorMsg(null);
+                    }}
                     autoCapitalize="none"
+                    keyboardType="email-address"
                     placeholder="usuario@ejemplo.com"
                     placeholderTextColor={colors.placeholder}
+                    returnKeyType="next"
                   />
 
                   <Text style={styles.authFieldLabel}>Contraseña</Text>
@@ -1218,16 +1439,21 @@ export default function App() {
                     <TextInput
                       style={[styles.authInput, { flex: 1, borderWidth: 0 }]}
                       value={password}
-                      onChangeText={setPassword}
+                      onChangeText={(text) => {
+                        setPassword(text);
+                        if (errorMsg) setErrorMsg(null);
+                      }}
                       secureTextEntry={!showPassword}
                       placeholder="••••••••"
                       placeholderTextColor={colors.placeholder}
+                      returnKeyType="done"
+                      onSubmitEditing={handleLogin}
                     />
                     <TouchableOpacity
                       style={styles.eyeBtn}
                       onPress={() => setShowPassword(!showPassword)}
                     >
-                      <Icon name="eye-off" size={18} color={colors.muted} />
+                      <Icon name={showPassword ? 'eye' : 'eye-off'} size={18} color={colors.muted} />
                     </TouchableOpacity>
                   </View>
 
@@ -1245,7 +1471,7 @@ export default function App() {
                       >
                         {rememberMe ? <Icon name="check" size={12} color={colors.white} /> : null}
                       </View>
-                      <Text style={styles.rememberText}>Recordar mis datos</Text>
+                      <Text style={styles.rememberText}>Recordar correo</Text>
                     </TouchableOpacity>
 
                     <TouchableOpacity
@@ -1261,8 +1487,16 @@ export default function App() {
                     </TouchableOpacity>
                   </View>
 
-                  <TouchableOpacity style={styles.authPrimaryPillBtn} onPress={handleLogin}>
-                    <Text style={styles.authPrimaryPillText}>Iniciar Sesión</Text>
+                  <TouchableOpacity
+                    style={[styles.authPrimaryPillBtn, loading && { opacity: 0.7 }]}
+                    onPress={handleLogin}
+                    disabled={loading}
+                  >
+                    {loading ? (
+                      <ActivityIndicator color={colors.white} size="small" />
+                    ) : (
+                      <Text style={styles.authPrimaryPillText}>Iniciar Sesión</Text>
+                    )}
                   </TouchableOpacity>
 
                   <View style={styles.dividerRow}>
@@ -1271,9 +1505,19 @@ export default function App() {
                     <View style={styles.dividerLine} />
                   </View>
 
-                  <TouchableOpacity style={styles.googlePillBtn} onPress={handleGoogleLogin}>
-                    <Icon name="google" size={18} />
-                    <Text style={styles.googlePillText}>Continuar con Google</Text>
+                  <TouchableOpacity
+                    style={[styles.googlePillBtn, googleLoading && { opacity: 0.7 }]}
+                    onPress={handleGoogleLogin}
+                    disabled={googleLoading}
+                  >
+                    {googleLoading ? (
+                      <ActivityIndicator size="small" color={colors.ink} />
+                    ) : (
+                      <Icon name="google" size={18} />
+                    )}
+                    <Text style={styles.googlePillText}>
+                      {googleLoading ? 'Conectando con Google...' : 'Continuar con Google'}
+                    </Text>
                   </TouchableOpacity>
                 </View>
 
@@ -1361,7 +1605,7 @@ export default function App() {
                       style={styles.eyeBtn}
                       onPress={() => setShowPassword(!showPassword)}
                     >
-                      <Icon name="eye-off" size={18} color={colors.muted} />
+                      <Icon name={showPassword ? 'eye' : 'eye-off'} size={18} color={colors.muted} />
                     </TouchableOpacity>
                   </View>
 
@@ -1379,11 +1623,22 @@ export default function App() {
                   </View>
 
                   <TouchableOpacity
-                    style={[styles.googlePillBtn, { borderRadius: 12 }]}
+                    style={[
+                      styles.googlePillBtn,
+                      { borderRadius: 12 },
+                      googleLoading && { opacity: 0.7 },
+                    ]}
                     onPress={handleGoogleLogin}
+                    disabled={googleLoading}
                   >
-                    <Icon name="google" size={18} />
-                    <Text style={styles.googlePillText}>Continuar con Google</Text>
+                    {googleLoading ? (
+                      <ActivityIndicator size="small" color={colors.ink} />
+                    ) : (
+                      <Icon name="google" size={18} />
+                    )}
+                    <Text style={styles.googlePillText}>
+                      {googleLoading ? 'Conectando con Google...' : 'Continuar con Google'}
+                    </Text>
                   </TouchableOpacity>
                 </View>
 

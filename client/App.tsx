@@ -415,6 +415,7 @@ export default function App() {
       }
     } catch (e: any) {
       console.error(e);
+      throw e;
     }
   }, []);
 
@@ -1181,7 +1182,8 @@ export default function App() {
         <SafeAreaView style={styles.outerShell}>
           <StatusBar style="dark" />
           <View style={styles.mobileFrame}>
-            {/* 01_LOGIN */}
+            <View style={{ flex: 1, minHeight: 0 }}>
+              {/* 01_LOGIN */}
             {screen === 'Login' && (
               <ScrollView contentContainerStyle={styles.authScroll} showsVerticalScrollIndicator={false}>
                 <View style={styles.loginBookLogoWrap}>
@@ -3201,6 +3203,21 @@ export default function App() {
             )}
 
             {/* 04_PERFIL */}
+            {screen === 'Perfil' && !profile && (
+              <View style={[styles.centerBox, { flex: 1, padding: 24 }]}>
+                <ActivityIndicator size="large" color={colors.primary} />
+                <Text style={[styles.mutedText, { marginTop: 12 }]}>Cargando perfil...</Text>
+                <TouchableOpacity
+                  style={[styles.primaryBtn, { marginTop: 16, paddingHorizontal: 20 }]}
+                  onPress={() => {
+                    setToken(null);
+                    setScreen('Login');
+                  }}
+                >
+                  <Text style={styles.primaryBtnText}>Ir a Iniciar Sesión</Text>
+                </TouchableOpacity>
+              </View>
+            )}
             {screen === 'Perfil' && profile && (
               <>
                 <View style={styles.editorialTopWrap}>
@@ -3447,6 +3464,8 @@ export default function App() {
             )}
 
             {/* BARRA DE NAVEGACIÓN INFERIOR */}
+            </View>
+
             {showBottomTabs && (
               <View style={styles.bottomNav}>
                 {(

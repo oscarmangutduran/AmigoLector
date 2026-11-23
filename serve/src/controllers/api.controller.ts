@@ -333,13 +333,28 @@ function encodeOAuthState(origin: string): string {
   return Buffer.from(JSON.stringify({ origin }), 'utf8').toString('base64url');
 }
 
+function sanitizeClientOrigin(raw?: string): string {
+  if (!raw || typeof raw !== 'string') return '*';
+  const trimmed = raw.trim().replace(/\/+$/, '');
+  const allowedExtra = (process.env.FRONTEND_ORIGIN || '')
+    .split(',')
+    .map((s) => s.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+  if (
+    /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(trimmed) ||
+    /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(trimmed) ||
+    allowedExtra.includes(trimmed)
+  ) {
+    return trimmed;
+  }
+  return '*';
+}
+
 function decodeOAuthState(raw?: string): { origin: string } {
   if (!raw) return { origin: '*' };
   try {
     const parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
-    if (typeof parsed?.origin === 'string' && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(parsed.origin)) {
-      return { origin: parsed.origin };
-    }
+    return { origin: sanitizeClientOrigin(parsed?.origin) };
   } catch {
     // ignore malformed state
   }
@@ -374,7 +389,7 @@ function renderGooglePopupHtml(payload: Record<string, unknown>, targetOrigin: s
 
 export const googleAuthStart = async (req: Request, res: Response): Promise<void> => {
   const rawOrigin = typeof req.query.origin === 'string' ? req.query.origin : '';
-  const targetOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(rawOrigin) ? rawOrigin : '*';
+  const targetOrigin = sanitizeClientOrigin(rawOrigin);
 
   if (!isGoogleOAuthConfigured()) {
     res

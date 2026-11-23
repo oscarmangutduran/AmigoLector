@@ -1,6 +1,8 @@
 import { Platform } from 'react-native';
 
-export const API_ORIGIN = 'http://localhost:4000';
+export const API_ORIGIN = (
+  process.env.EXPO_PUBLIC_API_URL || 'http://localhost:4000'
+).replace(/\/+$/, '');
 const API_BASE = `${API_ORIGIN}/api`;
 
 export function getGoogleAuthStartUrl(origin: string): string {

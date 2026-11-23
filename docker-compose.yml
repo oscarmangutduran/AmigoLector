@@ -1,18 +1,6 @@
 version: '3.8'
 
 services:
-  db:
-    image: mysql:8.0
-    container_name: amigolector_db
-    restart: always
-    environment:
-      MYSQL_ROOT_PASSWORD: root
-      MYSQL_DATABASE: amigolector
-    ports:
-      - "3307:3306"
-    volumes:
-      - db_data:/var/lib/mysql
-
   backend:
     build:
       context: ./serve
@@ -24,9 +12,10 @@ services:
     env_file:
       - ./serve/.env
     environment:
-      - DATABASE_URL=mysql://root:root@db:3306/amigolector
-    depends_on:
-      - db
+      - DATABASE_URL=file:/app/prisma/dev.db
+    volumes:
+      - ./serve/data:/app/data
+      - sqlite_data:/app/prisma
 
   frontend:
     build:
@@ -40,4 +29,4 @@ services:
       - backend
 
 volumes:
-  db_data:
+  sqlite_data:

@@ -8,38 +8,56 @@ import { AuthRequest, createToken } from '../middlewares/auth.middleware';
 import { sendWelcomeEmail, sendPasswordResetEmail } from '../services/email.service';
 import {
   GoogleUserProfile,
+  OAuthMode,
   buildGoogleAuthUrl,
+  createSignedOAuthState,
   exchangeGoogleCodeForProfile,
   fetchGoogleProfileFromAccessToken,
+  getGoogleClientId,
+  getGoogleRedirectUri,
+  isGoogleClientIdConfigured,
   isGoogleOAuthConfigured,
+  sanitizeClientOrigin,
+  sanitizeMobileRedirect,
   verifyGoogleIdToken,
+  verifySignedOAuthState,
 } from '../services/googleAuth.service';
 
 let usersSeeded = false;
+let seedingPromise: Promise<void> | null = null;
 
 async function ensureUsersSeeded(): Promise<void> {
   if (usersSeeded) return;
-  const count = await prisma.user.count();
-  if (count === 0) {
-    for (const u of store.db.users) {
-      const hashed = await bcrypt.hash(u.passwordHash || '123456', 10);
-      await prisma.user.create({
-        data: {
-          email: u.email,
-          username: u.username,
-          passwordHash: hashed,
-          name: u.name,
-          lastName: u.lastName || null,
-          location: u.location || null,
-          bio: u.bio || null,
-          profilePhoto: u.profilePhoto || null,
-          readingChallengeGoal: u.readingChallengeGoal || 12,
-          favoriteGenres: JSON.stringify(u.favoriteGenres || []),
-        },
-      });
-    }
+  if (!seedingPromise) {
+    seedingPromise = (async () => {
+      const count = await prisma.user.count();
+      if (count === 0) {
+        for (const u of store.db.users) {
+          const hashed = await bcrypt.hash(u.passwordHash || '123456', 10);
+          await prisma.user.upsert({
+            where: { email: u.email.trim().toLowerCase() },
+            update: {},
+            create: {
+              email: u.email.trim().toLowerCase(),
+              username: u.username.trim().toLowerCase(),
+              passwordHash: hashed,
+              name: u.name,
+              lastName: u.lastName || null,
+              location: u.location || null,
+              bio: u.bio || null,
+              profilePhoto: u.profilePhoto || null,
+              readingChallengeGoal: u.readingChallengeGoal || 12,
+              favoriteGenres: JSON.stringify(u.favoriteGenres || []),
+            },
+          });
+        }
+      }
+      usersSeeded = true;
+    })().finally(() => {
+      seedingPromise = null;
+    });
   }
-  usersSeeded = true;
+  await seedingPromise;
 }
 
 function serializeDbUser(u: {
@@ -76,8 +94,8 @@ function serializeDbUser(u: {
 }
 
 const LoginSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(1),
+  email: z.string().trim().email('Introduce un correo electrónico válido'),
+  password: z.string().min(1, 'Introduce tu contraseña'),
 });
 
 const RegisterSchema = z.object({
@@ -329,10 +347,16 @@ async function findOrCreateGoogleUser(profile: GoogleUserProfile) {
   return { token, user: serializeDbUser(user) };
 }
 
-function encodeOAuthState(origin: string): string {
-  return Buffer.from(JSON.stringify({ origin }), 'utf8').toString('base64url');
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
+<<<<<<< HEAD
 function sanitizeClientOrigin(raw?: string): string {
   if (!raw || typeof raw !== 'string') return '*';
   const trimmed = raw.trim().replace(/\/+$/, '');
@@ -359,27 +383,47 @@ function decodeOAuthState(raw?: string): { origin: string } {
     // ignore malformed state
   }
   return { origin: '*' };
+=======
+function buildFragmentRedirectUrl(baseUrl: string, params: Record<string, string>): string {
+  const hash = new URLSearchParams(params).toString();
+  const cleanBase = baseUrl.split('#')[0];
+  return `${cleanBase}#${hash}`;
+>>>>>>> 9c03f3be683caa9c87fe9aa68759b50f7d212bef
 }
 
-function renderGooglePopupHtml(payload: Record<string, unknown>, targetOrigin: string, messageText: string): string {
+function renderGooglePopupHtml(
+  payload: Record<string, unknown>,
+  targetOrigin: string,
+  messageText: string,
+  fallbackRedirectUrl?: string
+): string {
   const safeJson = JSON.stringify(payload).replace(/</g, '\\u003c');
   const safeOrigin = JSON.stringify(targetOrigin);
+  const safeFallback = JSON.stringify(fallbackRedirectUrl || '');
+  const safeMsg = escapeHtml(messageText);
   return `<!DOCTYPE html>
 <html lang="es">
 <head><meta charset="utf-8" /><title>AmigoLector - Google</title></head>
 <body style="font-family: system-ui, sans-serif; background:#FDFBF7; color:#1E293B; display:flex; align-items:center; justify-content:center; height:100vh; margin:0;">
   <div style="text-align:center; padding:24px; max-width:360px;">
     <h2 style="margin:0 0 8px;">AmigoLector</h2>
-    <p style="margin:0 0 16px; color:#64748B;">${messageText}</p>
+    <p style="margin:0 0 16px; color:#64748B;">${safeMsg}</p>
     <button onclick="window.close()" style="background:#C85A32; color:#fff; border:none; padding:10px 18px; border-radius:999px; cursor:pointer; font-weight:600;">Cerrar ventana</button>
   </div>
   <script>
     (function() {
       var data = ${safeJson};
       var targetOrigin = ${safeOrigin};
-      if (window.opener && !window.opener.closed) {
-        window.opener.postMessage(data, targetOrigin);
-        setTimeout(function() { window.close(); }, 150);
+      var fallbackUrl = ${safeFallback};
+      try {
+        if (window.opener) {
+          window.opener.postMessage(data, targetOrigin);
+          setTimeout(function() { window.close(); }, 150);
+          return;
+        }
+      } catch (e) {}
+      if (fallbackUrl) {
+        window.location.replace(fallbackUrl);
       }
     })();
   </script>
@@ -387,34 +431,132 @@ function renderGooglePopupHtml(payload: Record<string, unknown>, targetOrigin: s
 </html>`;
 }
 
+<<<<<<< HEAD
 export const googleAuthStart = async (req: Request, res: Response): Promise<void> => {
   const rawOrigin = typeof req.query.origin === 'string' ? req.query.origin : '';
   const targetOrigin = sanitizeClientOrigin(rawOrigin);
 
   if (!isGoogleOAuthConfigured()) {
+=======
+function sendGoogleAuthResult(
+  res: Response,
+  opts: {
+    mode: OAuthMode;
+    origin: string;
+    mobileRedirect?: string;
+    status: number;
+    token?: string;
+    user?: ReturnType<typeof serializeDbUser>;
+    error?: string;
+  }
+): void {
+  const webLoginUrl = `${opts.origin}/login`;
+  if (opts.token) {
+    const fragmentParams = { google_token: opts.token };
+    if (opts.mode === 'mobile') {
+      res.redirect(buildFragmentRedirectUrl(sanitizeMobileRedirect(opts.mobileRedirect), fragmentParams));
+      return;
+    }
+    const fallbackUrl = buildFragmentRedirectUrl(webLoginUrl, fragmentParams);
+    if (opts.mode === 'redirect') {
+      res.redirect(fallbackUrl);
+      return;
+    }
+>>>>>>> 9c03f3be683caa9c87fe9aa68759b50f7d212bef
     res
-      .status(503)
+      .status(opts.status)
       .type('html')
       .send(
         renderGooglePopupHtml(
-          {
-            type: 'AMIGOLECTOR_GOOGLE_AUTH_ERROR',
-            error:
-              'Google OAuth no está configurado en el servidor. Añade GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en serve/.env.',
-          },
-          targetOrigin,
-          'Falta configurar GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en serve/.env.'
+          { type: 'AMIGOLECTOR_GOOGLE_AUTH_SUCCESS', token: opts.token, user: opts.user },
+          opts.origin,
+          'Sesión iniciada con Google. Redirigiendo...',
+          fallbackUrl
         )
       );
     return;
   }
 
-  const state = encodeOAuthState(targetOrigin);
+  const errorMsg = opts.error || 'No se pudo iniciar sesión con Google.';
+  const fragmentParams = { google_error: errorMsg };
+  if (opts.mode === 'mobile') {
+    res.redirect(buildFragmentRedirectUrl(sanitizeMobileRedirect(opts.mobileRedirect), fragmentParams));
+    return;
+  }
+  const fallbackUrl = buildFragmentRedirectUrl(webLoginUrl, fragmentParams);
+  if (opts.mode === 'redirect') {
+    res.redirect(fallbackUrl);
+    return;
+  }
+  res
+    .status(opts.status)
+    .type('html')
+    .send(
+      renderGooglePopupHtml(
+        { type: 'AMIGOLECTOR_GOOGLE_AUTH_ERROR', error: errorMsg },
+        opts.origin,
+        errorMsg,
+        fallbackUrl
+      )
+    );
+}
+
+export const googleAuthStatus = (_req: Request, res: Response): void => {
+  const clientId = getGoogleClientId();
+  res.json({
+    success: true,
+    data: {
+      configured: isGoogleClientIdConfigured(),
+      codeFlowConfigured: isGoogleOAuthConfigured(),
+      clientId: clientId || null,
+      redirectUri: getGoogleRedirectUri(),
+    },
+  });
+};
+
+export const googleAuthStart = async (req: Request, res: Response): Promise<void> => {
+  const rawMode = typeof req.query.mode === 'string' ? req.query.mode : 'popup';
+  const mode: OAuthMode = rawMode === 'redirect' || rawMode === 'mobile' ? rawMode : 'popup';
+  const origin = sanitizeClientOrigin(typeof req.query.origin === 'string' ? req.query.origin : undefined);
+  const mobileRedirect =
+    mode === 'mobile'
+      ? sanitizeMobileRedirect(typeof req.query.redirect === 'string' ? req.query.redirect : undefined)
+      : undefined;
+
+  if (!isGoogleOAuthConfigured()) {
+    sendGoogleAuthResult(res, {
+      mode,
+      origin,
+      mobileRedirect,
+      status: 503,
+      error:
+        'Google OAuth no está configurado en el servidor. Añade GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en serve/.env.',
+    });
+    return;
+  }
+
+  const state = createSignedOAuthState({ origin, mode, mobileRedirect });
   res.redirect(buildGoogleAuthUrl(state));
 };
 
 export const googleAuthCallback = async (req: Request, res: Response): Promise<void> => {
-  const { origin } = decodeOAuthState(typeof req.query.state === 'string' ? req.query.state : undefined);
+  const stateRaw = typeof req.query.state === 'string' ? req.query.state : undefined;
+  const verifiedState = verifySignedOAuthState(stateRaw);
+  const origin = verifiedState?.origin || sanitizeClientOrigin();
+  const mode: OAuthMode = verifiedState?.mode || 'popup';
+  const mobileRedirect = verifiedState?.mobileRedirect;
+
+  if (!verifiedState) {
+    sendGoogleAuthResult(res, {
+      mode,
+      origin,
+      mobileRedirect,
+      status: 400,
+      error: 'La sesión de autenticación con Google expiró o no es válida. Inténtalo de nuevo.',
+    });
+    return;
+  }
+
   const oauthError = typeof req.query.error === 'string' ? req.query.error : '';
   const code = typeof req.query.code === 'string' ? req.query.code : '';
 
@@ -423,44 +565,17 @@ export const googleAuthCallback = async (req: Request, res: Response): Promise<v
       oauthError === 'access_denied'
         ? 'Inicio de sesión con Google cancelado por el usuario.'
         : 'No se recibió autorización de Google.';
-    res
-      .status(400)
-      .type('html')
-      .send(
-        renderGooglePopupHtml(
-          { type: 'AMIGOLECTOR_GOOGLE_AUTH_ERROR', error: msg },
-          origin,
-          msg
-        )
-      );
+    sendGoogleAuthResult(res, { mode, origin, mobileRedirect, status: 400, error: msg });
     return;
   }
 
   try {
     const googleProfile = await exchangeGoogleCodeForProfile(code);
     const { token, user } = await findOrCreateGoogleUser(googleProfile);
-    res
-      .status(200)
-      .type('html')
-      .send(
-        renderGooglePopupHtml(
-          { type: 'AMIGOLECTOR_GOOGLE_AUTH_SUCCESS', token, user },
-          origin,
-          'Sesión iniciada con Google. Redirigiendo...'
-        )
-      );
+    sendGoogleAuthResult(res, { mode, origin, mobileRedirect, status: 200, token, user });
   } catch (err: any) {
     const msg = err?.message || 'Error al autenticar con Google';
-    res
-      .status(400)
-      .type('html')
-      .send(
-        renderGooglePopupHtml(
-          { type: 'AMIGOLECTOR_GOOGLE_AUTH_ERROR', error: msg },
-          origin,
-          msg
-        )
-      );
+    sendGoogleAuthResult(res, { mode, origin, mobileRedirect, status: 400, error: msg });
   }
 };
 
@@ -469,7 +584,7 @@ export const googleAuthToken = async (req: Request, res: Response, next: NextFun
     const { idToken, accessToken } = GoogleTokenSchema.parse(req.body);
     const googleProfile = idToken
       ? await verifyGoogleIdToken(idToken)
-      : await fetchGoogleProfileFromAccessToken(accessToken!);
+      : await fetchGoogleProfileFromAccessToken(accessToken!, true);
     const { token, user } = await findOrCreateGoogleUser(googleProfile);
     res.json({ success: true, data: { token, user } });
   } catch (err) {

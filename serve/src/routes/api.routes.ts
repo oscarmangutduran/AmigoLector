@@ -5,6 +5,7 @@ import {
   register,
   forgotPassword,
   resetPassword,
+  googleAuthStatus,
   googleAuthStart,
   googleAuthCallback,
   googleAuthToken,
@@ -35,6 +36,7 @@ router.post('/auth/login', login);
 router.post('/auth/register', register);
 router.post('/auth/forgot-password', forgotPassword);
 router.post('/auth/reset-password', resetPassword);
+router.get('/auth/google/status', googleAuthStatus);
 router.get('/auth/google/start', googleAuthStart);
 router.get('/auth/google/callback', googleAuthCallback);
 router.post('/auth/google', googleAuthToken);

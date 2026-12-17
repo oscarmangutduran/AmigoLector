@@ -674,9 +674,11 @@ export default function App() {
     if (!profile) return;
     const timer = setInterval(async () => {
       try {
-        const [unreadData, friendsData] = await Promise.all([
+        const [unreadData, friendsData, feedData, roomsData] = await Promise.all([
           api.getChatUnread(),
           api.getFriends(),
+          api.getFeed(),
+          api.getRooms(),
         ]);
         setUnreadChatsCount(unreadData.unreadChatsCount || 0);
         setUnreadByFriend(unreadData.unreadByFriend || {});
@@ -684,6 +686,8 @@ export default function App() {
         setFriends(friendsData.friends || []);
         setPendingRequests(friendsData.pendingRequests || []);
         setDiscoverUsers(friendsData.discover || []);
+        setFeed(feedData || []);
+        setRooms(roomsData || []);
       } catch (e) {
         if (isAuthError(e)) {
           setToken(null);
@@ -694,6 +698,20 @@ export default function App() {
     }, 8000);
     return () => clearInterval(timer);
   }, [profile]);
+
+  useEffect(() => {
+    if (!profile || screen !== 'Muro') return;
+    let active = true;
+    api
+      .getFeed()
+      .then((feedData) => {
+        if (active) setFeed(feedData || []);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [screen, profile]);
 
   const handleLogin = async () => {
     const cleanEmail = email.trim().toLowerCase();
@@ -1344,11 +1362,14 @@ export default function App() {
   const handleRemoveFriend = async (friendId: number) => {
     const removed = friends.find((f) => f.id === friendId);
     setFriends((prev) => prev.filter((f) => f.id !== friendId));
+    setFeed((prev) => prev.filter((p) => p.userId !== friendId));
     if (removed) {
       setDiscoverUsers((prev) => [removed, ...prev]);
     }
     try {
       await api.removeFriend(friendId);
+      const updatedFeed = await api.getFeed();
+      setFeed(updatedFeed || []);
     } catch {
       // Eliminado en estado local
     }
@@ -1918,7 +1939,7 @@ export default function App() {
                                 >
                                   <Text style={styles.bookStateBadgeText}>
                                     {post.type === 'BOOK_READING'
-                                      ? `📖 Leyendo • ${post.progress || 65}%`
+                                      ? `📖 Leyendo • ${post.progress ?? 0}%`
                                       : post.type === 'BOOK_FAVORITE'
                                         ? '★ Favorito'
                                         : '✓ Leído'}
@@ -1933,7 +1954,7 @@ export default function App() {
                                   <View
                                     style={[
                                       styles.progressFill,
-                                      { width: `${post.progress || 65}%` },
+                                      { width: `${post.progress ?? 0}%` },
                                     ]}
                                   />
                                 </View>
@@ -2527,6 +2548,12 @@ export default function App() {
                                   setPendingRequests((prev) => prev.filter((r) => r.id !== req.id));
                                   try {
                                     await api.respondFriendRequest(req.id, true);
+                                    const [updatedFeed, updatedRooms] = await Promise.all([
+                                      api.getFeed(),
+                                      api.getRooms(),
+                                    ]);
+                                    setFeed(updatedFeed || []);
+                                    setRooms(updatedRooms || []);
                                   } catch {
                                     // ignore
                                   }

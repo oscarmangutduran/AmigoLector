@@ -4,6 +4,7 @@ import { z } from 'zod';
 import bcrypt from 'bcryptjs';
 import prisma from '../models/prisma';
 import { store } from '../models/store';
+import { ActivityPost, ActivityType, Book, ReadingRoom } from '../types/models';
 import { AuthRequest, createToken } from '../middlewares/auth.middleware';
 import { sendWelcomeEmail, sendPasswordResetEmail } from '../services/email.service';
 import {
@@ -632,31 +633,191 @@ export const updateProfile = async (req: AuthRequest, res: Response, next: NextF
   }
 };
 
-export const getFeed = (req: AuthRequest, res: Response): void => {
-  const userId = req.userId!;
-  const accepted = store.db.friendRequests.filter(
-    (fr) => fr.status === 'ACCEPTED' && (fr.fromUserId === userId || fr.toUserId === userId)
-  );
-  const friendIds = accepted.map((fr) => (fr.fromUserId === userId ? fr.toUserId : fr.fromUserId));
+function buildRoomSummary(room: ReadingRoom) {
+  return {
+    id: room.id,
+    name: room.name,
+    chapterProgress: room.chapterProgress,
+    isPrivate: room.isPrivate,
+    memberCount: room.memberIds.length,
+    book: { ...room.book },
+  };
+}
 
-  const enriched = store.db.activities
-    .filter((act) => friendIds.includes(act.userId))
-    .slice()
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-    .map((act) => {
-      const author = store.db.users.find((u) => u.id === act.userId) || store.db.users[0];
-      return {
-        ...act,
-        user: {
-          id: author.id,
-          name: `${author.name} ${author.lastName || ''}`.trim(),
-          username: author.username,
-          profilePhoto: author.profilePhoto,
-        },
-      };
+function recordActivity(input: {
+  userId: number;
+  type: ActivityType;
+  content: string;
+  imageUrl?: string | null;
+  book?: Book;
+  room?: ReadingRoom;
+  progress?: number;
+  rating?: number;
+}): ActivityPost {
+  const newActivity: ActivityPost = {
+    id: Math.max(0, ...store.db.activities.map((a) => a.id)) + 1,
+    userId: input.userId,
+    type: input.type,
+    content: input.content,
+    imageUrl: input.imageUrl ?? null,
+    ...(input.book && { book: { ...input.book } }),
+    ...(input.room && { room: buildRoomSummary(input.room) }),
+    ...(input.progress !== undefined && { progress: input.progress }),
+    ...(input.rating !== undefined && { rating: input.rating }),
+    likes: 0,
+    createdAt: new Date().toISOString(),
+  };
+  store.db.activities.unshift(newActivity);
+  return newActivity;
+}
+
+export const getFeed = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const userId = req.userId!;
+    const accepted = store.db.friendRequests.filter(
+      (fr) => fr.status === 'ACCEPTED' && (fr.fromUserId === userId || fr.toUserId === userId)
+    );
+    const friendIds = Array.from(
+      new Set(accepted.map((fr) => (fr.fromUserId === userId ? fr.toUserId : fr.fromUserId)))
+    );
+
+    if (friendIds.length === 0) {
+      res.json({ success: true, data: [] });
+      return;
+    }
+
+    const dbUsers = await prisma.user.findMany({
+      where: { id: { in: friendIds } },
     });
+    const userMap = new Map<
+      number,
+      { id: number; name: string; username: string; profilePhoto?: string }
+    >();
 
-  res.json({ success: true, data: enriched });
+    for (const u of dbUsers) {
+      userMap.set(u.id, {
+        id: u.id,
+        name: `${u.name} ${u.lastName || ''}`.trim(),
+        username: u.username,
+        profilePhoto: u.profilePhoto || undefined,
+      });
+    }
+    for (const u of store.db.users) {
+      if (friendIds.includes(u.id) && !userMap.has(u.id)) {
+        userMap.set(u.id, {
+          id: u.id,
+          name: `${u.name} ${u.lastName || ''}`.trim(),
+          username: u.username,
+          profilePhoto: u.profilePhoto || undefined,
+        });
+      }
+    }
+
+    const roomsById = new Map<number, ReadingRoom>(store.db.rooms.map((r) => [r.id, r]));
+
+    // 1. Actividades explícitas registradas por amigos agregados
+    const explicitActivities: ActivityPost[] = [];
+    const seenBookKeys = new Set<string>();
+    const seenRoomKeys = new Set<string>();
+
+    for (const act of store.db.activities) {
+      if (!friendIds.includes(act.userId)) continue;
+      if (act.type === 'ROOM_JOINED' && act.room) {
+        const liveRoom = roomsById.get(act.room.id);
+        if (!liveRoom) continue; // omitir salas eliminadas
+        seenRoomKeys.add(`${act.userId}:${liveRoom.id}`);
+        explicitActivities.push({
+          ...act,
+          room: buildRoomSummary(liveRoom),
+        });
+        continue;
+      }
+      if (act.book) {
+        seenBookKeys.add(`${act.userId}:${act.book.id}`);
+      }
+      explicitActivities.push(act);
+    }
+
+    // 2. Actividad derivada de libros ya existentes en la biblioteca de los amigos
+    const derivedActivities: ActivityPost[] = [];
+    for (const ub of store.db.userBooks) {
+      if (!friendIds.includes(ub.userId)) continue;
+      if (ub.status === 'ABANDONED') continue;
+      const key = `${ub.userId}:${ub.book.id}`;
+      if (seenBookKeys.has(key)) continue;
+      seenBookKeys.add(key);
+
+      const type: ActivityType =
+        ub.status === 'COMPLETED'
+          ? 'BOOK_COMPLETED'
+          : ub.status === 'READING'
+            ? 'BOOK_READING'
+            : 'BOOK_FAVORITE';
+      const content =
+        ub.status === 'COMPLETED'
+          ? `Ha terminado de leer "${ub.book.title}" de ${ub.book.author}.`
+          : ub.status === 'READING'
+            ? `Está leyendo "${ub.book.title}" de ${ub.book.author}.`
+            : `Quiere leer "${ub.book.title}" de ${ub.book.author}.`;
+
+      derivedActivities.push({
+        id: 1000000 + ub.id,
+        userId: ub.userId,
+        type,
+        content,
+        book: { ...ub.book },
+        progress: ub.progress,
+        rating: ub.rating || (ub.status === 'COMPLETED' ? 5 : undefined),
+        likes: 0,
+        createdAt: new Date(Date.now() - (1000 + ub.id) * 60 * 1000).toISOString(),
+      });
+    }
+
+    // 3. Actividad derivada de salas de lectura creadas o en las que participan los amigos
+    for (const room of store.db.rooms) {
+      const friendParticipants = Array.from(
+        new Set([room.creatorId, ...room.memberIds])
+      ).filter((uid) => friendIds.includes(uid));
+
+      for (const fid of friendParticipants) {
+        const key = `${fid}:${room.id}`;
+        if (seenRoomKeys.has(key)) continue;
+        seenRoomKeys.add(key);
+
+        const isCreator = room.creatorId === fid;
+        derivedActivities.push({
+          id: 2000000 + room.id * 1000 + fid,
+          userId: fid,
+          type: 'ROOM_JOINED',
+          content: isCreator
+            ? `Creó la sala de lectura "${room.name}" sobre "${room.book.title}".`
+            : `Participa en la sala de lectura "${room.name}".`,
+          room: buildRoomSummary(room),
+          likes: 0,
+          createdAt: new Date(Date.now() - (2000 + room.id) * 60 * 1000).toISOString(),
+        });
+      }
+    }
+
+    const enriched = [...explicitActivities, ...derivedActivities]
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .map((act) => {
+        const author = userMap.get(act.userId) || {
+          id: act.userId,
+          name: 'Lector',
+          username: `lector_${act.userId}`,
+          profilePhoto: undefined,
+        };
+        return {
+          ...act,
+          user: author,
+        };
+      });
+
+    res.json({ success: true, data: enriched });
+  } catch (err) {
+    next(err);
+  }
 };
 
 export const createPost = (req: AuthRequest, res: Response, next: NextFunction): void => {
@@ -721,6 +882,26 @@ export const addBook = (req: AuthRequest, res: Response, next: NextFunction): vo
       book,
     };
     store.db.userBooks.unshift(newUserBook);
+    if (status !== 'ABANDONED') {
+      recordActivity({
+        userId,
+        type:
+          status === 'COMPLETED'
+            ? 'BOOK_COMPLETED'
+            : status === 'READING'
+              ? 'BOOK_READING'
+              : 'BOOK_FAVORITE',
+        content:
+          status === 'COMPLETED'
+            ? `Ha terminado de leer "${book.title}" de ${book.author}.`
+            : status === 'READING'
+              ? `Ha empezado a leer "${book.title}" de ${book.author}.`
+              : `Añadió "${book.title}" a su lista de lectura.`,
+        book,
+        progress: newUserBook.progress,
+        rating: newUserBook.rating || undefined,
+      });
+    }
     store.save();
     res.status(201).json({ success: true, data: newUserBook });
   } catch (err) {
@@ -738,12 +919,56 @@ export const updateUserBook = (req: AuthRequest, res: Response, next: NextFuncti
       res.status(404).json({ success: false, error: 'Libro no encontrado' });
       return;
     }
+    const prevStatus = ub.status;
+    const prevProgress = ub.progress;
+    const prevRating = ub.rating;
+
     if (payload.status !== undefined) {
       ub.status = payload.status;
       if (payload.status === 'COMPLETED') ub.progress = 100;
     }
     if (payload.progress !== undefined) ub.progress = payload.progress;
     if (payload.rating !== undefined) ub.rating = payload.rating;
+
+    if (ub.status === 'COMPLETED' && prevStatus !== 'COMPLETED') {
+      recordActivity({
+        userId,
+        type: 'BOOK_COMPLETED',
+        content: `Ha terminado de leer "${ub.book.title}" de ${ub.book.author}.`,
+        book: ub.book,
+        progress: 100,
+        rating: ub.rating || 5,
+      });
+    } else if (payload.rating === 5 && prevRating !== 5) {
+      recordActivity({
+        userId,
+        type: 'BOOK_FAVORITE',
+        content: `Marcó "${ub.book.title}" con 5 estrellas.`,
+        book: ub.book,
+        rating: 5,
+      });
+    } else if (
+      ub.status === 'READING' &&
+      (prevStatus !== 'READING' || ub.progress !== prevProgress)
+    ) {
+      const existingReading = store.db.activities.find(
+        (a) => a.userId === userId && a.type === 'BOOK_READING' && a.book?.id === ub.book.id
+      );
+      if (existingReading) {
+        existingReading.progress = ub.progress;
+        existingReading.content = `Lleva un ${ub.progress}% de "${ub.book.title}".`;
+        existingReading.createdAt = new Date().toISOString();
+      } else {
+        recordActivity({
+          userId,
+          type: 'BOOK_READING',
+          content: `Está leyendo "${ub.book.title}" (${ub.progress}%).`,
+          book: ub.book,
+          progress: ub.progress,
+        });
+      }
+    }
+
     store.save();
     res.json({ success: true, data: ub });
   } catch (err) {
@@ -903,6 +1128,12 @@ export const createRoom = (req: AuthRequest, res: Response, next: NextFunction):
       messages: [],
     };
     store.db.rooms.unshift(newRoom);
+    recordActivity({
+      userId,
+      type: 'ROOM_JOINED',
+      content: `Creó la sala de lectura "${newRoom.name}" sobre "${book.title}".`,
+      room: newRoom,
+    });
     store.save();
     res.status(201).json({ success: true, data: newRoom });
   } catch (err) {
@@ -941,6 +1172,12 @@ export const updateRoom = (req: AuthRequest, res: Response, next: NextFunction):
       if (payload.bookAuthor !== undefined) storedBook.author = payload.bookAuthor;
     }
 
+    for (const act of store.db.activities) {
+      if (act.type === 'ROOM_JOINED' && act.room?.id === room.id) {
+        act.room = buildRoomSummary(room);
+      }
+    }
+
     store.save();
     res.json({ success: true, data: room });
   } catch (err) {
@@ -965,6 +1202,9 @@ export const deleteRoom = (req: AuthRequest, res: Response): void => {
     return;
   }
   store.db.rooms.splice(idx, 1);
+  store.db.activities = store.db.activities.filter(
+    (act) => !(act.type === 'ROOM_JOINED' && act.room?.id === roomId)
+  );
   store.save();
   res.json({ success: true, data: { deletedRoomId: roomId } });
 };
@@ -984,8 +1224,15 @@ export const postRoomMessage = async (req: AuthRequest, res: Response, next: Nex
       res.status(404).json({ success: false, error: 'Usuario no encontrado' });
       return;
     }
-    if (!room.memberIds.includes(userId)) {
+    const wasMember = room.memberIds.includes(userId);
+    if (!wasMember) {
       room.memberIds.push(userId);
+      recordActivity({
+        userId,
+        type: 'ROOM_JOINED',
+        content: `Se unió a la sala de lectura "${room.name}".`,
+        room,
+      });
     }
     const msg = {
       id: Date.now(),
@@ -1097,6 +1344,15 @@ export const sendChatMessage = (req: AuthRequest, res: Response): void => {
     createdAt: new Date().toISOString(),
   };
   store.db.directMessages.push(newMsg);
+  if (book) {
+    recordActivity({
+      userId,
+      type: 'BOOK_RECOMMENDATION',
+      content: `Recomendó leer "${book.title}" de ${book.author}.`,
+      book,
+      rating: 5,
+    });
+  }
   store.save();
   res.status(201).json({ success: true, data: newMsg });
 };

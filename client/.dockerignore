@@ -1,0 +1,10 @@
+node_modules
+dist
+web-build
+.expo
+.env
+.env.*
+!.env.example
+.git
+.claude
+npm-debug.log*

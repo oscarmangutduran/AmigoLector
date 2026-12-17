@@ -82,6 +82,36 @@ npm.cmd run build --prefix serve
 
 ---
 
+## Levantar con Docker
+
+Si tienes **Docker Desktop** instalado, puedes construir y levantar backend + frontend con un solo comando desde la raíz del repositorio:
+
+```powershell
+docker compose up --build
+```
+
+- **Frontend (Nginx + Expo Web):** `http://localhost:8081`
+- **Backend (Express + Prisma SQLite):** `http://localhost:4000` (healthcheck en `/health`)
+- **Persistencia:** `serve/data` se monta en el contenedor y la base de datos SQLite se guarda en el volumen Docker `sqlite_data`.
+
+Otros comandos útiles de Docker:
+
+```powershell
+# Levantar en segundo plano
+docker compose up -d --build
+
+# Ver logs en tiempo real
+docker compose logs -f
+
+# Detener contenedores (mantiene los datos)
+docker compose down
+
+# Construir apuntando a una API distinta (producción)
+$env:EXPO_PUBLIC_API_URL="https://api.tudominio.com"; docker compose up -d --build
+```
+
+---
+
 ## Despliegue a producción
 
 1. En `client/.env`, define `EXPO_PUBLIC_API_URL=https://tu-backend.com` (puedes tomar `client/.env.example` como plantilla) y genera los estáticos web:

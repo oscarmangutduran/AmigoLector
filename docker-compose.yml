@@ -1,32 +1,48 @@
-version: '3.8'
-
 services:
   backend:
     build:
       context: ./serve
       dockerfile: Dockerfile
     container_name: amigolector_backend
-    restart: always
+    restart: unless-stopped
     ports:
       - "4000:4000"
     env_file:
-      - ./serve/.env
+      - path: ./serve/.env
+        required: false
     environment:
-      - DATABASE_URL=file:/app/prisma/dev.db
+      PORT: "4000"
+      DATABASE_URL: "file:/app/prisma-data/dev.db"
+      FRONTEND_ORIGIN: "${FRONTEND_ORIGIN:-http://localhost:8081}"
     volumes:
       - ./serve/data:/app/data
-      - sqlite_data:/app/prisma
+      - sqlite_data:/app/prisma-data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
   frontend:
     build:
       context: ./client
       dockerfile: Dockerfile
+      args:
+        EXPO_PUBLIC_API_URL: "${EXPO_PUBLIC_API_URL:-http://localhost:4000}"
     container_name: amigolector_frontend
-    restart: always
+    restart: unless-stopped
     ports:
       - "8081:80"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
 volumes:
   sqlite_data:

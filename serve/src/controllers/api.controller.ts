@@ -145,6 +145,15 @@ const CreateRoomSchema = z.object({
   isPrivate: z.boolean().optional().default(false),
 });
 
+const UpdateRoomSchema = z.object({
+  name: z.string().trim().min(1, 'El nombre de la sala es obligatorio').optional(),
+  description: z.string().trim().optional(),
+  bookTitle: z.string().trim().min(1, 'El título del libro es obligatorio').optional(),
+  bookAuthor: z.string().trim().min(1).optional(),
+  chapterProgress: z.string().trim().min(1).optional(),
+  isPrivate: z.boolean().optional(),
+});
+
 export const login = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     await ensureUsersSeeded();
@@ -899,6 +908,65 @@ export const createRoom = (req: AuthRequest, res: Response, next: NextFunction):
   } catch (err) {
     next(err);
   }
+};
+
+export const updateRoom = (req: AuthRequest, res: Response, next: NextFunction): void => {
+  try {
+    const userId = req.userId!;
+    const roomId = Number(req.params.roomId);
+    if (!Number.isInteger(roomId) || roomId <= 0) {
+      res.status(400).json({ success: false, error: 'ID de sala inválido' });
+      return;
+    }
+    const room = store.db.rooms.find((r) => r.id === roomId);
+    if (!room) {
+      res.status(404).json({ success: false, error: 'Sala no encontrada' });
+      return;
+    }
+    if (room.creatorId !== userId) {
+      res.status(403).json({ success: false, error: 'Solo el creador puede editar esta sala' });
+      return;
+    }
+    const payload = UpdateRoomSchema.parse(req.body);
+    if (payload.name !== undefined) room.name = payload.name;
+    if (payload.description !== undefined) room.description = payload.description;
+    if (payload.chapterProgress !== undefined) room.chapterProgress = payload.chapterProgress;
+    if (payload.isPrivate !== undefined) room.isPrivate = payload.isPrivate;
+    if (payload.bookTitle !== undefined) room.book.title = payload.bookTitle;
+    if (payload.bookAuthor !== undefined) room.book.author = payload.bookAuthor;
+
+    const storedBook = store.db.books.find((b) => b.id === room.book.id);
+    if (storedBook) {
+      if (payload.bookTitle !== undefined) storedBook.title = payload.bookTitle;
+      if (payload.bookAuthor !== undefined) storedBook.author = payload.bookAuthor;
+    }
+
+    store.save();
+    res.json({ success: true, data: room });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const deleteRoom = (req: AuthRequest, res: Response): void => {
+  const userId = req.userId!;
+  const roomId = Number(req.params.roomId);
+  if (!Number.isInteger(roomId) || roomId <= 0) {
+    res.status(400).json({ success: false, error: 'ID de sala inválido' });
+    return;
+  }
+  const idx = store.db.rooms.findIndex((r) => r.id === roomId);
+  if (idx === -1) {
+    res.status(404).json({ success: false, error: 'Sala no encontrada' });
+    return;
+  }
+  if (store.db.rooms[idx].creatorId !== userId) {
+    res.status(403).json({ success: false, error: 'Solo el creador puede eliminar esta sala' });
+    return;
+  }
+  store.db.rooms.splice(idx, 1);
+  store.save();
+  res.json({ success: true, data: { deletedRoomId: roomId } });
 };
 
 export const postRoomMessage = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {

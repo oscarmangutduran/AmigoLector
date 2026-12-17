@@ -1,6 +1,8 @@
 import { Platform } from 'react-native';
 
-export const API_ORIGIN = 'http://localhost:4000';
+export const API_ORIGIN = (
+  process.env.EXPO_PUBLIC_API_URL || 'http://localhost:4000'
+).replace(/\/+$/, '');
 const API_BASE = `${API_ORIGIN}/api`;
 
 export function getGoogleAuthStartUrl(
@@ -145,6 +147,19 @@ export const api = {
   getRooms: () => request<any[]>('/rooms'),
   createRoom: (data: any) =>
     request<any>('/rooms', { method: 'POST', body: JSON.stringify(data) }),
+  updateRoom: (
+    roomId: number,
+    data: {
+      name?: string;
+      description?: string;
+      bookTitle?: string;
+      bookAuthor?: string;
+      chapterProgress?: string;
+      isPrivate?: boolean;
+    }
+  ) => request<any>(`/rooms/${roomId}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteRoom: (roomId: number) =>
+    request<{ deletedRoomId: number }>(`/rooms/${roomId}`, { method: 'DELETE' }),
   postRoomMessage: (roomId: number, content: string) =>
     request<any>(`/rooms/${roomId}/messages`, {
       method: 'POST',

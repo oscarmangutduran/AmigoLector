@@ -69,8 +69,9 @@ npm.cmd run dev
 ## Comandos útiles
 
 ```powershell
-# Comprobar tipos en el backend
+# Verificación de tipos
 npm.cmd run typecheck --prefix serve
+npx.cmd tsc --noEmit -p client/tsconfig.json
 
 # Compilar el backend
 npm.cmd run build --prefix serve
@@ -78,3 +79,20 @@ npm.cmd run build --prefix serve
 # Usuario de prueba inicial (seed automático en SQLite)
 # Correo: lector@amigolector.com | Contraseña: 123456
 ```
+
+---
+
+## Despliegue a producción
+
+1. En `client/.env`, define `EXPO_PUBLIC_API_URL=https://tu-backend.com` (puedes tomar `client/.env.example` como plantilla) y genera los estáticos web:
+   ```bash
+   cd client
+   npm run build:web
+   ```
+2. En `serve/.env`, actualiza `GOOGLE_REDIRECT_URI=https://tu-backend.com/api/auth/google/callback` y `FRONTEND_ORIGIN=https://tu-frontend.com`, y añade esa URI de redirección en Google Cloud Console (pasando la app a **Producción** en Google Auth Platform si quieres acceso público).
+3. Compila y arranca el backend con almacenamiento persistente (`serve/prisma/dev.db` y `serve/data/db.json`):
+   ```bash
+   cd serve
+   npm run build
+   npm start
+   ```

@@ -23,6 +23,8 @@ import {
   removeFriend,
   getRooms,
   createRoom,
+  updateRoom,
+  deleteRoom,
   postRoomMessage,
   getUnreadChatsSummary,
   getChatMessages,
@@ -64,6 +66,8 @@ router.delete('/friends/:friendId', authenticate, removeFriend);
 // Salas de Lectura
 router.get('/rooms', authenticate, getRooms);
 router.post('/rooms', authenticate, createRoom);
+router.put('/rooms/:roomId', authenticate, updateRoom);
+router.delete('/rooms/:roomId', authenticate, deleteRoom);
 router.post('/rooms/:roomId/messages', authenticate, postRoomMessage);
 
 // Chat e invitaciones internas

@@ -31,15 +31,23 @@ function getStateSecret(): string {
 }
 
 export function sanitizeClientOrigin(raw?: string): string {
-  if (
-    raw &&
-    /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3})(:\d+)?$/i.test(
-      raw.trim()
-    )
-  ) {
-    return raw.trim().replace(/\/+$/, '');
+  const allowedExtra = (process.env.FRONTEND_ORIGIN || '')
+    .split(',')
+    .map((s) => s.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+  if (raw && typeof raw === 'string') {
+    const trimmed = raw.trim().replace(/\/+$/, '');
+    if (
+      /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3})(:\d+)?$/i.test(
+        trimmed
+      ) ||
+      /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(trimmed) ||
+      allowedExtra.includes(trimmed)
+    ) {
+      return trimmed;
+    }
   }
-  return 'http://localhost:8081';
+  return allowedExtra[0] || 'http://localhost:8081';
 }
 
 export function sanitizeMobileRedirect(raw?: string): string {

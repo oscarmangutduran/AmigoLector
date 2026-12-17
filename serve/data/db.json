@@ -99,8 +99,66 @@
       ]
     }
   ],
-  "books": [],
-  "userBooks": [],
+  "books": [
+    {
+      "id": 1,
+      "title": "Harry Potter y la piedra filosofal",
+      "author": "J. K. Rowling",
+      "genre": "Fantasía / Ciencia Ficción",
+      "pages": 302,
+      "coverUrl": "https://covers.openlibrary.org/b/id/14925450-M.jpg"
+    },
+    {
+      "id": 2,
+      "title": "El día que dejó de nevar en Alaska",
+      "author": "ALICE KELLEN",
+      "genre": "Novela / Ficción",
+      "pages": 352,
+      "coverUrl": "https://covers.openlibrary.org/b/id/10867972-M.jpg"
+    },
+    {
+      "id": 3,
+      "title": "fdgg",
+      "author": "Autor",
+      "genre": "Ficción Literaria",
+      "pages": 300,
+      "coverUrl": "https://covers.openlibrary.org/b/id/8259443-M.jpg"
+    }
+  ],
+  "userBooks": [
+    {
+      "id": 2,
+      "userId": 5,
+      "bookId": 2,
+      "status": "READING",
+      "progress": 0,
+      "rating": 0,
+      "book": {
+        "id": 2,
+        "title": "El día que dejó de nevar en Alaska",
+        "author": "ALICE KELLEN",
+        "genre": "Novela / Ficción",
+        "pages": 352,
+        "coverUrl": "https://covers.openlibrary.org/b/id/10867972-M.jpg"
+      }
+    },
+    {
+      "id": 1,
+      "userId": 5,
+      "bookId": 1,
+      "status": "READING",
+      "progress": 0,
+      "rating": 0,
+      "book": {
+        "id": 1,
+        "title": "Harry Potter y la piedra filosofal",
+        "author": "J. K. Rowling",
+        "genre": "Fantasía / Ciencia Ficción",
+        "pages": 302,
+        "coverUrl": "https://covers.openlibrary.org/b/id/14925450-M.jpg"
+      }
+    }
+  ],
   "friendRequests": [
     {
       "id": 1,
@@ -110,7 +168,28 @@
       "createdAt": "2026-11-17T13:17:02.423Z"
     }
   ],
-  "rooms": [],
+  "rooms": [
+    {
+      "id": 1,
+      "name": "fdbf",
+      "description": "Debate literario abierto para compartir impresiones.",
+      "isPrivate": false,
+      "chapterProgress": "Lectura en curso • Capítulo 1",
+      "book": {
+        "id": 3,
+        "title": "fdgg",
+        "author": "Autor",
+        "genre": "Ficción Literaria",
+        "pages": 300,
+        "coverUrl": "https://covers.openlibrary.org/b/id/8259443-M.jpg"
+      },
+      "creatorId": 7,
+      "memberIds": [
+        7
+      ],
+      "messages": []
+    }
+  ],
   "directMessages": [
     {
       "id": 1794921692095,

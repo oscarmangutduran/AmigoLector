@@ -288,6 +288,18 @@ export default function App() {
   const [newRoomName, setNewRoomName] = useState('');
   const [newRoomBook, setNewRoomBook] = useState('');
   const [newRoomPrivate, setNewRoomPrivate] = useState(false);
+  const [roomToDelete, setRoomToDelete] = useState<ReadingRoom | null>(null);
+  const [deletingRoom, setDeletingRoom] = useState(false);
+  const [deleteRoomError, setDeleteRoomError] = useState<string | null>(null);
+  const [editingRoom, setEditingRoom] = useState<ReadingRoom | null>(null);
+  const [editRoomName, setEditRoomName] = useState('');
+  const [editRoomBook, setEditRoomBook] = useState('');
+  const [editRoomAuthor, setEditRoomAuthor] = useState('');
+  const [editRoomChapter, setEditRoomChapter] = useState('');
+  const [editRoomDescription, setEditRoomDescription] = useState('');
+  const [editRoomPrivate, setEditRoomPrivate] = useState(false);
+  const [savingRoom, setSavingRoom] = useState(false);
+  const [editRoomError, setEditRoomError] = useState<string | null>(null);
 
   // Edit profile states
   const [editName, setEditName] = useState('');
@@ -1221,6 +1233,77 @@ export default function App() {
     }
   };
 
+  const openEditRoom = (room: ReadingRoom) => {
+    setEditRoomError(null);
+    setEditRoomName(room.name || '');
+    setEditRoomBook(room.book?.title || '');
+    setEditRoomAuthor(room.book?.author || '');
+    setEditRoomChapter(room.chapterProgress || 'Lectura en curso • Capítulo 1');
+    setEditRoomDescription(room.description || '');
+    setEditRoomPrivate(Boolean(room.isPrivate));
+    setEditingRoom(room);
+  };
+
+  const handleSaveEditRoom = async () => {
+    if (!editingRoom || savingRoom) return;
+    const cleanName = editRoomName.trim();
+    const cleanBook = editRoomBook.trim();
+    const cleanAuthor = editRoomAuthor.trim();
+    const cleanChapter = editRoomChapter.trim();
+    if (!cleanName || !cleanBook) {
+      setEditRoomError('El nombre de la sala y el libro asociado son obligatorios.');
+      return;
+    }
+    try {
+      setSavingRoom(true);
+      setEditRoomError(null);
+      const updated: ReadingRoom = await api.updateRoom(editingRoom.id, {
+        name: cleanName,
+        bookTitle: cleanBook,
+        bookAuthor: cleanAuthor || 'Autor',
+        chapterProgress: cleanChapter || 'Lectura en curso • Capítulo 1',
+        description: editRoomDescription.trim(),
+        isPrivate: editRoomPrivate,
+      });
+      setRooms((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+      if (activeRoom?.id === updated.id) {
+        setActiveRoom(updated);
+      }
+      setEditingRoom(null);
+      await loadAllData();
+    } catch (e: any) {
+      setEditRoomError(e?.message || 'No se pudo actualizar la sala');
+    } finally {
+      setSavingRoom(false);
+    }
+  };
+
+  const handleConfirmDeleteRoom = async () => {
+    if (!roomToDelete || deletingRoom) return;
+    if (profile && roomToDelete.creatorId !== profile.id) {
+      setDeleteRoomError('Solo el creador puede eliminar esta sala.');
+      return;
+    }
+    const targetId = roomToDelete.id;
+    try {
+      setDeletingRoom(true);
+      setDeleteRoomError(null);
+      await api.deleteRoom(targetId);
+      setRooms((prev) => prev.filter((r) => r.id !== targetId));
+      setAdminRoomJoinRequests((prev) => prev.filter((req) => req.roomId !== targetId));
+      if (activeRoom?.id === targetId) {
+        setActiveRoom(null);
+        setScreen('Salas');
+      }
+      setRoomToDelete(null);
+      await loadAllData();
+    } catch (e: any) {
+      setDeleteRoomError(e?.message || 'No se pudo eliminar la sala');
+    } finally {
+      setDeletingRoom(false);
+    }
+  };
+
   const handleAddFriendByUser = async (targetUser: FriendUser) => {
     setDiscoverUsers((prev) =>
       prev.filter((u) => u.username.toLowerCase() !== targetUser.username.toLowerCase())
@@ -1427,7 +1510,8 @@ export default function App() {
         <SafeAreaView style={styles.outerShell}>
           <StatusBar style="dark" />
           <View style={styles.mobileFrame}>
-            {/* 01_LOGIN */}
+            <View style={{ flex: 1, minHeight: 0 }}>
+              {/* 01_LOGIN */}
             {screen === 'Login' && (
               <ScrollView contentContainerStyle={styles.authScroll} showsVerticalScrollIndicator={false}>
                 <View style={styles.loginBookLogoWrap}>
@@ -2743,7 +2827,38 @@ export default function App() {
                           <View style={{ flexDirection: 'row' }}>
                             <Image source={{ uri: room.book.coverUrl }} style={styles.roomBookCover} />
                             <View style={{ flex: 1, marginLeft: 14 }}>
-                              <Text style={styles.roomCardSerifTitle}>{room.name}</Text>
+                              <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
+                                <Text style={[styles.roomCardSerifTitle, { flex: 1 }]}>{room.name}</Text>
+                                {isAdmin && (
+                                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                    <TouchableOpacity
+                                      style={{
+                                        padding: 6,
+                                        borderRadius: 8,
+                                        backgroundColor: colors.surfaceSecondary,
+                                      }}
+                                      onPress={() => openEditRoom(room)}
+                                      accessibilityLabel="Editar sala"
+                                    >
+                                      <Icon name="edit" size={16} color={colors.primary} />
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                      style={{
+                                        padding: 6,
+                                        borderRadius: 8,
+                                        backgroundColor: '#FDECEB',
+                                      }}
+                                      onPress={() => {
+                                        setDeleteRoomError(null);
+                                        setRoomToDelete(room);
+                                      }}
+                                      accessibilityLabel="Eliminar sala"
+                                    >
+                                      <Icon name="trash" size={16} color={colors.danger} />
+                                    </TouchableOpacity>
+                                  </View>
+                                )}
+                              </View>
                               <Text style={{ fontSize: 12, color: colors.inkSoft, marginTop: 2 }}>
                                 Libro: {room.book.title}
                               </Text>
@@ -2866,12 +2981,47 @@ export default function App() {
                       </Text>
                     </View>
                   </View>
-                  <TouchableOpacity
-                    style={styles.outlineTerracottaPill}
-                    onPress={() => setScreen('Amigos')}
-                  >
-                    <Text style={styles.outlineTerracottaPillText}>+ Invitar</Text>
-                  </TouchableOpacity>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <TouchableOpacity
+                      style={styles.outlineTerracottaPill}
+                      onPress={() => setScreen('Amigos')}
+                    >
+                      <Text style={styles.outlineTerracottaPillText}>+ Invitar</Text>
+                    </TouchableOpacity>
+                    {profile && activeRoom.creatorId === profile.id && (
+                      <>
+                        <TouchableOpacity
+                          style={{
+                            padding: 8,
+                            borderRadius: 999,
+                            backgroundColor: colors.surfaceSecondary,
+                            borderWidth: 1,
+                            borderColor: colors.border,
+                          }}
+                          onPress={() => openEditRoom(activeRoom)}
+                          accessibilityLabel="Editar sala"
+                        >
+                          <Icon name="edit" size={16} color={colors.primary} />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={{
+                            padding: 8,
+                            borderRadius: 999,
+                            backgroundColor: '#FDECEB',
+                            borderWidth: 1,
+                            borderColor: '#F3C5C0',
+                          }}
+                          onPress={() => {
+                            setDeleteRoomError(null);
+                            setRoomToDelete(activeRoom);
+                          }}
+                          accessibilityLabel="Eliminar sala"
+                        >
+                          <Icon name="trash" size={16} color={colors.danger} />
+                        </TouchableOpacity>
+                      </>
+                    )}
+                  </View>
                 </View>
 
                 <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
@@ -3486,6 +3636,21 @@ export default function App() {
             )}
 
             {/* 04_PERFIL */}
+            {screen === 'Perfil' && !profile && (
+              <View style={[styles.centerBox, { flex: 1, padding: 24 }]}>
+                <ActivityIndicator size="large" color={colors.primary} />
+                <Text style={[styles.mutedText, { marginTop: 12 }]}>Cargando perfil...</Text>
+                <TouchableOpacity
+                  style={[styles.primaryBtn, { marginTop: 16, paddingHorizontal: 20 }]}
+                  onPress={() => {
+                    setToken(null);
+                    setScreen('Login');
+                  }}
+                >
+                  <Text style={styles.primaryBtnText}>Ir a Iniciar Sesión</Text>
+                </TouchableOpacity>
+              </View>
+            )}
             {screen === 'Perfil' && profile && (
               <>
                 <View style={styles.editorialTopWrap}>
@@ -3736,6 +3901,8 @@ export default function App() {
             )}
 
             {/* BARRA DE NAVEGACIÓN INFERIOR */}
+            </View>
+
             {showBottomTabs && (
               <View style={styles.bottomNav}>
                 {(
@@ -4306,6 +4473,181 @@ export default function App() {
                       </View>
                     </>
                   )}
+                </View>
+              </View>
+            </Modal>
+
+            {/* MODAL EDITAR SALA */}
+            <Modal visible={Boolean(editingRoom)} transparent animationType="fade">
+              <View style={styles.modalOverlay}>
+                <View style={styles.modalCard}>
+                  <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 520 }}>
+                    <Text style={styles.subScreenSerifTitle}>Editar Sala de Lectura</Text>
+                    {editRoomError ? (
+                      <Text style={[styles.errorBanner, { marginTop: 10 }]}>{editRoomError}</Text>
+                    ) : null}
+
+                    <Text style={styles.authFieldLabel}>Nombre de la sala</Text>
+                    <TextInput
+                      style={styles.authInputWhite}
+                      value={editRoomName}
+                      onChangeText={(t) => {
+                        setEditRoomName(t);
+                        if (editRoomError) setEditRoomError(null);
+                      }}
+                      placeholder="Ej. Tertulia Rayuela"
+                    />
+
+                    <Text style={styles.authFieldLabel}>Libro asociado</Text>
+                    <TextInput
+                      style={styles.authInputWhite}
+                      value={editRoomBook}
+                      onChangeText={(t) => {
+                        setEditRoomBook(t);
+                        if (editRoomError) setEditRoomError(null);
+                      }}
+                      placeholder="Ej. Rayuela"
+                    />
+
+                    <Text style={styles.authFieldLabel}>Autor del libro</Text>
+                    <TextInput
+                      style={styles.authInputWhite}
+                      value={editRoomAuthor}
+                      onChangeText={setEditRoomAuthor}
+                      placeholder="Ej. Julio Cortázar"
+                    />
+
+                    <Text style={styles.authFieldLabel}>Progreso / Capítulo</Text>
+                    <TextInput
+                      style={styles.authInputWhite}
+                      value={editRoomChapter}
+                      onChangeText={setEditRoomChapter}
+                      placeholder="Ej. Lectura en curso • Capítulo 3"
+                    />
+
+                    <Text style={styles.authFieldLabel}>Descripción</Text>
+                    <TextInput
+                      style={[styles.authInputWhite, { minHeight: 70, textAlignVertical: 'top' }]}
+                      value={editRoomDescription}
+                      onChangeText={setEditRoomDescription}
+                      placeholder="Describe brevemente el tema de la sala..."
+                      multiline
+                    />
+
+                    <Text style={styles.authFieldLabel}>Tipo de sala</Text>
+                    <View style={{ flexDirection: 'row', gap: 10 }}>
+                      <TouchableOpacity
+                        style={[
+                          styles.filterTabPill,
+                          !editRoomPrivate && styles.filterTabPillActive,
+                          { flex: 1, marginRight: 0, alignItems: 'center', paddingVertical: 10 },
+                        ]}
+                        onPress={() => setEditRoomPrivate(false)}
+                      >
+                        <Text
+                          style={[
+                            styles.filterTabPillText,
+                            !editRoomPrivate && styles.filterTabPillTextActive,
+                          ]}
+                        >
+                          🌐 Sala Pública
+                        </Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        style={[
+                          styles.filterTabPill,
+                          editRoomPrivate && styles.filterTabPillActive,
+                          { flex: 1, marginRight: 0, alignItems: 'center', paddingVertical: 10 },
+                        ]}
+                        onPress={() => setEditRoomPrivate(true)}
+                      >
+                        <Text
+                          style={[
+                            styles.filterTabPillText,
+                            editRoomPrivate && styles.filterTabPillTextActive,
+                          ]}
+                        >
+                          🔒 Sala Privada
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    <View style={styles.modalActionsRow}>
+                      <TouchableOpacity
+                        style={[styles.secondaryBtn, styles.modalHalfBtn]}
+                        onPress={() => {
+                          if (!savingRoom) {
+                            setEditingRoom(null);
+                            setEditRoomError(null);
+                          }
+                        }}
+                        disabled={savingRoom}
+                      >
+                        <Text style={styles.secondaryBtnText}>Cancelar</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[
+                          styles.primaryBtn,
+                          styles.modalHalfBtn,
+                          savingRoom && { opacity: 0.7 },
+                        ]}
+                        onPress={handleSaveEditRoom}
+                        disabled={savingRoom}
+                      >
+                        {savingRoom ? (
+                          <ActivityIndicator size="small" color={colors.white} />
+                        ) : (
+                          <Text style={styles.primaryBtnText}>Guardar</Text>
+                        )}
+                      </TouchableOpacity>
+                    </View>
+                  </ScrollView>
+                </View>
+              </View>
+            </Modal>
+
+            {/* MODAL CONFIRMAR ELIMINAR SALA */}
+            <Modal visible={Boolean(roomToDelete)} transparent animationType="fade">
+              <View style={styles.modalOverlay}>
+                <View style={styles.modalCard}>
+                  <Text style={styles.subScreenSerifTitle}>Eliminar Sala</Text>
+                  <Text style={[styles.mutedText, { marginVertical: 12, textAlign: 'center' }]}>
+                    ¿Seguro que deseas eliminar la sala "{roomToDelete?.name}"? Esta acción no se puede deshacer.
+                  </Text>
+                  {deleteRoomError ? (
+                    <Text style={[styles.errorBanner, { marginBottom: 10 }]}>{deleteRoomError}</Text>
+                  ) : null}
+                  <View style={styles.modalActionsRow}>
+                    <TouchableOpacity
+                      style={[styles.secondaryBtn, styles.modalHalfBtn]}
+                      onPress={() => {
+                        if (!deletingRoom) {
+                          setRoomToDelete(null);
+                          setDeleteRoomError(null);
+                        }
+                      }}
+                      disabled={deletingRoom}
+                    >
+                      <Text style={styles.secondaryBtnText}>Cancelar</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[
+                        styles.primaryBtn,
+                        styles.modalHalfBtn,
+                        { backgroundColor: colors.danger },
+                        deletingRoom && { opacity: 0.7 },
+                      ]}
+                      onPress={handleConfirmDeleteRoom}
+                      disabled={deletingRoom}
+                    >
+                      {deletingRoom ? (
+                        <ActivityIndicator size="small" color={colors.white} />
+                      ) : (
+                        <Text style={styles.primaryBtnText}>Eliminar</Text>
+                      )}
+                    </TouchableOpacity>
+                  </View>
                 </View>
               </View>
             </Modal>

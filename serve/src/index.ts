@@ -1,8 +1,13 @@
-import 'dotenv/config';
-import app from './app';
+import dotenv from 'dotenv';
 
-const port = Number(process.env.PORT) || 4000;
+dotenv.config();
 
-app.listen(port, () => {
-  console.log(`[server]: Servidor escuchando en http://localhost:${port}`);
-});
+async function start(): Promise<void> {
+  const { default: app } = await import('./app');
+  const port = Number(process.env.PORT) || 4000;
+  app.listen(port, () => {
+    console.log(`[server]: Servidor escuchando en http://localhost:${port}`);
+  });
+}
+
+start();

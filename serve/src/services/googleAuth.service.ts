@@ -119,9 +119,11 @@ export function isGoogleOAuthConfigured(): boolean {
 }
 
 export function getGoogleRedirectUri(): string {
-  return (
-    process.env.GOOGLE_REDIRECT_URI?.trim() || 'http://localhost:4000/api/auth/google/callback'
-  );
+  const configured = process.env.GOOGLE_REDIRECT_URI?.trim();
+  if (configured) return configured;
+  const vercelProdHost = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  if (vercelProdHost) return `https://${vercelProdHost}/api/auth/google/callback`;
+  return 'http://localhost:4000/api/auth/google/callback';
 }
 
 export function buildGoogleAuthUrl(state: string): string {

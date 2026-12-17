@@ -1,26 +1,158 @@
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
 model User {
-  id                   Int       @id @default(autoincrement())
-  email                String    @unique
-  username             String    @unique
+  id                   Int             @id @default(autoincrement())
+  email                String          @unique
+  username             String          @unique
   passwordHash         String
   name                 String
   lastName             String?
   location             String?
   bio                  String?
   profilePhoto         String?
-  readingChallengeGoal Int       @default(12)
-  favoriteGenres       String    @default("[]")
+  readingChallengeGoal Int             @default(12)
+  favoriteGenres       String          @default("[]")
   resetCode            String?
   resetExpires         BigInt?
-  createdAt            DateTime  @default(now())
-  updatedAt            DateTime  @updatedAt
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+
+  userBooks            UserBook[]
+  sentFriendRequests   FriendRequest[] @relation("SentRequests")
+  recvFriendRequests   FriendRequest[] @relation("ReceivedRequests")
+  createdRooms         ReadingRoom[]   @relation("RoomCreator")
+  roomMessages         RoomMessage[]
+  sentMessages         DirectMessage[] @relation("SentDirectMessages")
+  receivedMessages     DirectMessage[] @relation("ReceivedDirectMessages")
+  activities           ActivityPost[]
+}
+
+model Book {
+  id          Int            @id @default(autoincrement())
+  title       String
+  author      String
+  genre       String         @default("Ficción Literaria")
+  coverUrl    String
+  pages       Int            @default(250)
+  description String?
+  createdAt   DateTime       @default(now())
+
+  userBooks   UserBook[]
+  rooms       ReadingRoom[]
+  activities  ActivityPost[]
+}
+
+model UserBook {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  bookId    Int
+  status    String   @default("READING")
+  progress  Int      @default(0)
+  rating    Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([bookId])
+}
+
+model FriendRequest {
+  id         Int      @id @default(autoincrement())
+  fromUserId Int
+  toUserId   Int
+  status     String   @default("PENDING")
+  createdAt  DateTime @default(now())
+
+  fromUser   User     @relation("SentRequests", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toUser     User     @relation("ReceivedRequests", fields: [toUserId], references: [id], onDelete: Cascade)
+
+  @@unique([fromUserId, toUserId])
+  @@index([fromUserId])
+  @@index([toUserId])
+}
+
+model ReadingRoom {
+  id              Int            @id @default(autoincrement())
+  name            String
+  description     String         @default("")
+  isPrivate       Boolean        @default(false)
+  chapterProgress String         @default("Lectura en curso • Capítulo 1")
+  bookId          Int
+  creatorId       Int
+  memberIds       Int[]          @default([])
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  book            Book           @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  creator         User           @relation("RoomCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+  messages        RoomMessage[]
+  activities      ActivityPost[]
+
+  @@index([creatorId])
+}
+
+model RoomMessage {
+  id         Int         @id @default(autoincrement())
+  roomId     Int
+  userId     Int
+  userName   String
+  userAvatar String      @default("")
+  content    String
+  createdAt  DateTime    @default(now())
+
+  room       ReadingRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([roomId])
+}
+
+model DirectMessage {
+  id                 Int      @id @default(autoincrement())
+  senderId           Int
+  receiverId         Int
+  content            String   @default("")
+  imageUrl           String?
+  fileAttachment     Json?
+  roomInvite         Json?
+  bookRecommendation Json?
+  read               Boolean  @default(false)
+  createdAt          DateTime @default(now())
+
+  sender             User     @relation("SentDirectMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver           User     @relation("ReceivedDirectMessages", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@index([senderId, receiverId])
+  @@index([receiverId, read])
+}
+
+model ActivityPost {
+  id        Int          @id @default(autoincrement())
+  userId    Int
+  type      String
+  content   String       @default("")
+  imageUrl  String?
+  bookId    Int?
+  roomId    Int?
+  progress  Int?
+  rating    Int?
+  likes     Int          @default(0)
+  createdAt DateTime     @default(now())
+
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book      Book?        @relation(fields: [bookId], references: [id], onDelete: SetNull)
+  room      ReadingRoom? @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([createdAt])
 }

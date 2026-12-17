@@ -2,9 +2,10 @@ import { Request, Response, NextFunction } from 'express';
 import crypto from 'crypto';
 import { z } from 'zod';
 import bcrypt from 'bcryptjs';
+import { Prisma } from '@prisma/client';
 import prisma from '../models/prisma';
-import { store } from '../models/store';
-import { ActivityPost, ActivityType, Book, ReadingRoom } from '../types/models';
+import { INITIAL_SEED_USERS } from '../models/seedUsers';
+import { ActivityType } from '../types/models';
 import { AuthRequest, createToken } from '../middlewares/auth.middleware';
 import { sendWelcomeEmail, sendPasswordResetEmail } from '../services/email.service';
 import {
@@ -33,8 +34,8 @@ async function ensureUsersSeeded(): Promise<void> {
     seedingPromise = (async () => {
       const count = await prisma.user.count();
       if (count === 0) {
-        for (const u of store.db.users) {
-          const hashed = await bcrypt.hash(u.passwordHash || '123456', 10);
+        for (const u of INITIAL_SEED_USERS) {
+          const hashed = await bcrypt.hash(u.passwordPlain || '123456', 10);
           await prisma.user.upsert({
             where: { email: u.email.trim().toLowerCase() },
             update: {},
@@ -91,6 +92,100 @@ function serializeDbUser(u: {
     profilePhoto: u.profilePhoto || undefined,
     readingChallengeGoal: u.readingChallengeGoal,
     favoriteGenres: genres,
+  };
+}
+
+function serializeBook(b: {
+  id: number;
+  title: string;
+  author: string;
+  genre: string;
+  coverUrl: string;
+  pages: number;
+  description: string | null;
+}) {
+  return {
+    id: b.id,
+    title: b.title,
+    author: b.author,
+    genre: b.genre,
+    coverUrl: b.coverUrl,
+    pages: b.pages,
+    description: b.description || undefined,
+  };
+}
+
+function serializeRoom(room: {
+  id: number;
+  name: string;
+  description: string;
+  isPrivate: boolean;
+  chapterProgress: string;
+  creatorId: number;
+  memberIds: number[];
+  book: {
+    id: number;
+    title: string;
+    author: string;
+    genre: string;
+    coverUrl: string;
+    pages: number;
+    description: string | null;
+  };
+  messages: Array<{
+    id: number;
+    roomId: number;
+    userId: number;
+    userName: string;
+    userAvatar: string;
+    content: string;
+    createdAt: Date;
+  }>;
+}) {
+  return {
+    id: room.id,
+    name: room.name,
+    description: room.description,
+    isPrivate: room.isPrivate,
+    chapterProgress: room.chapterProgress,
+    book: serializeBook(room.book),
+    creatorId: room.creatorId,
+    memberIds: room.memberIds,
+    messages: room.messages.map((m) => ({
+      id: m.id,
+      roomId: m.roomId,
+      userId: m.userId,
+      userName: m.userName,
+      userAvatar: m.userAvatar,
+      content: m.content,
+      createdAt: m.createdAt.toISOString(),
+    })),
+  };
+}
+
+function buildRoomSummary(room: {
+  id: number;
+  name: string;
+  chapterProgress: string;
+  isPrivate: boolean;
+  memberIds: number[];
+  book: {
+    id: number;
+    title: string;
+    author: string;
+    genre: string;
+    coverUrl: string;
+    pages: number;
+    description: string | null;
+  };
+}) {
+  return {
+    id: room.id,
+    name: room.name,
+    chapterProgress: room.chapterProgress,
+    isPrivate: room.isPrivate,
+    memberCount: room.memberIds.length,
+    book: serializeBook(room.book),
   };
 }
 
@@ -504,7 +599,7 @@ export const googleAuthStart = async (req: Request, res: Response): Promise<void
       mobileRedirect,
       status: 503,
       error:
-        'Google OAuth no está configurado en el servidor. Añade GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en serve/.env.',
+        'Google OAuth no está configurado en el servidor. Añade GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en las variables de entorno.',
     });
     return;
   }
@@ -569,23 +664,45 @@ export const googleAuthToken = async (req: Request, res: Response, next: NextFun
 export const getProfile = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const userId = req.userId!;
-    const user = await prisma.user.findUnique({ where: { id: userId } });
+    const [user, rawUserBooks, imageActivities] = await Promise.all([
+      prisma.user.findUnique({ where: { id: userId } }),
+      prisma.userBook.findMany({
+        where: { userId },
+        include: { book: true },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.activityPost.findMany({
+        where: { userId, imageUrl: { not: null } },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
     if (!user) {
       res.status(404).json({ success: false, error: 'Usuario no encontrado' });
       return;
     }
-    const userBooks = store.db.userBooks.filter((ub) => ub.userId === userId);
+
+    const userBooks = rawUserBooks.map((ub) => ({
+      id: ub.id,
+      userId: ub.userId,
+      bookId: ub.bookId,
+      status: ub.status,
+      progress: ub.progress,
+      rating: ub.rating,
+      book: serializeBook(ub.book),
+    }));
+
     const completedBooks = userBooks.filter((ub) => ub.status === 'COMPLETED');
     const booksRead = completedBooks.length;
     const pagesRead = completedBooks.reduce((sum, ub) => sum + (ub.book.pages || 0), 0);
 
-    const uploadedImages = store.db.activities
-      .filter((a) => a.userId === userId && Boolean(a.imageUrl))
+    const uploadedImages = imageActivities
+      .filter((a) => Boolean(a.imageUrl))
       .map((a) => ({
         id: a.id,
         imageUrl: a.imageUrl!,
         content: a.content,
-        createdAt: a.createdAt,
+        createdAt: a.createdAt.toISOString(),
       }));
 
     res.json({
@@ -633,50 +750,40 @@ export const updateProfile = async (req: AuthRequest, res: Response, next: NextF
   }
 };
 
-function buildRoomSummary(room: ReadingRoom) {
-  return {
-    id: room.id,
-    name: room.name,
-    chapterProgress: room.chapterProgress,
-    isPrivate: room.isPrivate,
-    memberCount: room.memberIds.length,
-    book: { ...room.book },
-  };
-}
-
-function recordActivity(input: {
+async function recordActivity(input: {
   userId: number;
   type: ActivityType;
   content: string;
   imageUrl?: string | null;
-  book?: Book;
-  room?: ReadingRoom;
-  progress?: number;
-  rating?: number;
-}): ActivityPost {
-  const newActivity: ActivityPost = {
-    id: Math.max(0, ...store.db.activities.map((a) => a.id)) + 1,
-    userId: input.userId,
-    type: input.type,
-    content: input.content,
-    imageUrl: input.imageUrl ?? null,
-    ...(input.book && { book: { ...input.book } }),
-    ...(input.room && { room: buildRoomSummary(input.room) }),
-    ...(input.progress !== undefined && { progress: input.progress }),
-    ...(input.rating !== undefined && { rating: input.rating }),
-    likes: 0,
-    createdAt: new Date().toISOString(),
-  };
-  store.db.activities.unshift(newActivity);
-  return newActivity;
+  bookId?: number | null;
+  roomId?: number | null;
+  progress?: number | null;
+  rating?: number | null;
+}) {
+  return prisma.activityPost.create({
+    data: {
+      userId: input.userId,
+      type: input.type,
+      content: input.content,
+      imageUrl: input.imageUrl ?? null,
+      bookId: input.bookId ?? null,
+      roomId: input.roomId ?? null,
+      progress: input.progress ?? null,
+      rating: input.rating ?? null,
+      likes: 0,
+    },
+  });
 }
 
 export const getFeed = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const userId = req.userId!;
-    const accepted = store.db.friendRequests.filter(
-      (fr) => fr.status === 'ACCEPTED' && (fr.fromUserId === userId || fr.toUserId === userId)
-    );
+    const accepted = await prisma.friendRequest.findMany({
+      where: {
+        status: 'ACCEPTED',
+        OR: [{ fromUserId: userId }, { toUserId: userId }],
+      },
+    });
     const friendIds = Array.from(
       new Set(accepted.map((fr) => (fr.fromUserId === userId ? fr.toUserId : fr.fromUserId)))
     );
@@ -686,15 +793,35 @@ export const getFeed = async (req: AuthRequest, res: Response, next: NextFunctio
       return;
     }
 
-    const dbUsers = await prisma.user.findMany({
-      where: { id: { in: friendIds } },
-    });
+    const [friendUsers, rawActivities, friendBooks, allRooms] = await Promise.all([
+      prisma.user.findMany({ where: { id: { in: friendIds } } }),
+      prisma.activityPost.findMany({
+        where: { userId: { in: friendIds } },
+        include: {
+          book: true,
+          room: { include: { book: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.userBook.findMany({
+        where: {
+          userId: { in: friendIds },
+          status: { not: 'ABANDONED' },
+        },
+        include: { book: true },
+        orderBy: { updatedAt: 'desc' },
+      }),
+      prisma.readingRoom.findMany({
+        include: { book: true },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
     const userMap = new Map<
       number,
       { id: number; name: string; username: string; profilePhoto?: string }
     >();
-
-    for (const u of dbUsers) {
+    for (const u of friendUsers) {
       userMap.set(u.id, {
         id: u.id,
         name: `${u.name} ${u.lastName || ''}`.trim(),
@@ -702,47 +829,59 @@ export const getFeed = async (req: AuthRequest, res: Response, next: NextFunctio
         profilePhoto: u.profilePhoto || undefined,
       });
     }
-    for (const u of store.db.users) {
-      if (friendIds.includes(u.id) && !userMap.has(u.id)) {
-        userMap.set(u.id, {
-          id: u.id,
-          name: `${u.name} ${u.lastName || ''}`.trim(),
-          username: u.username,
-          profilePhoto: u.profilePhoto || undefined,
-        });
-      }
-    }
 
-    const roomsById = new Map<number, ReadingRoom>(store.db.rooms.map((r) => [r.id, r]));
-
-    // 1. Actividades explícitas registradas por amigos agregados
-    const explicitActivities: ActivityPost[] = [];
     const seenBookKeys = new Set<string>();
     const seenRoomKeys = new Set<string>();
 
-    for (const act of store.db.activities) {
-      if (!friendIds.includes(act.userId)) continue;
-      if (act.type === 'ROOM_JOINED' && act.room) {
-        const liveRoom = roomsById.get(act.room.id);
-        if (!liveRoom) continue; // omitir salas eliminadas
-        seenRoomKeys.add(`${act.userId}:${liveRoom.id}`);
-        explicitActivities.push({
-          ...act,
-          room: buildRoomSummary(liveRoom),
-        });
-        continue;
+    const items: Array<{
+      id: number;
+      userId: number;
+      type: string;
+      content: string;
+      imageUrl: string | null;
+      book?: ReturnType<typeof serializeBook>;
+      room?: ReturnType<typeof buildRoomSummary>;
+      progress?: number;
+      rating?: number;
+      likes: number;
+      createdAt: string;
+      user: { id: number; name: string; username: string; profilePhoto?: string };
+    }> = [];
+
+    const resolveUser = (uid: number) =>
+      userMap.get(uid) || {
+        id: uid,
+        name: 'Lector',
+        username: `lector_${uid}`,
+        profilePhoto: undefined,
+      };
+
+    for (const act of rawActivities) {
+      if (act.type === 'ROOM_JOINED') {
+        if (!act.room) continue;
+        seenRoomKeys.add(`${act.userId}:${act.room.id}`);
       }
       if (act.book) {
         seenBookKeys.add(`${act.userId}:${act.book.id}`);
       }
-      explicitActivities.push(act);
+      items.push({
+        id: act.id,
+        userId: act.userId,
+        type: act.type,
+        content: act.content,
+        imageUrl: act.imageUrl,
+        ...(act.book && { book: serializeBook(act.book) }),
+        ...(act.room && { room: buildRoomSummary(act.room) }),
+        ...(act.progress !== null && { progress: act.progress }),
+        ...(act.rating !== null && { rating: act.rating }),
+        likes: act.likes,
+        createdAt: act.createdAt.toISOString(),
+        user: resolveUser(act.userId),
+      });
     }
 
-    // 2. Actividad derivada de libros ya existentes en la biblioteca de los amigos
-    const derivedActivities: ActivityPost[] = [];
-    for (const ub of store.db.userBooks) {
-      if (!friendIds.includes(ub.userId)) continue;
-      if (ub.status === 'ABANDONED') continue;
+    // Actividad derivada de libros existentes de amigos si no tienen entrada en ActivityPost
+    for (const ub of friendBooks) {
       const key = `${ub.userId}:${ub.book.id}`;
       if (seenBookKeys.has(key)) continue;
       seenBookKeys.add(key);
@@ -760,21 +899,23 @@ export const getFeed = async (req: AuthRequest, res: Response, next: NextFunctio
             ? `Está leyendo "${ub.book.title}" de ${ub.book.author}.`
             : `Quiere leer "${ub.book.title}" de ${ub.book.author}.`;
 
-      derivedActivities.push({
+      items.push({
         id: 1000000 + ub.id,
         userId: ub.userId,
         type,
         content,
-        book: { ...ub.book },
+        imageUrl: null,
+        book: serializeBook(ub.book),
         progress: ub.progress,
         rating: ub.rating || (ub.status === 'COMPLETED' ? 5 : undefined),
         likes: 0,
-        createdAt: new Date(Date.now() - (1000 + ub.id) * 60 * 1000).toISOString(),
+        createdAt: ub.updatedAt.toISOString(),
+        user: resolveUser(ub.userId),
       });
     }
 
-    // 3. Actividad derivada de salas de lectura creadas o en las que participan los amigos
-    for (const room of store.db.rooms) {
+    // Actividad derivada de salas existentes donde participan amigos
+    for (const room of allRooms) {
       const friendParticipants = Array.from(
         new Set([room.creatorId, ...room.memberIds])
       ).filter((uid) => friendIds.includes(uid));
@@ -785,42 +926,30 @@ export const getFeed = async (req: AuthRequest, res: Response, next: NextFunctio
         seenRoomKeys.add(key);
 
         const isCreator = room.creatorId === fid;
-        derivedActivities.push({
+        items.push({
           id: 2000000 + room.id * 1000 + fid,
           userId: fid,
           type: 'ROOM_JOINED',
           content: isCreator
             ? `Creó la sala de lectura "${room.name}" sobre "${room.book.title}".`
             : `Participa en la sala de lectura "${room.name}".`,
+          imageUrl: null,
           room: buildRoomSummary(room),
           likes: 0,
-          createdAt: new Date(Date.now() - (2000 + room.id) * 60 * 1000).toISOString(),
+          createdAt: room.createdAt.toISOString(),
+          user: resolveUser(fid),
         });
       }
     }
 
-    const enriched = [...explicitActivities, ...derivedActivities]
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-      .map((act) => {
-        const author = userMap.get(act.userId) || {
-          id: act.userId,
-          name: 'Lector',
-          username: `lector_${act.userId}`,
-          profilePhoto: undefined,
-        };
-        return {
-          ...act,
-          user: author,
-        };
-      });
-
-    res.json({ success: true, data: enriched });
+    items.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    res.json({ success: true, data: items });
   } catch (err) {
     next(err);
   }
 };
 
-export const createPost = (req: AuthRequest, res: Response, next: NextFunction): void => {
+export const createPost = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const userId = req.userId!;
     const { content, imageUrl, bookId, rating } = CreatePostSchema.parse(req.body);
@@ -829,61 +958,92 @@ export const createPost = (req: AuthRequest, res: Response, next: NextFunction):
       return;
     }
 
-    const book = bookId ? store.db.books.find((b) => b.id === bookId) : undefined;
-    const newPost = {
-      id: Math.max(0, ...store.db.activities.map((a) => a.id)) + 1,
-      userId,
-      type: book ? ('BOOK_RECOMMENDATION' as const) : ('USER_POST' as const),
-      content: content.trim(),
-      imageUrl: imageUrl || null,
-      book,
-      rating,
-      likes: 0,
-      createdAt: new Date().toISOString(),
-    };
-    store.db.activities.unshift(newPost);
-    store.save();
-    res.status(201).json({ success: true, data: newPost });
+    const book = bookId ? await prisma.book.findUnique({ where: { id: bookId } }) : null;
+    const newPost = await prisma.activityPost.create({
+      data: {
+        userId,
+        type: book ? 'BOOK_RECOMMENDATION' : 'USER_POST',
+        content: content.trim(),
+        imageUrl: imageUrl || null,
+        bookId: book?.id ?? null,
+        rating: rating ?? null,
+        likes: 0,
+      },
+      include: { book: true },
+    });
+
+    res.status(201).json({
+      success: true,
+      data: {
+        id: newPost.id,
+        userId: newPost.userId,
+        type: newPost.type,
+        content: newPost.content,
+        imageUrl: newPost.imageUrl,
+        ...(newPost.book && { book: serializeBook(newPost.book) }),
+        ...(newPost.rating !== null && { rating: newPost.rating }),
+        likes: newPost.likes,
+        createdAt: newPost.createdAt.toISOString(),
+      },
+    });
   } catch (err) {
     next(err);
   }
 };
 
-export const getBooks = (req: AuthRequest, res: Response): void => {
-  const userId = req.userId!;
-  const myBooks = store.db.userBooks.filter((ub) => ub.userId === userId);
-  res.json({ success: true, data: myBooks });
+export const getBooks = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const userId = req.userId!;
+    const rows = await prisma.userBook.findMany({
+      where: { userId },
+      include: { book: true },
+      orderBy: { createdAt: 'desc' },
+    });
+    res.json({
+      success: true,
+      data: rows.map((ub) => ({
+        id: ub.id,
+        userId: ub.userId,
+        bookId: ub.bookId,
+        status: ub.status,
+        progress: ub.progress,
+        rating: ub.rating,
+        book: serializeBook(ub.book),
+      })),
+    });
+  } catch (err) {
+    next(err);
+  }
 };
 
-export const addBook = (req: AuthRequest, res: Response, next: NextFunction): void => {
+export const addBook = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const userId = req.userId!;
     const { title, author, genre, pages, coverUrl, status } = AddBookSchema.parse(req.body);
-    const newBookId = Math.max(0, ...store.db.books.map((b) => b.id)) + 1;
-    const book = {
-      id: newBookId,
-      title,
-      author,
-      genre,
-      pages,
-      coverUrl:
-        coverUrl ||
-        'https://covers.openlibrary.org/b/id/8231990-M.jpg',
-    };
-    store.db.books.push(book);
 
-    const newUserBook = {
-      id: Math.max(0, ...store.db.userBooks.map((ub) => ub.id)) + 1,
-      userId,
-      bookId: book.id,
-      status,
-      progress: status === 'COMPLETED' ? 100 : 0,
-      rating: status === 'COMPLETED' ? 5 : 0,
-      book,
-    };
-    store.db.userBooks.unshift(newUserBook);
+    const book = await prisma.book.create({
+      data: {
+        title,
+        author,
+        genre,
+        pages,
+        coverUrl: coverUrl || 'https://covers.openlibrary.org/b/id/8231990-M.jpg',
+      },
+    });
+
+    const newUserBook = await prisma.userBook.create({
+      data: {
+        userId,
+        bookId: book.id,
+        status,
+        progress: status === 'COMPLETED' ? 100 : 0,
+        rating: status === 'COMPLETED' ? 5 : 0,
+      },
+      include: { book: true },
+    });
+
     if (status !== 'ABANDONED') {
-      recordActivity({
+      await recordActivity({
         userId,
         type:
           status === 'COMPLETED'
@@ -897,128 +1057,173 @@ export const addBook = (req: AuthRequest, res: Response, next: NextFunction): vo
             : status === 'READING'
               ? `Ha empezado a leer "${book.title}" de ${book.author}.`
               : `Añadió "${book.title}" a su lista de lectura.`,
-        book,
+        bookId: book.id,
         progress: newUserBook.progress,
-        rating: newUserBook.rating || undefined,
+        rating: newUserBook.rating || null,
       });
     }
-    store.save();
-    res.status(201).json({ success: true, data: newUserBook });
+
+    res.status(201).json({
+      success: true,
+      data: {
+        id: newUserBook.id,
+        userId: newUserBook.userId,
+        bookId: newUserBook.bookId,
+        status: newUserBook.status,
+        progress: newUserBook.progress,
+        rating: newUserBook.rating,
+        book: serializeBook(newUserBook.book),
+      },
+    });
   } catch (err) {
     next(err);
   }
 };
 
-export const updateUserBook = (req: AuthRequest, res: Response, next: NextFunction): void => {
+export const updateUserBook = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const userId = req.userId!;
     const id = Number(req.params.id);
     const payload = UpdateUserBookSchema.parse(req.body);
-    const ub = store.db.userBooks.find((item) => item.id === id && item.userId === userId);
-    if (!ub) {
+
+    const existing = await prisma.userBook.findFirst({
+      where: { id, userId },
+      include: { book: true },
+    });
+    if (!existing) {
       res.status(404).json({ success: false, error: 'Libro no encontrado' });
       return;
     }
-    const prevStatus = ub.status;
-    const prevProgress = ub.progress;
-    const prevRating = ub.rating;
 
-    if (payload.status !== undefined) {
-      ub.status = payload.status;
-      if (payload.status === 'COMPLETED') ub.progress = 100;
-    }
-    if (payload.progress !== undefined) ub.progress = payload.progress;
-    if (payload.rating !== undefined) ub.rating = payload.rating;
+    const nextStatus = payload.status ?? existing.status;
+    const nextProgress =
+      payload.progress !== undefined
+        ? payload.progress
+        : payload.status === 'COMPLETED'
+          ? 100
+          : existing.progress;
+    const nextRating = payload.rating ?? existing.rating;
 
-    if (ub.status === 'COMPLETED' && prevStatus !== 'COMPLETED') {
-      recordActivity({
+    const updated = await prisma.userBook.update({
+      where: { id: existing.id },
+      data: {
+        status: nextStatus,
+        progress: nextProgress,
+        rating: nextRating,
+      },
+      include: { book: true },
+    });
+
+    if (nextStatus === 'COMPLETED' && existing.status !== 'COMPLETED') {
+      await recordActivity({
         userId,
         type: 'BOOK_COMPLETED',
-        content: `Ha terminado de leer "${ub.book.title}" de ${ub.book.author}.`,
-        book: ub.book,
+        content: `Ha terminado de leer "${updated.book.title}" de ${updated.book.author}.`,
+        bookId: updated.book.id,
         progress: 100,
-        rating: ub.rating || 5,
+        rating: nextRating || 5,
       });
-    } else if (payload.rating === 5 && prevRating !== 5) {
-      recordActivity({
+    } else if (payload.rating === 5 && existing.rating !== 5) {
+      await recordActivity({
         userId,
         type: 'BOOK_FAVORITE',
-        content: `Marcó "${ub.book.title}" con 5 estrellas.`,
-        book: ub.book,
+        content: `Marcó "${updated.book.title}" con 5 estrellas.`,
+        bookId: updated.book.id,
         rating: 5,
       });
     } else if (
-      ub.status === 'READING' &&
-      (prevStatus !== 'READING' || ub.progress !== prevProgress)
+      nextStatus === 'READING' &&
+      (existing.status !== 'READING' || nextProgress !== existing.progress)
     ) {
-      const existingReading = store.db.activities.find(
-        (a) => a.userId === userId && a.type === 'BOOK_READING' && a.book?.id === ub.book.id
-      );
+      const existingReading = await prisma.activityPost.findFirst({
+        where: { userId, type: 'BOOK_READING', bookId: updated.book.id },
+        orderBy: { createdAt: 'desc' },
+      });
       if (existingReading) {
-        existingReading.progress = ub.progress;
-        existingReading.content = `Lleva un ${ub.progress}% de "${ub.book.title}".`;
-        existingReading.createdAt = new Date().toISOString();
+        await prisma.activityPost.update({
+          where: { id: existingReading.id },
+          data: {
+            progress: nextProgress,
+            content: `Lleva un ${nextProgress}% de "${updated.book.title}".`,
+            createdAt: new Date(),
+          },
+        });
       } else {
-        recordActivity({
+        await recordActivity({
           userId,
           type: 'BOOK_READING',
-          content: `Está leyendo "${ub.book.title}" (${ub.progress}%).`,
-          book: ub.book,
-          progress: ub.progress,
+          content: `Está leyendo "${updated.book.title}" (${nextProgress}%).`,
+          bookId: updated.book.id,
+          progress: nextProgress,
         });
       }
     }
 
-    store.save();
-    res.json({ success: true, data: ub });
+    res.json({
+      success: true,
+      data: {
+        id: updated.id,
+        userId: updated.userId,
+        bookId: updated.bookId,
+        status: updated.status,
+        progress: updated.progress,
+        rating: updated.rating,
+        book: serializeBook(updated.book),
+      },
+    });
   } catch (err) {
     next(err);
   }
 };
 
-export const deleteUserBook = (req: AuthRequest, res: Response): void => {
-  const userId = req.userId!;
-  const id = Number(req.params.id);
-  store.db.userBooks = store.db.userBooks.filter((item) => !(item.id === id && item.userId === userId));
-  store.save();
-  res.json({ success: true });
+export const deleteUserBook = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const userId = req.userId!;
+    const id = Number(req.params.id);
+    await prisma.userBook.deleteMany({ where: { id, userId } });
+    res.json({ success: true });
+  } catch (err) {
+    next(err);
+  }
 };
 
 export const getFriendsData = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const userId = req.userId!;
-    const accepted = store.db.friendRequests.filter(
-      (fr) => fr.status === 'ACCEPTED' && (fr.fromUserId === userId || fr.toUserId === userId)
-    );
+    const [allRequests, allDbUsers] = await Promise.all([
+      prisma.friendRequest.findMany({
+        where: {
+          OR: [{ fromUserId: userId }, { toUserId: userId }],
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.user.findMany({ orderBy: { id: 'asc' } }),
+    ]);
+
+    const accepted = allRequests.filter((fr) => fr.status === 'ACCEPTED');
     const friendIds = accepted.map((fr) => (fr.fromUserId === userId ? fr.toUserId : fr.fromUserId));
 
-    const allDbUsers = await prisma.user.findMany();
     const friends = allDbUsers.filter((u) => friendIds.includes(u.id)).map(serializeDbUser);
 
-    const pendingRequests = store.db.friendRequests
+    const pendingRequests = allRequests
       .filter((fr) => fr.toUserId === userId && fr.status === 'PENDING')
       .map((fr) => {
-        const fromUser =
-          allDbUsers.find((u) => u.id === fr.fromUserId) ||
-          allDbUsers[0];
+        const fromUser = allDbUsers.find((u) => u.id === fr.fromUserId) || allDbUsers[0];
         return {
           id: fr.id,
           fromUser: {
             id: fromUser.id,
             name: `${fromUser.name} ${fromUser.lastName || ''}`.trim(),
             username: fromUser.username,
-            profilePhoto: fromUser.profilePhoto,
-            bio: fromUser.bio,
+            profilePhoto: fromUser.profilePhoto || undefined,
+            bio: fromUser.bio || undefined,
           },
-          createdAt: fr.createdAt,
+          createdAt: fr.createdAt.toISOString(),
         };
       });
 
-    const pendingUserIds = store.db.friendRequests
-      .filter(
-        (fr) =>
-          fr.status === 'PENDING' && (fr.fromUserId === userId || fr.toUserId === userId)
-      )
+    const pendingUserIds = allRequests
+      .filter((fr) => fr.status === 'PENDING')
       .map((fr) => (fr.fromUserId === userId ? fr.toUserId : fr.fromUserId));
 
     const discover = allDbUsers
@@ -1036,112 +1241,157 @@ export const getFriendsData = async (req: AuthRequest, res: Response, next: Next
   }
 };
 
-export const respondFriendRequest = (req: AuthRequest, res: Response): void => {
-  const id = Number(req.params.id);
-  const { accept } = req.body as { accept: boolean };
-  const fr = store.db.friendRequests.find((item) => item.id === id);
-  if (!fr) {
-    res.status(404).json({ success: false, error: 'Solicitud no encontrada' });
-    return;
-  }
-  fr.status = accept ? 'ACCEPTED' : 'REJECTED';
-  store.save();
-  res.json({ success: true, data: fr });
-};
-
-export const sendFriendRequest = (req: AuthRequest, res: Response): void => {
-  const userId = req.userId!;
-  const toUserId = Number(req.body.toUserId);
-  if (!toUserId || toUserId === userId) {
-    res.status(400).json({ success: false, error: 'Usuario destino inválido' });
-    return;
-  }
-
-  const existing = store.db.friendRequests.find(
-    (fr) =>
-      (fr.fromUserId === userId && fr.toUserId === toUserId) ||
-      (fr.fromUserId === toUserId && fr.toUserId === userId)
-  );
-
-  if (existing) {
-    if (existing.status === 'PENDING' && existing.fromUserId === toUserId) {
-      existing.status = 'ACCEPTED';
-    } else if (existing.status === 'REJECTED') {
-      existing.fromUserId = userId;
-      existing.toUserId = toUserId;
-      existing.status = 'PENDING';
-      existing.createdAt = new Date().toISOString();
-    }
-  } else {
-    store.db.friendRequests.push({
-      id: Math.max(0, ...store.db.friendRequests.map((f) => f.id)) + 1,
-      fromUserId: userId,
-      toUserId,
-      status: 'PENDING',
-      createdAt: new Date().toISOString(),
-    });
-  }
-  store.save();
-  res.status(201).json({ success: true });
-};
-
-export const removeFriend = (req: AuthRequest, res: Response): void => {
-  const userId = req.userId!;
-  const friendId = Number(req.params.friendId);
-  store.db.friendRequests = store.db.friendRequests.filter(
-    (fr) =>
-      !(
-        (fr.fromUserId === userId && fr.toUserId === friendId) ||
-        (fr.fromUserId === friendId && fr.toUserId === userId)
-      )
-  );
-  store.save();
-  res.json({ success: true });
-};
-
-export const getRooms = (_req: AuthRequest, res: Response): void => {
-  res.json({ success: true, data: store.db.rooms });
-};
-
-export const createRoom = (req: AuthRequest, res: Response, next: NextFunction): void => {
+export const respondFriendRequest = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const userId = req.userId!;
-    const { name, description, bookTitle, bookAuthor, isPrivate } = CreateRoomSchema.parse(req.body);
-    const book = {
-      id: Math.max(0, ...store.db.books.map((b) => b.id)) + 1,
-      title: bookTitle,
-      author: bookAuthor,
-      genre: 'Ficción Literaria',
-      pages: 300,
-      coverUrl: 'https://covers.openlibrary.org/b/id/8259443-M.jpg',
-    };
-    store.db.books.push(book);
-    const newRoom = {
-      id: Math.max(0, ...store.db.rooms.map((r) => r.id)) + 1,
-      name,
-      description: description || 'Debate literario abierto para compartir impresiones.',
-      isPrivate,
-      chapterProgress: 'Lectura en curso • Capítulo 1',
-      book,
-      creatorId: userId,
-      memberIds: [userId],
-      messages: [],
-    };
-    store.db.rooms.unshift(newRoom);
-    recordActivity({
-      userId,
-      type: 'ROOM_JOINED',
-      content: `Creó la sala de lectura "${newRoom.name}" sobre "${book.title}".`,
-      room: newRoom,
+    const id = Number(req.params.id);
+    const { accept } = req.body as { accept: boolean };
+    const fr = await prisma.friendRequest.findUnique({ where: { id } });
+    if (!fr) {
+      res.status(404).json({ success: false, error: 'Solicitud no encontrada' });
+      return;
+    }
+    const updated = await prisma.friendRequest.update({
+      where: { id },
+      data: { status: accept ? 'ACCEPTED' : 'REJECTED' },
     });
-    store.save();
-    res.status(201).json({ success: true, data: newRoom });
+    res.json({
+      success: true,
+      data: {
+        ...updated,
+        createdAt: updated.createdAt.toISOString(),
+      },
+    });
   } catch (err) {
     next(err);
   }
 };
 
-export const updateRoom = (req: AuthRequest, res: Response, next: NextFunction): void => {
+export const sendFriendRequest = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const userId = req.userId!;
+    const toUserId = Number(req.body.toUserId);
+    if (!toUserId || toUserId === userId) {
+      res.status(400).json({ success: false, error: 'Usuario destino inválido' });
+      return;
+    }
+
+    const targetExists = await prisma.user.findUnique({ where: { id: toUserId }, select: { id: true } });
+    if (!targetExists) {
+      res.status(404).json({ success: false, error: 'Usuario destino no encontrado' });
+      return;
+    }
+
+    const existing = await prisma.friendRequest.findFirst({
+      where: {
+        OR: [
+          { fromUserId: userId, toUserId },
+          { fromUserId: toUserId, toUserId: userId },
+        ],
+      },
+    });
+
+    if (existing) {
+      if (existing.status === 'PENDING' && existing.fromUserId === toUserId) {
+        await prisma.friendRequest.update({
+          where: { id: existing.id },
+          data: { status: 'ACCEPTED' },
+        });
+      } else if (existing.status === 'REJECTED') {
+        await prisma.friendRequest.delete({ where: { id: existing.id } });
+        await prisma.friendRequest.create({
+          data: { fromUserId: userId, toUserId, status: 'PENDING' },
+        });
+      }
+    } else {
+      await prisma.friendRequest.create({
+        data: { fromUserId: userId, toUserId, status: 'PENDING' },
+      });
+    }
+
+    res.status(201).json({ success: true });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const removeFriend = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const userId = req.userId!;
+    const friendId = Number(req.params.friendId);
+    await prisma.friendRequest.deleteMany({
+      where: {
+        OR: [
+          { fromUserId: userId, toUserId: friendId },
+          { fromUserId: friendId, toUserId: userId },
+        ],
+      },
+    });
+    res.json({ success: true });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getRooms = async (_req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const rooms = await prisma.readingRoom.findMany({
+      include: {
+        book: true,
+        messages: { orderBy: { createdAt: 'asc' } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    res.json({ success: true, data: rooms.map(serializeRoom) });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const createRoom = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const userId = req.userId!;
+    const { name, description, bookTitle, bookAuthor, isPrivate } = CreateRoomSchema.parse(req.body);
+
+    const book = await prisma.book.create({
+      data: {
+        title: bookTitle,
+        author: bookAuthor,
+        genre: 'Ficción Literaria',
+        pages: 300,
+        coverUrl: 'https://covers.openlibrary.org/b/id/8259443-M.jpg',
+      },
+    });
+
+    const newRoom = await prisma.readingRoom.create({
+      data: {
+        name,
+        description: description || 'Debate literario abierto para compartir impresiones.',
+        isPrivate,
+        chapterProgress: 'Lectura en curso • Capítulo 1',
+        bookId: book.id,
+        creatorId: userId,
+        memberIds: [userId],
+      },
+      include: {
+        book: true,
+        messages: { orderBy: { createdAt: 'asc' } },
+      },
+    });
+
+    await recordActivity({
+      userId,
+      type: 'ROOM_JOINED',
+      content: `Creó la sala de lectura "${newRoom.name}" sobre "${book.title}".`,
+      roomId: newRoom.id,
+    });
+
+    res.status(201).json({ success: true, data: serializeRoom(newRoom) });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const updateRoom = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const userId = req.userId!;
     const roomId = Number(req.params.roomId);
@@ -1149,7 +1399,11 @@ export const updateRoom = (req: AuthRequest, res: Response, next: NextFunction):
       res.status(400).json({ success: false, error: 'ID de sala inválido' });
       return;
     }
-    const room = store.db.rooms.find((r) => r.id === roomId);
+
+    const room = await prisma.readingRoom.findUnique({
+      where: { id: roomId },
+      include: { book: true },
+    });
     if (!room) {
       res.status(404).json({ success: false, error: 'Sala no encontrada' });
       return;
@@ -1158,55 +1412,63 @@ export const updateRoom = (req: AuthRequest, res: Response, next: NextFunction):
       res.status(403).json({ success: false, error: 'Solo el creador puede editar esta sala' });
       return;
     }
+
     const payload = UpdateRoomSchema.parse(req.body);
-    if (payload.name !== undefined) room.name = payload.name;
-    if (payload.description !== undefined) room.description = payload.description;
-    if (payload.chapterProgress !== undefined) room.chapterProgress = payload.chapterProgress;
-    if (payload.isPrivate !== undefined) room.isPrivate = payload.isPrivate;
-    if (payload.bookTitle !== undefined) room.book.title = payload.bookTitle;
-    if (payload.bookAuthor !== undefined) room.book.author = payload.bookAuthor;
 
-    const storedBook = store.db.books.find((b) => b.id === room.book.id);
-    if (storedBook) {
-      if (payload.bookTitle !== undefined) storedBook.title = payload.bookTitle;
-      if (payload.bookAuthor !== undefined) storedBook.author = payload.bookAuthor;
+    if (payload.bookTitle !== undefined || payload.bookAuthor !== undefined) {
+      await prisma.book.update({
+        where: { id: room.bookId },
+        data: {
+          ...(payload.bookTitle !== undefined && { title: payload.bookTitle }),
+          ...(payload.bookAuthor !== undefined && { author: payload.bookAuthor }),
+        },
+      });
     }
 
-    for (const act of store.db.activities) {
-      if (act.type === 'ROOM_JOINED' && act.room?.id === room.id) {
-        act.room = buildRoomSummary(room);
-      }
-    }
+    const updated = await prisma.readingRoom.update({
+      where: { id: roomId },
+      data: {
+        ...(payload.name !== undefined && { name: payload.name }),
+        ...(payload.description !== undefined && { description: payload.description }),
+        ...(payload.chapterProgress !== undefined && { chapterProgress: payload.chapterProgress }),
+        ...(payload.isPrivate !== undefined && { isPrivate: payload.isPrivate }),
+      },
+      include: {
+        book: true,
+        messages: { orderBy: { createdAt: 'asc' } },
+      },
+    });
 
-    store.save();
-    res.json({ success: true, data: room });
+    res.json({ success: true, data: serializeRoom(updated) });
   } catch (err) {
     next(err);
   }
 };
 
-export const deleteRoom = (req: AuthRequest, res: Response): void => {
-  const userId = req.userId!;
-  const roomId = Number(req.params.roomId);
-  if (!Number.isInteger(roomId) || roomId <= 0) {
-    res.status(400).json({ success: false, error: 'ID de sala inválido' });
-    return;
+export const deleteRoom = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const userId = req.userId!;
+    const roomId = Number(req.params.roomId);
+    if (!Number.isInteger(roomId) || roomId <= 0) {
+      res.status(400).json({ success: false, error: 'ID de sala inválido' });
+      return;
+    }
+
+    const room = await prisma.readingRoom.findUnique({ where: { id: roomId } });
+    if (!room) {
+      res.status(404).json({ success: false, error: 'Sala no encontrada' });
+      return;
+    }
+    if (room.creatorId !== userId) {
+      res.status(403).json({ success: false, error: 'Solo el creador puede eliminar esta sala' });
+      return;
+    }
+
+    await prisma.readingRoom.delete({ where: { id: roomId } });
+    res.json({ success: true, data: { deletedRoomId: roomId } });
+  } catch (err) {
+    next(err);
   }
-  const idx = store.db.rooms.findIndex((r) => r.id === roomId);
-  if (idx === -1) {
-    res.status(404).json({ success: false, error: 'Sala no encontrada' });
-    return;
-  }
-  if (store.db.rooms[idx].creatorId !== userId) {
-    res.status(403).json({ success: false, error: 'Solo el creador puede eliminar esta sala' });
-    return;
-  }
-  store.db.rooms.splice(idx, 1);
-  store.db.activities = store.db.activities.filter(
-    (act) => !(act.type === 'ROOM_JOINED' && act.room?.id === roomId)
-  );
-  store.save();
-  res.json({ success: true, data: { deletedRoomId: roomId } });
 };
 
 export const postRoomMessage = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
@@ -1214,106 +1476,154 @@ export const postRoomMessage = async (req: AuthRequest, res: Response, next: Nex
     const userId = req.userId!;
     const roomId = Number(req.params.roomId);
     const { content } = req.body as { content: string };
-    const room = store.db.rooms.find((r) => r.id === roomId);
+
+    const room = await prisma.readingRoom.findUnique({
+      where: { id: roomId },
+      include: { book: true },
+    });
     if (!room || !content?.trim()) {
       res.status(400).json({ success: false, error: 'Mensaje inválido' });
       return;
     }
+
     const user = await prisma.user.findUnique({ where: { id: userId } });
     if (!user) {
       res.status(404).json({ success: false, error: 'Usuario no encontrado' });
       return;
     }
+
     const wasMember = room.memberIds.includes(userId);
     if (!wasMember) {
-      room.memberIds.push(userId);
-      recordActivity({
+      await prisma.readingRoom.update({
+        where: { id: roomId },
+        data: { memberIds: { push: userId } },
+      });
+      await recordActivity({
         userId,
         type: 'ROOM_JOINED',
         content: `Se unió a la sala de lectura "${room.name}".`,
-        room,
+        roomId: room.id,
       });
     }
-    const msg = {
-      id: Date.now(),
-      roomId,
-      userId,
-      userName: `${user.name} ${user.lastName || ''}`.trim(),
-      userAvatar: user.profilePhoto || '',
-      content: content.trim(),
-      createdAt: new Date().toISOString(),
-    };
-    room.messages.push(msg);
-    store.save();
-    res.status(201).json({ success: true, data: room });
+
+    await prisma.roomMessage.create({
+      data: {
+        roomId,
+        userId,
+        userName: `${user.name} ${user.lastName || ''}`.trim(),
+        userAvatar: user.profilePhoto || '',
+        content: content.trim(),
+      },
+    });
+
+    const updatedRoom = await prisma.readingRoom.findUnique({
+      where: { id: roomId },
+      include: {
+        book: true,
+        messages: { orderBy: { createdAt: 'asc' } },
+      },
+    });
+
+    res.status(201).json({ success: true, data: updatedRoom ? serializeRoom(updatedRoom) : null });
   } catch (err) {
     next(err);
   }
 };
 
-export const getUnreadChatsSummary = (req: AuthRequest, res: Response): void => {
-  const userId = req.userId!;
-  const unreadByFriend: Record<number, number> = {};
-  const lastMessageByFriend: Record<number, { content: string; createdAt: string }> = {};
+export const getUnreadChatsSummary = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const userId = req.userId!;
+    const messages = await prisma.directMessage.findMany({
+      where: {
+        OR: [{ senderId: userId }, { receiverId: userId }],
+      },
+      orderBy: { createdAt: 'asc' },
+    });
 
-  for (const m of store.db.directMessages) {
-    if (m.senderId !== userId && m.receiverId !== userId) continue;
-    const otherId = m.senderId === userId ? m.receiverId : m.senderId;
-    lastMessageByFriend[otherId] = {
-      content: m.content,
-      createdAt: m.createdAt,
+    const unreadByFriend: Record<number, number> = {};
+    const lastMessageByFriend: Record<number, { content: string; createdAt: string }> = {};
+
+    for (const m of messages) {
+      const otherId = m.senderId === userId ? m.receiverId : m.senderId;
+      lastMessageByFriend[otherId] = {
+        content: m.content,
+        createdAt: m.createdAt.toISOString(),
+      };
+      if (m.receiverId === userId && !m.read) {
+        unreadByFriend[otherId] = (unreadByFriend[otherId] || 0) + 1;
+      }
+    }
+
+    const unreadChatsCount = Object.keys(unreadByFriend).length;
+    res.json({
+      success: true,
+      data: { unreadChatsCount, unreadByFriend, lastMessageByFriend },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getChatMessages = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const userId = req.userId!;
+    const friendId = Number(req.params.friendId);
+
+    await prisma.directMessage.updateMany({
+      where: { senderId: friendId, receiverId: userId, read: false },
+      data: { read: true },
+    });
+
+    const messages = await prisma.directMessage.findMany({
+      where: {
+        OR: [
+          { senderId: userId, receiverId: friendId },
+          { senderId: friendId, receiverId: userId },
+        ],
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    res.json({
+      success: true,
+      data: messages.map((m) => ({
+        id: m.id,
+        senderId: m.senderId,
+        receiverId: m.receiverId,
+        content: m.content,
+        ...(m.imageUrl && { imageUrl: m.imageUrl }),
+        ...(m.fileAttachment && { fileAttachment: m.fileAttachment }),
+        ...(m.roomInvite && { roomInvite: m.roomInvite }),
+        ...(m.bookRecommendation && { bookRecommendation: m.bookRecommendation }),
+        read: m.read,
+        createdAt: m.createdAt.toISOString(),
+      })),
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const sendChatMessage = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const userId = req.userId!;
+    const friendId = Number(req.params.friendId);
+    const { content, roomId, bookId, imageUrl, fileAttachment } = req.body as {
+      content?: string;
+      roomId?: number;
+      bookId?: number;
+      imageUrl?: string;
+      fileAttachment?: { name: string; size: string; dataUrl?: string };
     };
-    if (m.receiverId === userId && m.read === false) {
-      unreadByFriend[otherId] = (unreadByFriend[otherId] || 0) + 1;
-    }
-  }
 
-  const unreadChatsCount = Object.keys(unreadByFriend).length;
-  res.json({
-    success: true,
-    data: { unreadChatsCount, unreadByFriend, lastMessageByFriend },
-  });
-};
+    const [room, book] = await Promise.all([
+      roomId
+        ? prisma.readingRoom.findUnique({ where: { id: roomId }, include: { book: true } })
+        : Promise.resolve(null),
+      bookId ? prisma.book.findUnique({ where: { id: bookId } }) : Promise.resolve(null),
+    ]);
 
-export const getChatMessages = (req: AuthRequest, res: Response): void => {
-  const userId = req.userId!;
-  const friendId = Number(req.params.friendId);
-  let changed = false;
-  const messages = store.db.directMessages.filter(
-    (m) =>
-      (m.senderId === userId && m.receiverId === friendId) ||
-      (m.senderId === friendId && m.receiverId === userId)
-  );
-  for (const m of messages) {
-    if (m.senderId === friendId && m.receiverId === userId && m.read === false) {
-      m.read = true;
-      changed = true;
-    }
-  }
-  if (changed) store.save();
-  res.json({ success: true, data: messages });
-};
-
-export const sendChatMessage = (req: AuthRequest, res: Response): void => {
-  const userId = req.userId!;
-  const friendId = Number(req.params.friendId);
-  const { content, roomId, bookId, imageUrl, fileAttachment } = req.body as {
-    content?: string;
-    roomId?: number;
-    bookId?: number;
-    imageUrl?: string;
-    fileAttachment?: { name: string; size: string; dataUrl?: string };
-  };
-
-  const room = roomId ? store.db.rooms.find((r) => r.id === roomId) : undefined;
-  const book = bookId ? store.db.books.find((b) => b.id === bookId) : undefined;
-
-  const newMsg = {
-    id: Date.now(),
-    senderId: userId,
-    receiverId: friendId,
-    read: false,
-    content:
+    const resolvedContent =
       content?.trim() ||
       (room
         ? `Te invito a unirte a la sala "${room.name}"`
@@ -1323,36 +1633,66 @@ export const sendChatMessage = (req: AuthRequest, res: Response): void => {
             ? '📷 Imagen adjunta'
             : fileAttachment
               ? `📎 Archivo: ${fileAttachment.name}`
-              : ''),
-    ...(imageUrl && { imageUrl }),
-    ...(fileAttachment && { fileAttachment }),
-    ...(room && {
-      roomInvite: {
-        roomId: room.id,
-        roomName: room.name,
-        bookTitle: room.book.title,
-        coverUrl: room.book.coverUrl,
+              : '');
+
+    const roomInvite = room
+      ? {
+          roomId: room.id,
+          roomName: room.name,
+          bookTitle: room.book.title,
+          coverUrl: room.book.coverUrl,
+        }
+      : undefined;
+
+    const bookRecommendation = book
+      ? {
+          bookTitle: book.title,
+          bookAuthor: book.author,
+          coverUrl: book.coverUrl,
+        }
+      : undefined;
+
+    const newMsg = await prisma.directMessage.create({
+      data: {
+        senderId: userId,
+        receiverId: friendId,
+        read: false,
+        content: resolvedContent,
+        imageUrl: imageUrl || null,
+        fileAttachment: fileAttachment ? (fileAttachment as Prisma.InputJsonValue) : Prisma.JsonNull,
+        roomInvite: roomInvite ? (roomInvite as Prisma.InputJsonValue) : Prisma.JsonNull,
+        bookRecommendation: bookRecommendation
+          ? (bookRecommendation as Prisma.InputJsonValue)
+          : Prisma.JsonNull,
       },
-    }),
-    ...(book && {
-      bookRecommendation: {
-        bookTitle: book.title,
-        bookAuthor: book.author,
-        coverUrl: book.coverUrl,
-      },
-    }),
-    createdAt: new Date().toISOString(),
-  };
-  store.db.directMessages.push(newMsg);
-  if (book) {
-    recordActivity({
-      userId,
-      type: 'BOOK_RECOMMENDATION',
-      content: `Recomendó leer "${book.title}" de ${book.author}.`,
-      book,
-      rating: 5,
     });
+
+    if (book) {
+      await recordActivity({
+        userId,
+        type: 'BOOK_RECOMMENDATION',
+        content: `Recomendó leer "${book.title}" de ${book.author}.`,
+        bookId: book.id,
+        rating: 5,
+      });
+    }
+
+    res.status(201).json({
+      success: true,
+      data: {
+        id: newMsg.id,
+        senderId: newMsg.senderId,
+        receiverId: newMsg.receiverId,
+        content: newMsg.content,
+        ...(newMsg.imageUrl && { imageUrl: newMsg.imageUrl }),
+        ...(newMsg.fileAttachment && { fileAttachment: newMsg.fileAttachment }),
+        ...(newMsg.roomInvite && { roomInvite: newMsg.roomInvite }),
+        ...(newMsg.bookRecommendation && { bookRecommendation: newMsg.bookRecommendation }),
+        read: newMsg.read,
+        createdAt: newMsg.createdAt.toISOString(),
+      },
+    });
+  } catch (err) {
+    next(err);
   }
-  store.save();
-  res.status(201).json({ success: true, data: newMsg });
 };

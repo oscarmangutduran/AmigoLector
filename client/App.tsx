@@ -18,7 +18,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { colors, fonts, radius } from './src/theme/theme';
 import { Icon } from './src/components/Icon';
-import { API_ORIGIN, api, getGoogleAuthStartUrl, getToken, setToken } from './src/services/api';
+import { API_ORIGIN, api, getGoogleAuthStartUrl, getToken, isAuthError, setToken } from './src/services/api';
 import {
   searchOpenLibrary,
   OpenLibraryBookResult,
@@ -358,7 +358,7 @@ export default function App() {
     }
   };
 
-  const loadAllData = useCallback(async () => {
+  const loadAllData = useCallback(async (opts?: { rethrow?: boolean }): Promise<boolean> => {
     try {
       const [prof, feedData, booksData, friendsData, roomsData, unreadData] = await Promise.all([
         api.getProfile(),
@@ -415,8 +415,18 @@ export default function App() {
         setActiveFriend(null);
         setChatMessages([]);
       }
+      return true;
     } catch (e: any) {
-      console.error(e);
+      if (isAuthError(e)) {
+        setToken(null);
+        setProfile(null);
+        setScreen('Login');
+        if (opts?.rethrow) throw e;
+        return false;
+      }
+      if (opts?.rethrow) throw e;
+      console.warn(e?.message || e);
+      return false;
     }
   }, []);
 
@@ -562,7 +572,7 @@ export default function App() {
         setLoading(true);
         setGoogleLoading(true);
         setToken(googleToken);
-        await loadAllData();
+        await loadAllData({ rethrow: true });
         setScreen('Muro');
       } catch (e: any) {
         setToken(null);
@@ -612,10 +622,17 @@ export default function App() {
           setScreen(urlScreen === 'Register' ? 'Register' : 'Login');
           return;
         }
-        await loadAllData();
+        const loaded = await loadAllData();
+        if (!loaded) {
+          setToken(null);
+          setProfile(null);
+          setScreen(urlScreen === 'Register' ? 'Register' : 'Login');
+          return;
+        }
         setScreen(urlScreen && urlScreen !== 'Login' && urlScreen !== 'Register' ? urlScreen : 'Muro');
       } catch {
         setToken(null);
+        setProfile(null);
         setScreen('Login');
       } finally {
         setLoading(false);
@@ -655,8 +672,12 @@ export default function App() {
         setFriends(friendsData.friends || []);
         setPendingRequests(friendsData.pendingRequests || []);
         setDiscoverUsers(friendsData.discover || []);
-      } catch {
-        // ignore polling error
+      } catch (e) {
+        if (isAuthError(e)) {
+          setToken(null);
+          setProfile(null);
+          setScreen('Login');
+        }
       }
     }, 8000);
     return () => clearInterval(timer);
@@ -688,7 +709,7 @@ export default function App() {
         }
       }
       setToken(res.token);
-      await loadAllData();
+      await loadAllData({ rethrow: true });
       setScreen('Muro');
     } catch (e: any) {
       setErrorMsg(e.message || 'Credenciales inválidas');
@@ -704,7 +725,7 @@ export default function App() {
       setLoading(true);
       const res = await api.register(regName || 'Lector', regUsername || 'lector', email, password);
       setToken(res.token);
-      await loadAllData();
+      await loadAllData({ rethrow: true });
       setScreen('Muro');
     } catch (e: any) {
       setErrorMsg(e.message || 'No se pudo completar el registro');
@@ -1351,7 +1372,13 @@ export default function App() {
 
   const openEditProfile = () => {
     if (!profile) return;
-    setEditName(`${profile.name} ${profile.lastName || ''}`.trim());
+    const trimmedName = (profile.name || '').trim();
+    const trimmedLast = (profile.lastName || '').trim();
+    const fullName =
+      trimmedLast && !trimmedName.toLowerCase().endsWith(trimmedLast.toLowerCase())
+        ? `${trimmedName} ${trimmedLast}`.trim()
+        : trimmedName;
+    setEditName(fullName);
     setEditLocation(profile.location || 'Madrid, España');
     setEditBio(profile.bio || '');
     setEditGoal(profile.readingChallengeGoal || 24);
@@ -1364,10 +1391,13 @@ export default function App() {
   };
 
   const handleSaveProfile = async () => {
+    const cleanName = editName.trim();
+    if (!cleanName) return;
     await api.updateProfile({
-      name: editName,
-      location: editLocation,
-      bio: editBio,
+      name: cleanName,
+      lastName: null,
+      location: editLocation.trim(),
+      bio: editBio.trim(),
       readingChallengeGoal: editGoal,
       favoriteGenres: editGenreList,
     });
@@ -3539,25 +3569,29 @@ export default function App() {
                   </View>
 
                   {/* ESTANTERÍA PERSONAL DE MADERA */}
-                  <Text style={[styles.gallerySerifHeading, { marginTop: 22, marginBottom: 12 }]}>
-                    Estantería Personal
-                  </Text>
-                  <View style={styles.woodBookcaseOuter}>
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      contentContainerStyle={styles.woodBookcaseShelfRow}
-                    >
-                      {(profile.userBooks || []).map((ub) => (
-                        <Image
-                          key={ub.id}
-                          source={{ uri: ub.book.coverUrl }}
-                          style={styles.woodShelfBook}
-                        />
-                      ))}
-                    </ScrollView>
-                    <View style={styles.woodBookcaseLedge} />
-                  </View>
+                  {(profile.userBooks || []).length > 0 && (
+                    <>
+                      <Text style={[styles.gallerySerifHeading, { marginTop: 22, marginBottom: 12 }]}>
+                        Estantería Personal
+                      </Text>
+                      <View style={styles.woodBookcaseOuter}>
+                        <ScrollView
+                          horizontal
+                          showsHorizontalScrollIndicator={false}
+                          contentContainerStyle={styles.woodBookcaseShelfRow}
+                        >
+                          {(profile.userBooks || []).map((ub) => (
+                            <Image
+                              key={ub.id}
+                              source={{ uri: ub.book.coverUrl }}
+                              style={styles.woodShelfBook}
+                            />
+                          ))}
+                        </ScrollView>
+                        <View style={styles.woodBookcaseLedge} />
+                      </View>
+                    </>
+                  )}
 
                   <TouchableOpacity
                     style={styles.dangerLogoutBtn}

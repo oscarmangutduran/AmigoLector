@@ -30,6 +30,19 @@ export function setToken(token: string | null): void {
   }
 }
 
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+export function isAuthError(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 401;
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken();
   const headers: Record<string, string> = {
@@ -44,19 +57,28 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       headers,
     });
   } catch {
-    throw new Error('No se pudo conectar con el servidor. Verifica que el backend esté iniciado en el puerto 4000.');
+    throw new ApiError(
+      'No se pudo conectar con el servidor. Verifica que el backend esté iniciado en el puerto 4000.',
+      0
+    );
   }
 
   let json: any = null;
   try {
     json = await res.json();
   } catch {
-    throw new Error(`Error del servidor (HTTP ${res.status})`);
+    if (res.status === 401 && !path.startsWith('/auth/')) {
+      setToken(null);
+    }
+    throw new ApiError(`Error del servidor (HTTP ${res.status})`, res.status);
   }
 
   if (!res.ok || !json?.success) {
+    if (res.status === 401 && !path.startsWith('/auth/')) {
+      setToken(null);
+    }
     const detailMsg = Array.isArray(json?.details) && json.details[0]?.message ? `: ${json.details[0].message}` : '';
-    throw new Error((json?.error || `Error en la petición (HTTP ${res.status})`) + detailMsg);
+    throw new ApiError((json?.error || `Error en la petición (HTTP ${res.status})`) + detailMsg, res.status);
   }
   return json.data as T;
 }

@@ -107,6 +107,7 @@ const RegisterSchema = z.object({
 
 const UpdateProfileSchema = z.object({
   name: z.string().trim().min(1).optional(),
+  lastName: z.string().trim().nullable().optional(),
   location: z.string().trim().optional(),
   bio: z.string().optional(),
   readingChallengeGoal: z.number().int().min(0).optional(),
@@ -599,7 +600,11 @@ export const updateProfile = async (req: AuthRequest, res: Response, next: NextF
     const updated = await prisma.user.update({
       where: { id: userId },
       data: {
-        ...(payload.name !== undefined && { name: payload.name }),
+        ...(payload.name !== undefined && {
+          name: payload.name,
+          ...(payload.lastName === undefined && { lastName: null }),
+        }),
+        ...(payload.lastName !== undefined && { lastName: payload.lastName || null }),
         ...(payload.location !== undefined && { location: payload.location }),
         ...(payload.bio !== undefined && { bio: payload.bio }),
         ...(payload.readingChallengeGoal !== undefined && {

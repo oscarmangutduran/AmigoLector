@@ -3,7 +3,6 @@
   "services": {
     "frontend": {
       "root": "client",
-      "framework": null,
       "buildCommand": "npm run build:web",
       "outputDirectory": "dist",
       "rewrites": [

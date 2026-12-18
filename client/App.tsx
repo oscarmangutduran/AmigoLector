@@ -20,6 +20,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { colors, fonts, radius } from './src/theme/theme';
 import { Icon } from './src/components/Icon';
 import { SplashAnimation } from './src/components/SplashAnimation';
+import { DownloadStoreButton } from './src/components/DownloadStoreButton';
 import {
   API_ORIGIN,
   api,
@@ -3883,40 +3884,39 @@ export default function App() {
                       Disponible para tu dispositivo móvil con sincronización en tiempo real.
                     </Text>
                     <View style={styles.getAppButtonsRow}>
-                      <TouchableOpacity
-                        style={styles.storeBtn}
-                        activeOpacity={0.85}
-                        onPress={() => {
+                      <DownloadStoreButton
+                        platform="android"
+                        overline="Descargar para"
+                        brand="Android"
+                        loadingLabel="Descargando"
+                        doneLabel="APK lista"
+                        fillColor="#15803D"
+                        onComplete={() => {
                           const androidUrl =
                             'https://github.com/oscarmangutduran/AmigoLector/releases/latest';
                           if (Platform.OS === 'web' && typeof window !== 'undefined') {
-                            window.open(androidUrl, '_blank', 'noopener,noreferrer');
+                            const opened = window.open(androidUrl, '_blank', 'noopener,noreferrer');
+                            if (!opened) {
+                              window.location.href = androidUrl;
+                            }
                           } else {
                             Linking.openURL(androidUrl).catch(() => {});
                           }
                         }}
-                      >
-                        <Icon name="android" size={24} />
-                        <View style={styles.storeBtnTextCol}>
-                          <Text style={styles.storeBtnOverline}>Descargar para</Text>
-                          <Text style={styles.storeBtnBrand}>Android</Text>
-                        </View>
-                      </TouchableOpacity>
+                      />
 
-                      <TouchableOpacity
-                        style={styles.storeBtn}
-                        activeOpacity={0.85}
-                        onPress={() => {
+                      <DownloadStoreButton
+                        platform="apple"
+                        overline="Instalar PWA"
+                        brand="Apple"
+                        loadingLabel="Preparando"
+                        doneLabel="PWA lista"
+                        fillColor="#0071E3"
+                        onComplete={() => {
                           setPwaLinkCopied(false);
                           setShowIosDownloadModal(true);
                         }}
-                      >
-                        <Icon name="apple" size={22} color="#FFFFFF" />
-                        <View style={styles.storeBtnTextCol}>
-                          <Text style={styles.storeBtnOverline}>Instalar PWA</Text>
-                          <Text style={styles.storeBtnBrand}>Apple</Text>
-                        </View>
-                      </TouchableOpacity>
+                      />
                     </View>
                   </View>
 

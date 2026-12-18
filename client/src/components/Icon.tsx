@@ -322,5 +322,64 @@ export function Icon({ name, size = 20, color = '#1E293B', filled = false }: Ico
     );
   }
 
-  return <Text style={{ fontSize: size * 0.85, color }}>•</Text>;
+  const nativeGlyphMap: Record<IconName, string> = {
+    'book-logo': '📖',
+    search: '🔍',
+    bell: '🔔',
+    heart: filled ? '♥' : '♡',
+    comment: '💬',
+    bookmark: filled ? '🔖' : '🏷',
+    dots: '⋯',
+    camera: '📷',
+    layers: '🗂',
+    crop: '✂',
+    check: '✓',
+    close: '✕',
+    plus: '+',
+    send: '➤',
+    gear: '⚙',
+    eye: '👁',
+    'eye-off': '🙈',
+    'arrow-left': '←',
+    'chevron-left': '‹',
+    lock: '🔒',
+    quote: '❝',
+    home: '⌂',
+    book: '📚',
+    users: '👥',
+    rooms: '🏛',
+    user: '👤',
+    logout: '↪',
+    edit: '✎',
+    trash: '🗑',
+    google: 'G',
+  };
+
+  if (name === 'google') {
+    return (
+      <Text
+        style={{
+          fontSize: size * 0.9,
+          fontWeight: '800',
+          color: '#4285F4',
+          lineHeight: size * 1.05,
+        }}
+      >
+        G
+      </Text>
+    );
+  }
+
+  return (
+    <Text
+      style={{
+        fontSize: size * 0.88,
+        color,
+        fontWeight: name === 'plus' || name === 'check' || name === 'arrow-left' ? '700' : '500',
+        lineHeight: size * 1.05,
+      }}
+    >
+      {nativeGlyphMap[name] || '•'}
+    </Text>
+  );
 }

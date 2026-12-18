@@ -3,15 +3,13 @@ import { Platform } from 'react-native';
 function resolveApiOrigin(): string {
   const envUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
   if (envUrl) return envUrl.replace(/\/+$/, '');
-  if (
-    Platform.OS === 'web' &&
-    typeof window !== 'undefined' &&
-    window.location?.origin &&
-    !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(window.location.origin)
-  ) {
-    return window.location.origin.replace(/\/+$/, '');
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.origin) {
+    if (!/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(window.location.origin)) {
+      return window.location.origin.replace(/\/+$/, '');
+    }
+    return 'http://localhost:4000';
   }
-  return 'http://localhost:4000';
+  return 'https://amigolector.vercel.app';
 }
 
 export const API_ORIGIN = resolveApiOrigin();

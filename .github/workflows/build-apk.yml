@@ -1,0 +1,74 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install client dependencies
+        working-directory: client
+        run: npm ci
+
+      - name: Expo Prebuild (Android)
+        working-directory: client
+        env:
+          EXPO_NO_TELEMETRY: '1'
+          CI: '1'
+          EXPO_PUBLIC_API_URL: https://amigolector.vercel.app
+        run: npx expo prebuild --platform android --non-interactive --clean
+
+      - name: Build Android Release APK
+        working-directory: client/android
+        env:
+          EXPO_PUBLIC_API_URL: https://amigolector.vercel.app
+          ORG_GRADLE_PROJECT_reactNativeArchitectures: arm64-v8a,armeabi-v7a
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Copy APK to friendly filename
+        run: |
+          mkdir -p release-apk
+          cp client/android/app/build/outputs/apk/release/app-release.apk release-apk/AmigoLector.apk
+          ls -lh release-apk/AmigoLector.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AmigoLector-APK
+          path: release-apk/AmigoLector.apk
+          retention-days: 30
+
+      - name: Publish GitHub Release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-apk/AmigoLector.apk
+          generate_release_notes: true

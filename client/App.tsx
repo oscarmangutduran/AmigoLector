@@ -18,6 +18,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { colors, fonts, radius } from './src/theme/theme';
 import { Icon } from './src/components/Icon';
+import { SplashAnimation } from './src/components/SplashAnimation';
 import { API_ORIGIN, api, getGoogleAuthStartUrl, getToken, isAuthError, setToken } from './src/services/api';
 import {
   searchOpenLibrary,
@@ -208,6 +209,8 @@ function pickWebAnyFile(
 export default function App() {
   const [screen, setScreen] = useState<ScreenName>('Login');
   const [loading, setLoading] = useState(true);
+  const [bootReady, setBootReady] = useState(false);
+  const [showSplash, setShowSplash] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
 
@@ -648,6 +651,7 @@ export default function App() {
         setScreen('Login');
       } finally {
         setLoading(false);
+        setBootReady(true);
       }
     };
     init();
@@ -1509,7 +1513,7 @@ export default function App() {
     setScreen('Perfil');
   };
 
-  if (loading) {
+  if (loading && !showSplash) {
     return (
       <SafeAreaView style={styles.outerShell}>
         <View style={[styles.mobileFrame, styles.centerBox]}>
@@ -4704,6 +4708,13 @@ export default function App() {
                 </View>
               </View>
             </Modal>
+
+            {showSplash && (
+              <SplashAnimation
+                isAppReady={bootReady}
+                onFinish={() => setShowSplash(false)}
+              />
+            )}
           </View>
         </SafeAreaView>
       </NavigationContainer>

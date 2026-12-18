@@ -3910,7 +3910,7 @@ function AppContent() {
                           if (Platform.OS === 'web' && typeof document !== 'undefined') {
                             const link = document.createElement('a');
                             link.href = downloadUrl;
-                            link.setAttribute('download', 'AmigoLector.apk');
+                            link.setAttribute('download', '');
                             link.rel = 'noopener noreferrer';
                             document.body.appendChild(link);
                             link.click();

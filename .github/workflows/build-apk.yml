@@ -58,35 +58,39 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
 
-      - name: Copy APK to friendly filename
+      - name: Determine Release Tag and APK filename
+        id: release_tag
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            RAW_TAG="${GITHUB_REF#refs/tags/}"
+          elif [ -n "${{ inputs.release_tag }}" ]; then
+            RAW_TAG="${{ inputs.release_tag }}"
+          else
+            RAW_TAG="v1.0.${GITHUB_RUN_NUMBER}"
+          fi
+          CLEAN_VER="${RAW_TAG#v}"
+          TAG="v${CLEAN_VER}"
+          APK_FILE="amigolector-v${CLEAN_VER}.apk"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "apk_file=${APK_FILE}" >> "$GITHUB_OUTPUT"
+
+      - name: Copy APK to versioned filename
         run: |
           mkdir -p release-apk
-          cp client/android/app/build/outputs/apk/release/app-release.apk release-apk/AmigoLector.apk
-          ls -lh release-apk/AmigoLector.apk
+          cp client/android/app/build/outputs/apk/release/app-release.apk "release-apk/${{ steps.release_tag.outputs.apk_file }}"
+          ls -lh "release-apk/${{ steps.release_tag.outputs.apk_file }}"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AmigoLector-APK
-          path: release-apk/AmigoLector.apk
+          name: amigolector-${{ steps.release_tag.outputs.tag }}
+          path: release-apk/${{ steps.release_tag.outputs.apk_file }}
           retention-days: 30
-
-      - name: Determine Release Tag
-        id: release_tag
-        run: |
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            TAG="${GITHUB_REF#refs/tags/}"
-          elif [ -n "${{ inputs.release_tag }}" ]; then
-            TAG="${{ inputs.release_tag }}"
-          else
-            TAG="v1.0.${GITHUB_RUN_NUMBER}"
-          fi
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release_tag.outputs.tag }}
           name: AmigoLector ${{ steps.release_tag.outputs.tag }}
-          files: release-apk/AmigoLector.apk
+          files: release-apk/${{ steps.release_tag.outputs.apk_file }}
           generate_release_notes: true

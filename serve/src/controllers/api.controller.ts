@@ -1811,21 +1811,18 @@ export const downloadAndroidApk = async (
     }
 
     const repoSlug = process.env.GITHUB_REPO?.trim() || 'oscarmangutduran/AmigoLector';
-    const fallbackUrl = `https://github.com/${repoSlug}/releases/latest/download/AmigoLector.apk`;
+    const fallbackUrl = `https://github.com/${repoSlug}/releases/latest`;
     const ghToken = process.env.GITHUB_TOKEN?.trim();
 
-    if (!ghToken) {
-      res.redirect(302, fallbackUrl);
-      return;
-    }
+    const ghHeaders: Record<string, string> = {
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'AmigoLector-Server',
+      ...(ghToken ? { Authorization: `Bearer ${ghToken}` } : {}),
+    };
 
-    // Obtener el último release y redirigir a la URL firmada del asset .apk (evita el límite de payload en Vercel)
+    // Obtener el último release y localizar automáticamente el asset amigolector-v*.apk
     const releaseResp = await fetch(`https://api.github.com/repos/${repoSlug}/releases/latest`, {
-      headers: {
-        Authorization: `Bearer ${ghToken}`,
-        Accept: 'application/vnd.github+json',
-        'User-Agent': 'AmigoLector-Server',
-      },
+      headers: ghHeaders,
     });
 
     if (!releaseResp.ok) {
@@ -1838,23 +1835,31 @@ export const downloadAndroidApk = async (
       ? releaseJson.assets.find((a: any) => typeof a?.name === 'string' && a.name.endsWith('.apk'))
       : null;
 
-    if (!apkAsset?.url) {
+    if (!apkAsset) {
       res.redirect(302, fallbackUrl);
       return;
     }
 
-    const assetResp = await fetch(apkAsset.url, {
-      redirect: 'manual',
-      headers: {
-        Authorization: `Bearer ${ghToken}`,
-        Accept: 'application/octet-stream',
-        'User-Agent': 'AmigoLector-Server',
-      },
-    });
+    // Si hay token (repo privado), obtener la URL firmada del asset para descargar directamente
+    if (ghToken && apkAsset.url) {
+      const assetResp = await fetch(apkAsset.url, {
+        redirect: 'manual',
+        headers: {
+          Authorization: `Bearer ${ghToken}`,
+          Accept: 'application/octet-stream',
+          'User-Agent': 'AmigoLector-Server',
+        },
+      });
 
-    const signedLocation = assetResp.headers.get('location');
-    if (signedLocation) {
-      res.redirect(302, signedLocation);
+      const signedLocation = assetResp.headers.get('location');
+      if (signedLocation) {
+        res.redirect(302, signedLocation);
+        return;
+      }
+    }
+
+    if (apkAsset.browser_download_url) {
+      res.redirect(302, apkAsset.browser_download_url);
       return;
     }
 

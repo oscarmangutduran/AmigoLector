@@ -288,6 +288,9 @@ export default function App() {
   const [previewModalImage, setPreviewModalImage] = useState<UploadedImage | null>(null);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [showIosDownloadModal, setShowIosDownloadModal] = useState(false);
+  const [isStandalonePwa, setIsStandalonePwa] = useState(false);
+  const [deferredPwaPrompt, setDeferredPwaPrompt] = useState<any>(null);
+  const [pwaLinkCopied, setPwaLinkCopied] = useState(false);
   const [showAddBookModal, setShowAddBookModal] = useState(false);
   const [newBookTitle, setNewBookTitle] = useState('');
   const [newBookAuthor, setNewBookAuthor] = useState('');
@@ -491,6 +494,37 @@ export default function App() {
       }
     }
   }, [screen]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+
+    // Detectar si ya corre como PWA instalada (iOS standalone o display-mode: standalone)
+    const standalone =
+      Boolean((window.navigator as any)?.standalone) ||
+      Boolean(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    setIsStandalonePwa(standalone);
+
+    // Registrar Service Worker para habilitar experiencia PWA completa en Apple/Web
+    if ('serviceWorker' in window.navigator) {
+      window.navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+
+    const onBeforeInstallPrompt = (e: any) => {
+      e.preventDefault();
+      setDeferredPwaPrompt(e);
+    };
+    const onAppInstalled = () => {
+      setDeferredPwaPrompt(null);
+      setIsStandalonePwa(true);
+    };
+
+    window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+    window.addEventListener('appinstalled', onAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', onAppInstalled);
+    };
+  }, []);
 
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
@@ -3872,11 +3906,14 @@ export default function App() {
                       <TouchableOpacity
                         style={styles.storeBtn}
                         activeOpacity={0.85}
-                        onPress={() => setShowIosDownloadModal(true)}
+                        onPress={() => {
+                          setPwaLinkCopied(false);
+                          setShowIosDownloadModal(true);
+                        }}
                       >
                         <Icon name="apple" size={22} color="#FFFFFF" />
                         <View style={styles.storeBtnTextCol}>
-                          <Text style={styles.storeBtnOverline}>Conseguir en</Text>
+                          <Text style={styles.storeBtnOverline}>Instalar PWA</Text>
                           <Text style={styles.storeBtnBrand}>Apple</Text>
                         </View>
                       </TouchableOpacity>
@@ -4777,7 +4814,7 @@ export default function App() {
               </View>
             </Modal>
 
-            {/* MODAL INSTALAR APP EN APPLE / iOS */}
+            {/* MODAL INSTALAR PWA EN APPLE / iOS */}
             <Modal visible={showIosDownloadModal} transparent animationType="fade">
               <View style={styles.modalOverlay}>
                 <View style={styles.modalCard}>
@@ -4785,28 +4822,72 @@ export default function App() {
                     <View style={styles.iosModalIconBadge}>
                       <Icon name="apple" size={26} color="#FFFFFF" />
                     </View>
-                    <Text style={styles.subScreenSerifTitle}>AmigoLector para Apple</Text>
+                    <Text style={styles.subScreenSerifTitle}>PWA para Apple (iOS)</Text>
                   </View>
-                  <Text style={[styles.mutedText, { textAlign: 'center', marginBottom: 12 }]}>
-                    La app nativa para App Store llegará próximamente. Mientras tanto, puedes
-                    instalar AmigoLector en tu iPhone o iPad en 3 pasos:
-                  </Text>
-                  <View style={styles.iosStepsBox}>
-                    <Text style={styles.iosStepLine}>
-                      1. Abre amigolector.vercel.app en Safari.
+
+                  {isStandalonePwa ? (
+                    <Text style={[styles.mutedText, { textAlign: 'center', marginBottom: 14 }]}>
+                      ¡Ya tienes instalada y abierta la PWA de AmigoLector en tu dispositivo!
                     </Text>
-                    <Text style={styles.iosStepLine}>
-                      2. Pulsa el botón Compartir en la barra inferior.
-                    </Text>
-                    <Text style={styles.iosStepLine}>
-                      3. Selecciona «Añadir a pantalla de inicio».
-                    </Text>
-                  </View>
+                  ) : (
+                    <>
+                      <Text style={[styles.mutedText, { textAlign: 'center', marginBottom: 12 }]}>
+                        Instala AmigoLector como app a pantalla completa en tu iPhone o iPad sin
+                        pasar por la App Store:
+                      </Text>
+                      <View style={styles.iosStepsBox}>
+                        <Text style={styles.iosStepLine}>
+                          1. Abre https://amigolector.vercel.app en Safari.
+                        </Text>
+                        <Text style={styles.iosStepLine}>
+                          2. Toca el botón Compartir (cuadrado con flecha hacia arriba).
+                        </Text>
+                        <Text style={styles.iosStepLine}>
+                          3. Elige «Añadir a pantalla de inicio» y pulsa Añadir.
+                        </Text>
+                      </View>
+
+                      {deferredPwaPrompt ? (
+                        <TouchableOpacity
+                          style={[styles.primaryBtn, { marginTop: 12 }]}
+                          onPress={async () => {
+                            try {
+                              await deferredPwaPrompt.prompt();
+                              await deferredPwaPrompt.userChoice;
+                            } catch {
+                              // ignore
+                            }
+                            setDeferredPwaPrompt(null);
+                            setShowIosDownloadModal(false);
+                          }}
+                        >
+                          <Text style={styles.primaryBtnText}>Instalar PWA ahora</Text>
+                        </TouchableOpacity>
+                      ) : null}
+
+                      {Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard ? (
+                        <TouchableOpacity
+                          style={[styles.secondaryBtn, { marginTop: 10 }]}
+                          onPress={() => {
+                            navigator.clipboard
+                              .writeText('https://amigolector.vercel.app')
+                              .then(() => setPwaLinkCopied(true))
+                              .catch(() => {});
+                          }}
+                        >
+                          <Text style={styles.secondaryBtnText}>
+                            {pwaLinkCopied ? '✓ Enlace copiado para Safari' : 'Copiar enlace para Safari'}
+                          </Text>
+                        </TouchableOpacity>
+                      ) : null}
+                    </>
+                  )}
+
                   <TouchableOpacity
-                    style={[styles.primaryBtn, { marginTop: 14 }]}
+                    style={[styles.primaryBtn, { marginTop: 12 }]}
                     onPress={() => setShowIosDownloadModal(false)}
                   >
-                    <Text style={styles.primaryBtnText}>Entendido</Text>
+                    <Text style={styles.primaryBtnText}>Cerrar</Text>
                   </TouchableOpacity>
                 </View>
               </View>

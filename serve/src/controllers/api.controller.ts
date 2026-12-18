@@ -7,7 +7,11 @@ import prisma from '../models/prisma';
 import { INITIAL_SEED_USERS } from '../models/seedUsers';
 import { ActivityType } from '../types/models';
 import { AuthRequest, createToken } from '../middlewares/auth.middleware';
-import { sendWelcomeEmail, sendPasswordResetEmail } from '../services/email.service';
+import {
+  sendWelcomeEmail,
+  sendPasswordResetEmail,
+  sendPasswordChangedEmail,
+} from '../services/email.service';
 import {
   GoogleUserProfile,
   OAuthMode,
@@ -391,7 +395,15 @@ export const resetPassword = async (req: Request, res: Response, next: NextFunct
       },
     });
 
-    res.json({ success: true, data: { message: 'Contraseña actualizada correctamente' } });
+    const emailSent = await sendPasswordChangedEmail(user.email, user.name).catch(() => false);
+
+    res.json({
+      success: true,
+      data: {
+        message: 'Contraseña actualizada correctamente',
+        emailSent,
+      },
+    });
   } catch (err) {
     next(err);
   }

@@ -159,3 +159,43 @@ export async function sendPasswordResetEmail(
     `,
   });
 }
+
+export async function sendPasswordChangedEmail(to: string, name: string): Promise<boolean> {
+  const safeName = escapeHtml(name.trim() || 'Lector');
+  const changedAt = new Date().toLocaleString('es-ES', {
+    dateStyle: 'long',
+    timeStyle: 'short',
+    timeZone: 'Europe/Madrid',
+  });
+
+  return sendMailWithFallback({
+    to,
+    subject: 'Tu contraseña de AmigoLector ha sido cambiada 🔒',
+    text: `Hola ${name.trim() || 'Lector'},\n\nTe confirmamos que la contraseña de tu cuenta de AmigoLector se ha actualizado correctamente (${changedAt}).\n\nYa puedes iniciar sesión con tu nueva contraseña en: ${APP_URL}\n\nSi no realizaste este cambio, restablece tu contraseña de inmediato o escríbenos a ${DEFAULT_SMTP_USER}.\n\nUn abrazo,\nEl equipo de AmigoLector`,
+    html: `
+      <div style="font-family: Georgia, serif; background:#FAF7F2; padding:32px 24px; color:#1E293B; max-width:540px; margin:0 auto; border-radius:16px; border:1px solid #E8E0D5;">
+        <div style="text-align:center; margin-bottom:20px;">
+          <span style="display:inline-block; font-size:26px; font-weight:700; color:#1E293B; letter-spacing:-0.4px;">AmigoLector</span>
+          <div style="width:48px; height:3px; background:#C85A32; border-radius:2px; margin:10px auto 0;"></div>
+        </div>
+        <h2 style="color:#C85A32; margin:0 0 14px; font-size:22px;">Contraseña actualizada</h2>
+        <p style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size:15px; line-height:1.65; margin:0 0 14px;">
+          Hola <strong>${safeName}</strong>, te confirmamos que la contraseña de tu cuenta en <strong>AmigoLector</strong> se ha cambiado correctamente el <strong>${escapeHtml(changedAt)}</strong>.
+        </p>
+        <p style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size:14px; line-height:1.6; color:#475569; margin:0 0 22px;">
+          Si no realizaste este cambio, te recomendamos restablecer tu contraseña de inmediato o escribirnos a <a href="mailto:${DEFAULT_SMTP_USER}" style="color:#C85A32;">${DEFAULT_SMTP_USER}</a>.
+        </p>
+        <div style="text-align:center; margin:24px 0;">
+          <a href="${APP_URL}" style="display:inline-block; background:#C85A32; color:#FFFFFF; text-decoration:none; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size:15px; font-weight:700; padding:12px 26px; border-radius:999px;">
+            Iniciar sesión en AmigoLector
+          </a>
+        </div>
+        <p style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size:13px; color:#64748B; margin:24px 0 0; border-top:1px solid #E8E0D5; padding-top:16px;">
+          Un abrazo,<br/>
+          <strong>El equipo de AmigoLector</strong><br/>
+          <span style="color:#94A3B8;">${DEFAULT_SMTP_USER}</span>
+        </p>
+      </div>
+    `,
+  });
+}

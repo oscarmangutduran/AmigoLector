@@ -287,6 +287,7 @@ export default function App() {
   // Modals
   const [previewModalImage, setPreviewModalImage] = useState<UploadedImage | null>(null);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [showIosDownloadModal, setShowIosDownloadModal] = useState(false);
   const [showAddBookModal, setShowAddBookModal] = useState(false);
   const [newBookTitle, setNewBookTitle] = useState('');
   const [newBookAuthor, setNewBookAuthor] = useState('');
@@ -3839,6 +3840,49 @@ export default function App() {
                     </>
                   )}
 
+                  {/* DESCARGAR LA APP (ANDROID / APPLE) */}
+                  <View style={styles.getAppCard}>
+                    <Text style={styles.getAppTitle}>
+                      Si quieres conseguir la app, haz clic aquí
+                    </Text>
+                    <Text style={styles.getAppSubtitle}>
+                      Disponible para tu dispositivo móvil con sincronización en tiempo real.
+                    </Text>
+                    <View style={styles.getAppButtonsRow}>
+                      <TouchableOpacity
+                        style={styles.storeBtn}
+                        activeOpacity={0.85}
+                        onPress={() => {
+                          const androidUrl =
+                            'https://github.com/oscarmangutduran/AmigoLector/releases/latest';
+                          if (Platform.OS === 'web' && typeof window !== 'undefined') {
+                            window.open(androidUrl, '_blank', 'noopener,noreferrer');
+                          } else {
+                            Linking.openURL(androidUrl).catch(() => {});
+                          }
+                        }}
+                      >
+                        <Icon name="android" size={24} />
+                        <View style={styles.storeBtnTextCol}>
+                          <Text style={styles.storeBtnOverline}>Descargar para</Text>
+                          <Text style={styles.storeBtnBrand}>Android</Text>
+                        </View>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        style={styles.storeBtn}
+                        activeOpacity={0.85}
+                        onPress={() => setShowIosDownloadModal(true)}
+                      >
+                        <Icon name="apple" size={22} color="#FFFFFF" />
+                        <View style={styles.storeBtnTextCol}>
+                          <Text style={styles.storeBtnOverline}>Conseguir en</Text>
+                          <Text style={styles.storeBtnBrand}>Apple</Text>
+                        </View>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+
                   <TouchableOpacity
                     style={styles.dangerLogoutBtn}
                     onPress={() => setShowLogoutConfirm(true)}
@@ -4729,6 +4773,41 @@ export default function App() {
                       )}
                     </TouchableOpacity>
                   </View>
+                </View>
+              </View>
+            </Modal>
+
+            {/* MODAL INSTALAR APP EN APPLE / iOS */}
+            <Modal visible={showIosDownloadModal} transparent animationType="fade">
+              <View style={styles.modalOverlay}>
+                <View style={styles.modalCard}>
+                  <View style={{ alignItems: 'center', marginBottom: 10 }}>
+                    <View style={styles.iosModalIconBadge}>
+                      <Icon name="apple" size={26} color="#FFFFFF" />
+                    </View>
+                    <Text style={styles.subScreenSerifTitle}>AmigoLector para Apple</Text>
+                  </View>
+                  <Text style={[styles.mutedText, { textAlign: 'center', marginBottom: 12 }]}>
+                    La app nativa para App Store llegará próximamente. Mientras tanto, puedes
+                    instalar AmigoLector en tu iPhone o iPad en 3 pasos:
+                  </Text>
+                  <View style={styles.iosStepsBox}>
+                    <Text style={styles.iosStepLine}>
+                      1. Abre amigolector.vercel.app en Safari.
+                    </Text>
+                    <Text style={styles.iosStepLine}>
+                      2. Pulsa el botón Compartir en la barra inferior.
+                    </Text>
+                    <Text style={styles.iosStepLine}>
+                      3. Selecciona «Añadir a pantalla de inicio».
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    style={[styles.primaryBtn, { marginTop: 14 }]}
+                    onPress={() => setShowIosDownloadModal(false)}
+                  >
+                    <Text style={styles.primaryBtnText}>Entendido</Text>
+                  </TouchableOpacity>
                 </View>
               </View>
             </Modal>
@@ -6142,6 +6221,79 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.35,
     shadowRadius: 8,
     elevation: 4,
+  },
+  getAppCard: {
+    marginTop: 22,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 16,
+  },
+  getAppTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    fontFamily: fonts.serif,
+    color: colors.ink,
+    textAlign: 'center',
+  },
+  getAppSubtitle: {
+    fontSize: 12,
+    color: colors.muted,
+    textAlign: 'center',
+    marginTop: 4,
+    marginBottom: 14,
+  },
+  getAppButtonsRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  storeBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    backgroundColor: '#111827',
+    borderRadius: 14,
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+  },
+  storeBtnTextCol: {
+    alignItems: 'flex-start',
+  },
+  storeBtnOverline: {
+    fontSize: 10,
+    color: '#CBD5E1',
+    lineHeight: 12,
+  },
+  storeBtnBrand: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    lineHeight: 18,
+  },
+  iosModalIconBadge: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: '#111827',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  iosStepsBox: {
+    backgroundColor: colors.background,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 12,
+    gap: 6,
+  },
+  iosStepLine: {
+    fontSize: 13,
+    color: colors.ink,
+    lineHeight: 18,
   },
   dangerLogoutBtn: {
     backgroundColor: colors.dangerSoft,

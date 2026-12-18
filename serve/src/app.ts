@@ -11,7 +11,12 @@ app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ limit: '15mb', extended: true }));
 
 app.use('/health', healthRoutes);
-app.use('/api', apiRoutes);
+app.use('/api', (_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  next();
+}, apiRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

@@ -1,4 +1,7 @@
 import { Platform } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
+
+const TOKEN_STORAGE_KEY = 'userToken';
 
 function resolveApiOrigin(): string {
   const envUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
@@ -27,9 +30,27 @@ export function getGoogleAuthStartUrl(
 }
 let memoryToken: string | null = null;
 
+export async function hydrateToken(): Promise<string | null> {
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      memoryToken = window.localStorage.getItem(TOKEN_STORAGE_KEY) || memoryToken;
+    }
+    return memoryToken;
+  }
+  try {
+    const stored = await SecureStore.getItemAsync(TOKEN_STORAGE_KEY);
+    if (stored) {
+      memoryToken = stored;
+    }
+  } catch {
+    // Fallback silencioso a memoria si SecureStore no está disponible
+  }
+  return memoryToken;
+}
+
 export function getToken(): string | null {
   if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
-    return window.localStorage.getItem('userToken') || memoryToken;
+    return window.localStorage.getItem(TOKEN_STORAGE_KEY) || memoryToken;
   }
   return memoryToken;
 }
@@ -37,8 +58,16 @@ export function getToken(): string | null {
 export function setToken(token: string | null): void {
   memoryToken = token;
   if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
-    if (token) window.localStorage.setItem('userToken', token);
-    else window.localStorage.removeItem('userToken');
+    if (token) window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    else window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+    return;
+  }
+  if (Platform.OS !== 'web') {
+    if (token) {
+      SecureStore.setItemAsync(TOKEN_STORAGE_KEY, token).catch(() => {});
+    } else {
+      SecureStore.deleteItemAsync(TOKEN_STORAGE_KEY).catch(() => {});
+    }
   }
 }
 
@@ -59,6 +88,8 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    'Cache-Control': 'no-cache',
+    Pragma: 'no-cache',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 
@@ -66,11 +97,12 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   try {
     res = await fetch(`${API_BASE}${path}`, {
       ...options,
+      cache: 'no-store',
       headers,
     });
   } catch {
     throw new ApiError(
-      'No se pudo conectar con el servidor. Verifica que el backend esté iniciado en el puerto 4000.',
+      'No se pudo conectar con el servidor. Verifica tu conexión a internet.',
       0
     );
   }
@@ -134,6 +166,14 @@ export const api = {
   getFeed: () => request<any[]>('/feed'),
   createPost: (data: { content: string; imageUrl?: string | null; bookId?: number; rating?: number }) =>
     request<any>('/feed/post', { method: 'POST', body: JSON.stringify(data) }),
+  togglePostLike: (postId: number) =>
+    request<{ postId: number; likedByMe: boolean; likes: number }>(`/feed/${postId}/like`, {
+      method: 'POST',
+    }),
+  togglePostSave: (postId: number) =>
+    request<{ postId: number; savedByMe: boolean }>(`/feed/${postId}/save`, {
+      method: 'POST',
+    }),
   getBooks: () => request<any[]>('/books'),
   addBook: (data: any) =>
     request<any>('/books', { method: 'POST', body: JSON.stringify(data) }),

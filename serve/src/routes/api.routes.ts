@@ -13,6 +13,8 @@ import {
   updateProfile,
   getFeed,
   createPost,
+  togglePostLike,
+  togglePostSave,
   getBooks,
   addBook,
   updateUserBook,
@@ -50,6 +52,8 @@ router.put('/users/profile', authenticate, updateProfile);
 // Muro / Publicaciones
 router.get('/feed', authenticate, getFeed);
 router.post('/feed/post', authenticate, createPost);
+router.post('/feed/:postId/like', authenticate, togglePostLike);
+router.post('/feed/:postId/save', authenticate, togglePostSave);
 
 // Mis Libros
 router.get('/books', authenticate, getBooks);

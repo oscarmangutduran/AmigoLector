@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -12,6 +12,7 @@ import {
   Platform,
   ActivityIndicator,
   Linking,
+  AppState,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer } from '@react-navigation/native';
@@ -19,7 +20,15 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { colors, fonts, radius } from './src/theme/theme';
 import { Icon } from './src/components/Icon';
 import { SplashAnimation } from './src/components/SplashAnimation';
-import { API_ORIGIN, api, getGoogleAuthStartUrl, getToken, isAuthError, setToken } from './src/services/api';
+import {
+  API_ORIGIN,
+  api,
+  getGoogleAuthStartUrl,
+  getToken,
+  hydrateToken,
+  isAuthError,
+  setToken,
+} from './src/services/api';
 
 const APP_LOGO_IMAGE = require('./assets/logo.png');
 import {
@@ -319,115 +328,116 @@ export default function App() {
   const [newGenreInput, setNewGenreInput] = useState('');
   const [showAddGenre, setShowAddGenre] = useState(false);
 
-  const getLocalStatusMap = (uid?: number): Record<number, { status: ReadingStatus; progress: number }> => {
-    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
-      try {
-        const key = uid ? `amigolector_book_statuses_${uid}` : 'amigolector_book_statuses';
-        const raw = window.localStorage.getItem(key);
-        if (raw) return JSON.parse(raw);
-      } catch {
-        // ignore
-      }
-    }
-    return {};
-  };
+  const syncInFlightRef = useRef(false);
+  const screenRef = useRef<ScreenName>(screen);
+  const activeFriendRef = useRef<FriendUser | null>(activeFriend);
+  const activeRoomRef = useRef<ReadingRoom | null>(activeRoom);
+  const chatViewModeRef = useRef<'LIST' | 'CONVERSATION'>(chatViewMode);
+  const localChatsRef = useRef<Record<number, DirectMessage[]>>(localChatsByFriend);
 
-  const saveLocalStatus = (bookId: number, status: ReadingStatus, progress: number) => {
-    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
-      try {
-        const uid = profile?.id;
-        const key = uid ? `amigolector_book_statuses_${uid}` : 'amigolector_book_statuses';
-        const map = getLocalStatusMap(uid);
-        map[bookId] = { status, progress };
-        window.localStorage.setItem(key, JSON.stringify(map));
-      } catch {
-        // ignore
-      }
-    }
-  };
+  screenRef.current = screen;
+  activeFriendRef.current = activeFriend;
+  activeRoomRef.current = activeRoom;
+  chatViewModeRef.current = chatViewMode;
+  localChatsRef.current = localChatsByFriend;
 
-  const getLocalCustomBooks = (uid?: number): UserBook[] => {
+  const clearLegacyLocalBookCache = (uid?: number) => {
     if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
       try {
-        const key = uid ? `amigolector_custom_books_${uid}` : 'amigolector_custom_books';
-        const raw = window.localStorage.getItem(key);
-        if (raw) return JSON.parse(raw);
-      } catch {
-        // ignore
-      }
-    }
-    return [];
-  };
-
-  const saveLocalCustomBook = (ub: UserBook) => {
-    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
-      try {
-        const uid = profile?.id || ub.userId;
-        const key = uid ? `amigolector_custom_books_${uid}` : 'amigolector_custom_books';
-        const current = getLocalCustomBooks(uid);
-        const filtered = current.filter(
-          (item) => item.book.title.toLowerCase() !== ub.book.title.toLowerCase()
-        );
-        window.localStorage.setItem(key, JSON.stringify([ub, ...filtered]));
+        window.localStorage.removeItem('amigolector_book_statuses');
+        window.localStorage.removeItem('amigolector_custom_books');
+        if (uid) {
+          window.localStorage.removeItem(`amigolector_book_statuses_${uid}`);
+          window.localStorage.removeItem(`amigolector_custom_books_${uid}`);
+        }
       } catch {
         // ignore
       }
     }
   };
 
-  const loadAllData = useCallback(async (opts?: { rethrow?: boolean }): Promise<boolean> => {
+  const loadAllData = useCallback(async (opts?: { rethrow?: boolean; silent?: boolean }): Promise<boolean> => {
+    if (opts?.silent && syncInFlightRef.current) return true;
+    syncInFlightRef.current = true;
     try {
-      const [prof, feedData, booksData, friendsData, roomsData, unreadData] = await Promise.all([
-        api.getProfile(),
-        api.getFeed(),
-        api.getBooks(),
-        api.getFriends(),
-        api.getRooms(),
-        api.getChatUnread().catch(() => ({
-          unreadChatsCount: 0,
-          unreadByFriend: {},
-          lastMessageByFriend: {},
-        })),
-      ]);
-      const localMap = getLocalStatusMap(prof?.id);
-      const customBooks = getLocalCustomBooks(prof?.id);
-      const serverBooks = booksData as UserBook[];
-      const extraLocal = customBooks.filter(
-        (cb) =>
-          !serverBooks.some(
-            (sb) => sb.book.title.toLowerCase() === cb.book.title.toLowerCase()
-          )
-      );
-      const mergedBooks = [...extraLocal, ...serverBooks].map((ub) => {
+      const currentFriend = activeFriendRef.current;
+      const shouldSyncActiveChat =
+        screenRef.current === 'Chat' &&
+        chatViewModeRef.current === 'CONVERSATION' &&
+        Boolean(currentFriend?.id);
+
+      const [prof, feedData, booksData, friendsData, roomsData, unreadData, activeChatMsgs] =
+        await Promise.all([
+          api.getProfile(),
+          api.getFeed(),
+          api.getBooks(),
+          api.getFriends(),
+          api.getRooms(),
+          api.getChatUnread().catch(() => ({
+            unreadChatsCount: 0,
+            unreadByFriend: {},
+            lastMessageByFriend: {},
+          })),
+          shouldSyncActiveChat && currentFriend
+            ? api.getChat(currentFriend.id).catch(() => null)
+            : Promise.resolve(null),
+        ]);
+
+      clearLegacyLocalBookCache(prof?.id);
+
+      const serverBooks = (booksData as UserBook[]).map((ub) => {
         const normalizedGenre = categorizeGenreFromSubjects(
           [ub.book.genre || ''],
           ub.book.title,
           ub.book.author
         );
-        const withGenre = { ...ub, book: { ...ub.book, genre: normalizedGenre } };
-        return localMap[ub.id]
-          ? {
-            ...withGenre,
-            status: localMap[ub.id].status,
-            progress: localMap[ub.id].progress,
-          }
-          : withGenre;
+        return { ...ub, book: { ...ub.book, genre: normalizedGenre } };
       });
-      setProfile(prof);
-      setFeed(feedData);
-      setBooks(mergedBooks);
+
+      const syncedFeed = (feedData || []) as ActivityPost[];
+      const syncedRooms = (roomsData || []) as ReadingRoom[];
       const serverFriends: FriendUser[] = friendsData.friends || [];
       const serverDiscover: FriendUser[] = friendsData.discover || [];
+
+      setProfile(prof);
+      setFeed(syncedFeed);
+      setLikedPostIds(syncedFeed.filter((p) => p.likedByMe).map((p) => p.id));
+      setSavedPostIds(syncedFeed.filter((p) => p.savedByMe).map((p) => p.id));
+      setBooks(serverBooks);
       setFriends(serverFriends);
       setPendingRequests(friendsData.pendingRequests || []);
       setDiscoverUsers(serverDiscover);
-      setRooms(roomsData || []);
+      setRooms(syncedRooms);
       setUnreadChatsCount(unreadData.unreadChatsCount || 0);
       setUnreadByFriend(unreadData.unreadByFriend || {});
       setLastMessageByFriend(unreadData.lastMessageByFriend || {});
+
+      // Mantener sincronizada la sala abierta si hay nuevos mensajes o cambios hechos desde otro dispositivo
+      const openRoom = activeRoomRef.current;
+      if (openRoom) {
+        const updatedOpenRoom = syncedRooms.find((r) => r.id === openRoom.id) || null;
+        if (updatedOpenRoom) {
+          setActiveRoom(updatedOpenRoom);
+        } else {
+          setActiveRoom(null);
+          if (screenRef.current === 'RoomDetail') {
+            setScreen('Salas');
+          }
+        }
+      }
+
+      // Mantener sincronizado el chat abierto en tiempo real
+      if (Array.isArray(activeChatMsgs) && currentFriend) {
+        const localExtra = localChatsRef.current[currentFriend.id] || [];
+        setChatMessages([...activeChatMsgs, ...localExtra]);
+      }
+
       if (serverFriends.length > 0) {
         const firstFriend = serverFriends[0];
-        setActiveFriend((prev) => prev || firstFriend);
+        setActiveFriend((prev) => {
+          if (!prev) return firstFriend;
+          return serverFriends.find((f) => f.id === prev.id) || firstFriend;
+        });
       } else {
         setActiveFriend(null);
         setChatMessages([]);
@@ -442,8 +452,12 @@ export default function App() {
         return false;
       }
       if (opts?.rethrow) throw e;
-      console.warn(e?.message || e);
+      if (!opts?.silent) {
+        console.warn(e?.message || e);
+      }
       return false;
+    } finally {
+      syncInFlightRef.current = false;
     }
   }, []);
 
@@ -633,7 +647,7 @@ export default function App() {
           }
         }
 
-        const tok = getToken();
+        const tok = await hydrateToken();
         const urlScreen = getScreenFromCurrentUrl();
         if (!tok) {
           setScreen(urlScreen === 'Register' ? 'Register' : 'Login');
@@ -678,46 +692,63 @@ export default function App() {
 
   useEffect(() => {
     if (!profile) return;
-    const timer = setInterval(async () => {
-      try {
-        const [unreadData, friendsData, feedData, roomsData] = await Promise.all([
-          api.getChatUnread(),
-          api.getFriends(),
-          api.getFeed(),
-          api.getRooms(),
-        ]);
-        setUnreadChatsCount(unreadData.unreadChatsCount || 0);
-        setUnreadByFriend(unreadData.unreadByFriend || {});
-        setLastMessageByFriend(unreadData.lastMessageByFriend || {});
-        setFriends(friendsData.friends || []);
-        setPendingRequests(friendsData.pendingRequests || []);
-        setDiscoverUsers(friendsData.discover || []);
-        setFeed(feedData || []);
-        setRooms(roomsData || []);
-      } catch (e) {
-        if (isAuthError(e)) {
-          setToken(null);
-          setProfile(null);
-          setScreen('Login');
-        }
+    // Sincronización periódica completa entre Web y APK (perfil, muro, libros, amigos, salas y chat activo)
+    const timer = setInterval(() => {
+      loadAllData({ silent: true });
+    }, 5000);
+
+    // Sincronización inmediata al volver a primer plano en Android/iOS APK
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        loadAllData({ silent: true });
       }
-    }, 8000);
-    return () => clearInterval(timer);
-  }, [profile]);
+    });
+
+    // Sincronización inmediata al volver a la pestaña en Web y entre pestañas
+    let cleanupWeb: (() => void) | undefined;
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof document !== 'undefined') {
+      const onVisibility = () => {
+        if (document.visibilityState === 'visible') {
+          loadAllData({ silent: true });
+        }
+      };
+      const onFocus = () => {
+        loadAllData({ silent: true });
+      };
+      const onStorage = (ev: StorageEvent) => {
+        if (ev.key === 'userToken') {
+          if (!ev.newValue) {
+            setToken(null);
+            setProfile(null);
+            setScreen('Login');
+          } else {
+            loadAllData({ silent: true });
+          }
+        }
+      };
+      document.addEventListener('visibilitychange', onVisibility);
+      window.addEventListener('focus', onFocus);
+      window.addEventListener('storage', onStorage);
+      cleanupWeb = () => {
+        document.removeEventListener('visibilitychange', onVisibility);
+        window.removeEventListener('focus', onFocus);
+        window.removeEventListener('storage', onStorage);
+      };
+    }
+
+    return () => {
+      clearInterval(timer);
+      appStateSub.remove();
+      if (cleanupWeb) cleanupWeb();
+    };
+  }, [profile?.id, loadAllData]);
 
   useEffect(() => {
-    if (!profile || screen !== 'Muro') return;
-    let active = true;
-    api
-      .getFeed()
-      .then((feedData) => {
-        if (active) setFeed(feedData || []);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [screen, profile]);
+    if (!profile) return;
+    if (['Muro', 'Libros', 'Amigos', 'Chat', 'Salas', 'Perfil', 'RoomDetail'].includes(screen)) {
+      loadAllData({ silent: true });
+    }
+  }, [screen, profile?.id, loadAllData]);
 
   const handleLogin = async () => {
     const cleanEmail = email.trim().toLowerCase();
@@ -1124,24 +1155,20 @@ export default function App() {
       },
     };
 
-    saveLocalCustomBook(optimisticUserBook);
-    saveLocalStatus(optimisticId, newBookStatus, initialProgress);
     setBooks((prev) => [optimisticUserBook, ...prev]);
 
     try {
-      const created = await api.addBook({
+      await api.addBook({
         title,
         author,
         genre,
         pages,
         coverUrl,
-        status: newBookStatus === 'ABANDONED' ? 'WANT_TO_READ' : newBookStatus,
+        status: newBookStatus,
+        progress: initialProgress,
       });
-      if (created?.id) {
-        saveLocalStatus(created.id, newBookStatus, initialProgress);
-      }
-    } catch {
-      // Guardado localmente en localStorage y estado
+    } catch (e: any) {
+      setErrorMsg(e?.message || 'No se pudo guardar el libro en el servidor');
     }
 
     setNewBookTitle('');
@@ -1169,8 +1196,6 @@ export default function App() {
               : 34
             : 0;
 
-    saveLocalStatus(ub.id, nextStatus, nextProgress);
-    saveLocalCustomBook({ ...ub, status: nextStatus, progress: nextProgress });
     setBooks((prev) =>
       prev.map((item) =>
         item.id === ub.id ? { ...item, status: nextStatus, progress: nextProgress } : item
@@ -1179,8 +1204,9 @@ export default function App() {
 
     try {
       await api.updateBook(ub.id, { status: nextStatus, progress: nextProgress });
+      await loadAllData({ silent: true });
     } catch {
-      // Si el proceso de backend aún no se ha reiniciado con el nuevo schema, se conserva el estado localmente
+      await loadAllData({ silent: true });
     }
   };
 
@@ -1192,23 +1218,55 @@ export default function App() {
 
   const handleDeleteBook = async (ub: UserBook) => {
     setBooks((prev) => prev.filter((item) => item.id !== ub.id));
-    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
-      try {
-        const uid = profile?.id || ub.userId;
-        const key = uid ? `amigolector_custom_books_${uid}` : 'amigolector_custom_books';
-        const current = getLocalCustomBooks(uid);
-        const filtered = current.filter(
-          (item) => item.id !== ub.id && item.book.title.toLowerCase() !== ub.book.title.toLowerCase()
-        );
-        window.localStorage.setItem(key, JSON.stringify(filtered));
-      } catch {
-        // ignore
-      }
-    }
     try {
       await api.deleteBook(ub.id);
+      await loadAllData({ silent: true });
     } catch {
-      // Eliminado en estado local
+      await loadAllData({ silent: true });
+    }
+  };
+
+  const handleToggleLikePost = async (postId: number) => {
+    setLikedPostIds((prev) =>
+      prev.includes(postId) ? prev.filter((id) => id !== postId) : [...prev, postId]
+    );
+    if (postId >= 1000000) return;
+    try {
+      const res = await api.togglePostLike(postId);
+      setLikedPostIds((prev) =>
+        res.likedByMe
+          ? prev.includes(postId)
+            ? prev
+            : [...prev, postId]
+          : prev.filter((id) => id !== postId)
+      );
+      setFeed((prev) =>
+        prev.map((p) => (p.id === postId ? { ...p, likes: res.likes, likedByMe: res.likedByMe } : p))
+      );
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleToggleSavePost = async (postId: number) => {
+    setSavedPostIds((prev) =>
+      prev.includes(postId) ? prev.filter((id) => id !== postId) : [...prev, postId]
+    );
+    if (postId >= 1000000) return;
+    try {
+      const res = await api.togglePostSave(postId);
+      setSavedPostIds((prev) =>
+        res.savedByMe
+          ? prev.includes(postId)
+            ? prev
+            : [...prev, postId]
+          : prev.filter((id) => id !== postId)
+      );
+      setFeed((prev) =>
+        prev.map((p) => (p.id === postId ? { ...p, savedByMe: res.savedByMe } : p))
+      );
+    } catch {
+      // ignore
     }
   };
 
@@ -1991,15 +2049,7 @@ export default function App() {
 
                         <View style={styles.feedFooterBar}>
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
-                            <TouchableOpacity
-                              onPress={() =>
-                                setLikedPostIds((prev) =>
-                                  prev.includes(post.id)
-                                    ? prev.filter((id) => id !== post.id)
-                                    : [...prev, post.id]
-                                )
-                              }
-                            >
+                            <TouchableOpacity onPress={() => handleToggleLikePost(post.id)}>
                               <Icon
                                 name="heart"
                                 size={21}
@@ -2011,15 +2061,7 @@ export default function App() {
                               <Icon name="comment" size={20} color={colors.ink} />
                             </TouchableOpacity>
                           </View>
-                          <TouchableOpacity
-                            onPress={() =>
-                              setSavedPostIds((prev) =>
-                                prev.includes(post.id)
-                                  ? prev.filter((id) => id !== post.id)
-                                  : [...prev, post.id]
-                              )
-                            }
-                          >
+                          <TouchableOpacity onPress={() => handleToggleSavePost(post.id)}>
                             <Icon
                               name="bookmark"
                               size={20}

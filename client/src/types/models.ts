@@ -70,6 +70,8 @@ export interface ActivityPost {
   progress?: number;
   rating?: number;
   likes: number;
+  likedByMe?: boolean;
+  savedByMe?: boolean;
   createdAt: string;
   user: {
     id: number;

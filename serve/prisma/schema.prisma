@@ -144,10 +144,12 @@ model ActivityPost {
   imageUrl  String?
   bookId    Int?
   roomId    Int?
-  progress  Int?
-  rating    Int?
-  likes     Int          @default(0)
-  createdAt DateTime     @default(now())
+  progress   Int?
+  rating     Int?
+  likes      Int          @default(0)
+  likedByIds Int[]        @default([])
+  savedByIds Int[]        @default([])
+  createdAt  DateTime     @default(now())
 
   user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   book      Book?        @relation(fields: [bookId], references: [id], onDelete: SetNull)

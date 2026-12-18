@@ -225,6 +225,7 @@ const AddBookSchema = z.object({
   pages: z.number().int().min(1).optional().default(250),
   coverUrl: z.string().optional(),
   status: z.enum(['WANT_TO_READ', 'READING', 'COMPLETED', 'ABANDONED']).optional().default('READING'),
+  progress: z.number().int().min(0).max(100).optional(),
 });
 
 const UpdateUserBookSchema = z.object({
@@ -844,6 +845,8 @@ export const getFeed = async (req: AuthRequest, res: Response, next: NextFunctio
       progress?: number;
       rating?: number;
       likes: number;
+      likedByMe: boolean;
+      savedByMe: boolean;
       createdAt: string;
       user: { id: number; name: string; username: string; profilePhoto?: string };
     }> = [];
@@ -864,6 +867,8 @@ export const getFeed = async (req: AuthRequest, res: Response, next: NextFunctio
       if (act.book) {
         seenBookKeys.add(`${act.userId}:${act.book.id}`);
       }
+      const likedIds = Array.isArray(act.likedByIds) ? act.likedByIds : [];
+      const savedIds = Array.isArray(act.savedByIds) ? act.savedByIds : [];
       items.push({
         id: act.id,
         userId: act.userId,
@@ -874,7 +879,9 @@ export const getFeed = async (req: AuthRequest, res: Response, next: NextFunctio
         ...(act.room && { room: buildRoomSummary(act.room) }),
         ...(act.progress !== null && { progress: act.progress }),
         ...(act.rating !== null && { rating: act.rating }),
-        likes: act.likes,
+        likes: likedIds.length || act.likes,
+        likedByMe: likedIds.includes(userId),
+        savedByMe: savedIds.includes(userId),
         createdAt: act.createdAt.toISOString(),
         user: resolveUser(act.userId),
       });
@@ -909,6 +916,8 @@ export const getFeed = async (req: AuthRequest, res: Response, next: NextFunctio
         progress: ub.progress,
         rating: ub.rating || (ub.status === 'COMPLETED' ? 5 : undefined),
         likes: 0,
+        likedByMe: false,
+        savedByMe: false,
         createdAt: ub.updatedAt.toISOString(),
         user: resolveUser(ub.userId),
       });
@@ -936,6 +945,8 @@ export const getFeed = async (req: AuthRequest, res: Response, next: NextFunctio
           imageUrl: null,
           room: buildRoomSummary(room),
           likes: 0,
+          likedByMe: false,
+          savedByMe: false,
           createdAt: room.createdAt.toISOString(),
           user: resolveUser(fid),
         });
@@ -983,7 +994,87 @@ export const createPost = async (req: AuthRequest, res: Response, next: NextFunc
         ...(newPost.book && { book: serializeBook(newPost.book) }),
         ...(newPost.rating !== null && { rating: newPost.rating }),
         likes: newPost.likes,
+        likedByMe: false,
+        savedByMe: false,
         createdAt: newPost.createdAt.toISOString(),
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const togglePostLike = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const userId = req.userId!;
+    const postId = Number(req.params.postId);
+    if (!Number.isInteger(postId) || postId <= 0) {
+      res.status(400).json({ success: false, error: 'Publicación inválida' });
+      return;
+    }
+
+    const post = await prisma.activityPost.findUnique({ where: { id: postId } });
+    if (!post) {
+      res.status(404).json({ success: false, error: 'Publicación no encontrada' });
+      return;
+    }
+
+    const current = Array.isArray(post.likedByIds) ? post.likedByIds : [];
+    const exists = current.includes(userId);
+    const nextIds = exists ? current.filter((id) => id !== userId) : [...current, userId];
+
+    const updated = await prisma.activityPost.update({
+      where: { id: postId },
+      data: {
+        likedByIds: nextIds,
+        likes: nextIds.length,
+      },
+    });
+
+    res.json({
+      success: true,
+      data: {
+        postId: updated.id,
+        likedByMe: !exists,
+        likes: updated.likes,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const togglePostSave = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const userId = req.userId!;
+    const postId = Number(req.params.postId);
+    if (!Number.isInteger(postId) || postId <= 0) {
+      res.status(400).json({ success: false, error: 'Publicación inválida' });
+      return;
+    }
+
+    const post = await prisma.activityPost.findUnique({ where: { id: postId } });
+    if (!post) {
+      res.status(404).json({ success: false, error: 'Publicación no encontrada' });
+      return;
+    }
+
+    const current = Array.isArray(post.savedByIds) ? post.savedByIds : [];
+    const exists = current.includes(userId);
+    const nextIds = exists ? current.filter((id) => id !== userId) : [...current, userId];
+
+    const updated = await prisma.activityPost.update({
+      where: { id: postId },
+      data: {
+        savedByIds: nextIds,
+      },
+    });
+
+    res.json({
+      success: true,
+      data: {
+        postId: updated.id,
+        savedByMe: !exists,
       },
     });
   } catch (err) {
@@ -1019,7 +1110,17 @@ export const getBooks = async (req: AuthRequest, res: Response, next: NextFuncti
 export const addBook = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const userId = req.userId!;
-    const { title, author, genre, pages, coverUrl, status } = AddBookSchema.parse(req.body);
+    const { title, author, genre, pages, coverUrl, status, progress } = AddBookSchema.parse(req.body);
+    const resolvedProgress =
+      typeof progress === 'number'
+        ? progress
+        : status === 'COMPLETED'
+          ? 100
+          : status === 'READING'
+            ? 45
+            : status === 'ABANDONED'
+              ? 34
+              : 0;
 
     const book = await prisma.book.create({
       data: {
@@ -1036,7 +1137,7 @@ export const addBook = async (req: AuthRequest, res: Response, next: NextFunctio
         userId,
         bookId: book.id,
         status,
-        progress: status === 'COMPLETED' ? 100 : 0,
+        progress: resolvedProgress,
         rating: status === 'COMPLETED' ? 5 : 0,
       },
       include: { book: true },

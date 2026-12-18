@@ -1,7 +1,8 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, Platform, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Image, Platform, StyleSheet, Text, View } from 'react-native';
 import { colors, fonts } from '../theme/theme';
-import { Icon } from './Icon';
+
+const APP_LOGO_IMAGE = require('../../assets/logo.png');
 
 interface SplashAnimationProps {
   isAppReady: boolean;
@@ -319,7 +320,7 @@ export function SplashAnimation({ isAppReady, onFinish }: SplashAnimationProps) 
               },
             ]}
           >
-            <Icon name="book-logo" size={54} color={colors.primary} />
+            <Image source={APP_LOGO_IMAGE} style={styles.logoImage} resizeMode="contain" />
           </Animated.View>
         </View>
 
@@ -414,10 +415,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.sageSoft,
   },
   logoBadge: {
-    width: 102,
-    height: 102,
+    width: 108,
+    height: 108,
     borderRadius: 30,
-    backgroundColor: colors.surface,
+    backgroundColor: '#F9F9F7',
     borderWidth: 1.5,
     borderColor: colors.border,
     alignItems: 'center',
@@ -427,6 +428,10 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.16,
     shadowRadius: 20,
     elevation: 6,
+  },
+  logoImage: {
+    width: 78,
+    height: 78,
   },
   sparkDot: {
     position: 'absolute',

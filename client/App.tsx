@@ -20,6 +20,8 @@ import { colors, fonts, radius } from './src/theme/theme';
 import { Icon } from './src/components/Icon';
 import { SplashAnimation } from './src/components/SplashAnimation';
 import { API_ORIGIN, api, getGoogleAuthStartUrl, getToken, isAuthError, setToken } from './src/services/api';
+
+const APP_LOGO_IMAGE = require('./assets/logo.png');
 import {
   searchOpenLibrary,
   OpenLibraryBookResult,
@@ -467,7 +469,7 @@ export default function App() {
         document.head.appendChild(link);
       }
       link.type = 'image/png';
-      link.href = `${faviconHref}${String(faviconHref).includes('?') ? '&' : '?'}v=2`;
+      link.href = `${faviconHref}${String(faviconHref).includes('?') ? '&' : '?'}v=3`;
       const targetPath = SCREEN_TO_PATH[screen] || '/muro';
       if (window.location.pathname !== targetPath) {
         window.history.pushState({ screen }, '', targetPath);
@@ -1540,7 +1542,7 @@ export default function App() {
             {screen === 'Login' && (
               <ScrollView contentContainerStyle={styles.authScroll} showsVerticalScrollIndicator={false}>
                 <View style={styles.loginBookLogoWrap}>
-                  <Icon name="book-logo" size={56} color={colors.primary} />
+                  <Image source={APP_LOGO_IMAGE} style={styles.loginBookLogoImg} resizeMode="contain" />
                 </View>
                 <Text style={styles.authBrandTitle}>AmigoLector</Text>
                 <Text style={styles.authBrandSub}>Tu comunidad de lectura</Text>
@@ -1686,6 +1688,9 @@ export default function App() {
                   </TouchableOpacity>
                 </View>
 
+                <View style={styles.loginBookLogoWrap}>
+                  <Image source={APP_LOGO_IMAGE} style={styles.registerBookLogoImg} resizeMode="contain" />
+                </View>
                 <Text style={styles.authBrandTitle}>Crear Cuenta</Text>
                 <Text style={styles.authBrandSub}>Únete a la comunidad de lectores</Text>
 
@@ -3686,7 +3691,10 @@ export default function App() {
               <>
                 <View style={styles.editorialTopWrap}>
                   <View style={styles.perfilTopBrandRow}>
-                    <Text style={styles.smallSerifBrand}>AmigoLector</Text>
+                    <View style={styles.brandInlineRow}>
+                      <Image source={APP_LOGO_IMAGE} style={styles.smallBrandLogoImg} resizeMode="contain" />
+                      <Text style={styles.smallSerifBrand}>AmigoLector</Text>
+                    </View>
                     <TouchableOpacity
                       style={styles.iconHitBox}
                       onPress={() => setShowLogoutConfirm(true)}
@@ -4758,7 +4766,26 @@ const styles = StyleSheet.create({
     flexGrow: 1,
   },
   loginBookLogoWrap: {
-    marginBottom: 14,
+    marginBottom: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loginBookLogoImg: {
+    width: 86,
+    height: 86,
+  },
+  registerBookLogoImg: {
+    width: 64,
+    height: 64,
+  },
+  brandInlineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  smallBrandLogoImg: {
+    width: 24,
+    height: 24,
   },
   authBrandTitle: {
     fontSize: 34,

@@ -306,7 +306,7 @@ export const register = async (req: Request, res: Response, next: NextFunction):
       },
     });
 
-    const emailSent = await sendWelcomeEmail(cleanEmail, name.trim());
+    const emailSent = await sendWelcomeEmail(cleanEmail, name.trim(), cleanUsername).catch(() => false);
 
     const token = createToken(newUser.id);
     res.status(201).json({
@@ -442,7 +442,7 @@ async function findOrCreateGoogleUser(profile: GoogleUserProfile) {
         favoriteGenres: JSON.stringify(['Novela', 'Ficción']),
       },
     });
-    sendWelcomeEmail(cleanEmail, displayName).catch(() => {});
+    await sendWelcomeEmail(cleanEmail, displayName, username).catch(() => false);
   } else if (profile.picture && user.profilePhoto?.includes('ui-avatars.com')) {
     user = await prisma.user.update({
       where: { id: user.id },

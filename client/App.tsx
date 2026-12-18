@@ -8,7 +8,6 @@ import {
   Image,
   Modal,
   StyleSheet,
-  SafeAreaView,
   Platform,
   ActivityIndicator,
   Linking,
@@ -16,7 +15,7 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer } from '@react-navigation/native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { colors, fonts, radius } from './src/theme/theme';
 import { Icon } from './src/components/Icon';
 import { SplashAnimation } from './src/components/SplashAnimation';
@@ -1611,12 +1610,15 @@ export default function App() {
 
   if (loading && !showSplash) {
     return (
-      <SafeAreaView style={styles.outerShell}>
-        <View style={[styles.mobileFrame, styles.centerBox]}>
-          <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={styles.mutedText}>Cargando AmigoLector...</Text>
-        </View>
-      </SafeAreaView>
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.outerShell} edges={['top', 'bottom', 'left', 'right']}>
+          <StatusBar style="dark" />
+          <View style={[styles.mobileFrame, styles.centerBox]}>
+            <ActivityIndicator size="large" color={colors.primary} />
+            <Text style={styles.mutedText}>Cargando AmigoLector...</Text>
+          </View>
+        </SafeAreaView>
+      </SafeAreaProvider>
     );
   }
 
@@ -1628,7 +1630,7 @@ export default function App() {
         linking={navigationLinking}
         documentTitle={{ formatter: () => 'AmigoLector' }}
       >
-        <SafeAreaView style={styles.outerShell}>
+        <SafeAreaView style={styles.outerShell} edges={['top', 'bottom', 'left', 'right']}>
           <StatusBar style="dark" />
           <View style={styles.mobileFrame}>
             <View style={{ flex: 1, minHeight: 0 }}>

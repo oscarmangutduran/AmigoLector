@@ -12,10 +12,11 @@ import {
   ActivityIndicator,
   Linking,
   AppState,
+  StatusBar as RNStatusBar,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer } from '@react-navigation/native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fonts, radius } from './src/theme/theme';
 import { Icon } from './src/components/Icon';
 import { SplashAnimation } from './src/components/SplashAnimation';
@@ -217,7 +218,21 @@ function pickWebAnyFile(
   }
 }
 
-export default function App() {
+function AppContent() {
+  const insets = useSafeAreaInsets();
+  const safeAreaStyle =
+    Platform.OS === 'web'
+      ? undefined
+      : {
+          paddingTop:
+            Platform.OS === 'android'
+              ? Math.max(insets.top, RNStatusBar.currentHeight || 0)
+              : insets.top,
+          paddingBottom: insets.bottom,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+        };
+
   const [screen, setScreen] = useState<ScreenName>('Login');
   const [loading, setLoading] = useState(true);
   const [bootReady, setBootReady] = useState(false);
@@ -1610,28 +1625,25 @@ export default function App() {
 
   if (loading && !showSplash) {
     return (
-      <SafeAreaProvider>
-        <SafeAreaView style={styles.outerShell} edges={['top', 'bottom', 'left', 'right']}>
-          <StatusBar style="dark" />
-          <View style={[styles.mobileFrame, styles.centerBox]}>
-            <ActivityIndicator size="large" color={colors.primary} />
-            <Text style={styles.mutedText}>Cargando AmigoLector...</Text>
-          </View>
-        </SafeAreaView>
-      </SafeAreaProvider>
+      <View style={[styles.outerShell, safeAreaStyle]}>
+        <StatusBar style="dark" />
+        <View style={[styles.mobileFrame, styles.centerBox]}>
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Text style={styles.mutedText}>Cargando AmigoLector...</Text>
+        </View>
+      </View>
     );
   }
 
   const showBottomTabs = ['Muro', 'Libros', 'Amigos', 'Chat', 'Salas', 'Perfil'].includes(screen);
 
   return (
-    <SafeAreaProvider>
-      <NavigationContainer
-        linking={navigationLinking}
-        documentTitle={{ formatter: () => 'AmigoLector' }}
-      >
-        <SafeAreaView style={styles.outerShell} edges={['top', 'bottom', 'left', 'right']}>
-          <StatusBar style="dark" />
+    <NavigationContainer
+      linking={navigationLinking}
+      documentTitle={{ formatter: () => 'AmigoLector' }}
+    >
+      <View style={[styles.outerShell, safeAreaStyle]}>
+        <StatusBar style="dark" />
           <View style={styles.mobileFrame}>
             <View style={{ flex: 1, minHeight: 0 }}>
               {/* 01_LOGIN */}
@@ -4941,8 +4953,15 @@ export default function App() {
               />
             )}
           </View>
-        </SafeAreaView>
+        </View>
       </NavigationContainer>
+  );
+}
+
+export default function App() {
+  return (
+    <SafeAreaProvider>
+      <AppContent />
     </SafeAreaProvider>
   );
 }

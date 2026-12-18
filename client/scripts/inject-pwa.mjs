@@ -44,6 +44,7 @@ if (fs.existsSync(indexHtmlPath)) {
       }
       @media all and (display-mode: standalone) {
         body {
+          box-sizing: border-box;
           padding-top: env(safe-area-inset-top);
           padding-bottom: env(safe-area-inset-bottom);
         }

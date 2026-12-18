@@ -2,6 +2,11 @@ name: Build Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Tag de GitHub Release (ej. v1.0.5)'
+        required: false
+        default: ''
   push:
     tags:
       - 'v*'
@@ -29,6 +34,14 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses and install SDK 36
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v4
 
@@ -42,13 +55,14 @@ jobs:
           EXPO_NO_TELEMETRY: '1'
           CI: '1'
           EXPO_PUBLIC_API_URL: https://amigolector.vercel.app
-        run: npx expo prebuild --platform android --non-interactive --clean
+        run: npx expo prebuild --platform android --clean
 
       - name: Build Android Release APK
         working-directory: client/android
         env:
           EXPO_PUBLIC_API_URL: https://amigolector.vercel.app
           ORG_GRADLE_PROJECT_reactNativeArchitectures: arm64-v8a,armeabi-v7a
+          GRADLE_OPTS: -Xmx4096m -XX:MaxMetaspaceSize=1024m
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
@@ -66,9 +80,22 @@ jobs:
           path: release-apk/AmigoLector.apk
           retention-days: 30
 
-      - name: Publish GitHub Release on tag
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Determine Release Tag
+        id: release_tag
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          elif [ -n "${{ inputs.release_tag }}" ]; then
+            TAG="${{ inputs.release_tag }}"
+          else
+            TAG="v1.0.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.release_tag.outputs.tag }}
+          name: AmigoLector ${{ steps.release_tag.outputs.tag }}
           files: release-apk/AmigoLector.apk
           generate_release_notes: true

@@ -31,6 +31,7 @@ import {
   getUnreadChatsSummary,
   getChatMessages,
   sendChatMessage,
+  downloadAndroidApk,
 } from '../controllers/api.controller';
 
 const router = Router();
@@ -78,5 +79,8 @@ router.post('/rooms/:roomId/messages', authenticate, postRoomMessage);
 router.get('/chat/unread', authenticate, getUnreadChatsSummary);
 router.get('/chat/:friendId', authenticate, getChatMessages);
 router.post('/chat/:friendId', authenticate, sendChatMessage);
+
+// Descarga directa de la app móvil
+router.get('/download/android', downloadAndroidApk);
 
 export default router;

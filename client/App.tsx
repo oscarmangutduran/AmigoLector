@@ -3889,18 +3889,20 @@ export default function App() {
                         overline="Descargar para"
                         brand="Android"
                         loadingLabel="Descargando"
-                        doneLabel="APK lista"
+                        doneLabel="Descargado"
                         fillColor="#15803D"
-                        onComplete={() => {
-                          const androidUrl =
-                            'https://github.com/oscarmangutduran/AmigoLector/releases/latest';
-                          if (Platform.OS === 'web' && typeof window !== 'undefined') {
-                            const opened = window.open(androidUrl, '_blank', 'noopener,noreferrer');
-                            if (!opened) {
-                              window.location.href = androidUrl;
-                            }
+                        onStart={() => {
+                          const downloadUrl = `${API_ORIGIN}/api/download/android`;
+                          if (Platform.OS === 'web' && typeof document !== 'undefined') {
+                            const link = document.createElement('a');
+                            link.href = downloadUrl;
+                            link.setAttribute('download', 'AmigoLector.apk');
+                            link.rel = 'noopener noreferrer';
+                            document.body.appendChild(link);
+                            link.click();
+                            document.body.removeChild(link);
                           } else {
-                            Linking.openURL(androidUrl).catch(() => {});
+                            Linking.openURL(downloadUrl).catch(() => {});
                           }
                         }}
                       />
@@ -3912,9 +3914,20 @@ export default function App() {
                         loadingLabel="Preparando"
                         doneLabel="PWA lista"
                         fillColor="#0071E3"
-                        onComplete={() => {
+                        onStart={() => {
                           setPwaLinkCopied(false);
-                          setShowIosDownloadModal(true);
+                          if (deferredPwaPrompt) {
+                            deferredPwaPrompt
+                              .prompt()
+                              .then(() => deferredPwaPrompt.userChoice)
+                              .catch(() => {})
+                              .finally(() => setDeferredPwaPrompt(null));
+                          }
+                        }}
+                        onComplete={() => {
+                          if (!deferredPwaPrompt) {
+                            setShowIosDownloadModal(true);
+                          }
                         }}
                       />
                     </View>

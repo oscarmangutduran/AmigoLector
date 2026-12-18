@@ -1797,3 +1797,69 @@ export const sendChatMessage = async (req: AuthRequest, res: Response, next: Nex
     next(err);
   }
 };
+
+export const downloadAndroidApk = async (
+  _req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const directEnvUrl = process.env.ANDROID_APK_URL?.trim();
+    if (directEnvUrl) {
+      res.redirect(302, directEnvUrl);
+      return;
+    }
+
+    const repoSlug = process.env.GITHUB_REPO?.trim() || 'oscarmangutduran/AmigoLector';
+    const fallbackUrl = `https://github.com/${repoSlug}/releases/latest/download/AmigoLector.apk`;
+    const ghToken = process.env.GITHUB_TOKEN?.trim();
+
+    if (!ghToken) {
+      res.redirect(302, fallbackUrl);
+      return;
+    }
+
+    // Obtener el último release y redirigir a la URL firmada del asset .apk (evita el límite de payload en Vercel)
+    const releaseResp = await fetch(`https://api.github.com/repos/${repoSlug}/releases/latest`, {
+      headers: {
+        Authorization: `Bearer ${ghToken}`,
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'AmigoLector-Server',
+      },
+    });
+
+    if (!releaseResp.ok) {
+      res.redirect(302, fallbackUrl);
+      return;
+    }
+
+    const releaseJson: any = await releaseResp.json();
+    const apkAsset = Array.isArray(releaseJson?.assets)
+      ? releaseJson.assets.find((a: any) => typeof a?.name === 'string' && a.name.endsWith('.apk'))
+      : null;
+
+    if (!apkAsset?.url) {
+      res.redirect(302, fallbackUrl);
+      return;
+    }
+
+    const assetResp = await fetch(apkAsset.url, {
+      redirect: 'manual',
+      headers: {
+        Authorization: `Bearer ${ghToken}`,
+        Accept: 'application/octet-stream',
+        'User-Agent': 'AmigoLector-Server',
+      },
+    });
+
+    const signedLocation = assetResp.headers.get('location');
+    if (signedLocation) {
+      res.redirect(302, signedLocation);
+      return;
+    }
+
+    res.redirect(302, fallbackUrl);
+  } catch (err) {
+    next(err);
+  }
+};

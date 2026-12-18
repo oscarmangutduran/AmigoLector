@@ -9,7 +9,8 @@ interface DownloadStoreButtonProps {
   loadingLabel: string;
   doneLabel: string;
   fillColor: string;
-  onComplete: () => void;
+  onStart?: () => void;
+  onComplete?: () => void;
 }
 
 export function DownloadStoreButton({
@@ -19,6 +20,7 @@ export function DownloadStoreButton({
   loadingLabel,
   doneLabel,
   fillColor,
+  onStart,
   onComplete,
 }: DownloadStoreButtonProps) {
   const [phase, setPhase] = useState<'idle' | 'filling' | 'done'>('idle');
@@ -49,6 +51,11 @@ export function DownloadStoreButton({
     setPercent(0);
     fillAnim.setValue(0);
 
+    // Disparar descarga/acción inmediatamente dentro del gesto del usuario
+    if (onStart) {
+      onStart();
+    }
+
     Animated.sequence([
       Animated.timing(fillAnim, {
         toValue: 0.72,
@@ -65,7 +72,9 @@ export function DownloadStoreButton({
     ]).start(({ finished }) => {
       if (!finished) return;
       setPhase('done');
-      onComplete();
+      if (onComplete) {
+        onComplete();
+      }
       resetTimerRef.current = setTimeout(() => {
         fillAnim.setValue(0);
         setPercent(0);

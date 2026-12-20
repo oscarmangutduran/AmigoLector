@@ -1391,20 +1391,7 @@ export const getFriendsData = async (req: AuthRequest, res: Response, next: Next
         };
       });
 
-    const pendingUserIds = allRequests
-      .filter((fr) => fr.status === 'PENDING')
-      .map((fr) => (fr.fromUserId === userId ? fr.toUserId : fr.fromUserId));
-
-    const discover = allDbUsers
-      .filter(
-        (u) =>
-          u.id !== userId &&
-          !friendIds.includes(u.id) &&
-          !pendingUserIds.includes(u.id)
-      )
-      .map(serializeDbUser);
-
-    res.json({ success: true, data: { friends, pendingRequests, discover } });
+    res.json({ success: true, data: { friends, pendingRequests, discover: [] } });
   } catch (err) {
     next(err);
   }
@@ -1435,21 +1422,55 @@ export const respondFriendRequest = async (req: AuthRequest, res: Response, next
   }
 };
 
+const SendFriendRequestSchema = z
+  .object({
+    toUserId: z.number().int().positive().optional(),
+    username: z.string().trim().min(1).optional(),
+    identifier: z.string().trim().min(1).optional(),
+  })
+  .refine((data) => Boolean(data.toUserId || data.username || data.identifier), {
+    message: 'Introduce el @usuario o correo de la persona que quieres agregar',
+  });
+
 export const sendFriendRequest = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const userId = req.userId!;
-    const toUserId = Number(req.body.toUserId);
-    if (!toUserId || toUserId === userId) {
-      res.status(400).json({ success: false, error: 'Usuario destino inválido' });
+    const parsed = SendFriendRequestSchema.parse(req.body);
+
+    let target: { id: number; username: string; name: string } | null = null;
+    if (parsed.toUserId) {
+      target = await prisma.user.findUnique({
+        where: { id: parsed.toUserId },
+        select: { id: true, username: true, name: true },
+      });
+    } else {
+      const raw = (parsed.identifier || parsed.username || '').trim().toLowerCase();
+      const cleanUsername = raw.replace(/^@/, '');
+      target = await prisma.user.findFirst({
+        where: {
+          OR: [{ username: cleanUsername }, { email: raw }],
+        },
+        select: { id: true, username: true, name: true },
+      });
+    }
+
+    if (!target) {
+      res.status(404).json({
+        success: false,
+        error: 'No se encontró ningún usuario registrado con ese @usuario o correo',
+      });
       return;
     }
 
-    const targetExists = await prisma.user.findUnique({ where: { id: toUserId }, select: { id: true } });
-    if (!targetExists) {
-      res.status(404).json({ success: false, error: 'Usuario destino no encontrado' });
+    if (target.id === userId) {
+      res.status(400).json({
+        success: false,
+        error: 'No puedes enviarte una solicitud de amistad a ti mismo',
+      });
       return;
     }
 
+    const toUserId = target.id;
     const existing = await prisma.friendRequest.findFirst({
       where: {
         OR: [
@@ -1460,12 +1481,35 @@ export const sendFriendRequest = async (req: AuthRequest, res: Response, next: N
     });
 
     if (existing) {
+      if (existing.status === 'ACCEPTED') {
+        res.status(400).json({
+          success: false,
+          error: `@${target.username} ya está en tu lista de amigos`,
+        });
+        return;
+      }
+      if (existing.status === 'PENDING' && existing.fromUserId === userId) {
+        res.status(400).json({
+          success: false,
+          error: `Ya enviaste una solicitud de amistad a @${target.username}`,
+        });
+        return;
+      }
       if (existing.status === 'PENDING' && existing.fromUserId === toUserId) {
         await prisma.friendRequest.update({
           where: { id: existing.id },
           data: { status: 'ACCEPTED' },
         });
-      } else if (existing.status === 'REJECTED') {
+        res.status(201).json({
+          success: true,
+          data: {
+            status: 'ACCEPTED',
+            message: `¡Ahora eres amigo de @${target.username}!`,
+          },
+        });
+        return;
+      }
+      if (existing.status === 'REJECTED') {
         await prisma.friendRequest.delete({ where: { id: existing.id } });
         await prisma.friendRequest.create({
           data: { fromUserId: userId, toUserId, status: 'PENDING' },
@@ -1477,7 +1521,13 @@ export const sendFriendRequest = async (req: AuthRequest, res: Response, next: N
       });
     }
 
-    res.status(201).json({ success: true });
+    res.status(201).json({
+      success: true,
+      data: {
+        status: 'PENDING',
+        message: `Solicitud de amistad enviada a @${target.username}`,
+      },
+    });
   } catch (err) {
     next(err);
   }

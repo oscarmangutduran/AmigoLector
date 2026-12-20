@@ -191,10 +191,12 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify({ accept }),
     }),
-  sendFriendRequest: (toUserId: number) =>
-    request<any>('/friends/request', {
+  sendFriendRequest: (
+    target: number | { toUserId?: number; username?: string; identifier?: string }
+  ) =>
+    request<{ status?: string; message?: string }>('/friends/request', {
       method: 'POST',
-      body: JSON.stringify({ toUserId }),
+      body: JSON.stringify(typeof target === 'number' ? { toUserId: target } : target),
     }),
   removeFriend: (friendId: number) =>
     request<any>(`/friends/${friendId}`, { method: 'DELETE' }),

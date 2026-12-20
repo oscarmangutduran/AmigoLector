@@ -267,9 +267,13 @@ function AppContent() {
   const [bookSearch, setBookSearch] = useState('');
   const [friends, setFriends] = useState<FriendUser[]>([]);
   const [pendingRequests, setPendingRequests] = useState<PendingFriendRequest[]>([]);
-  const [discoverUsers, setDiscoverUsers] = useState<FriendUser[]>([]);
-  const [friendTab, setFriendTab] = useState<'FRIENDS' | 'REQUESTS' | 'DISCOVER'>('FRIENDS');
+  const [, setDiscoverUsers] = useState<FriendUser[]>([]);
+  const [friendTab, setFriendTab] = useState<'FRIENDS' | 'REQUESTS'>('FRIENDS');
   const [friendSearch, setFriendSearch] = useState('');
+  const [friendActionMsg, setFriendActionMsg] = useState<string | null>(null);
+  const [friendActionError, setFriendActionError] = useState<string | null>(null);
+  const [sendingFriendReq, setSendingFriendReq] = useState(false);
+  const friendSearchInputRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
   const [recommendTargetFriend, setRecommendTargetFriend] = useState<FriendUser | null>(null);
   const [rooms, setRooms] = useState<ReadingRoom[]>([]);
   const [roomFilter, setRoomFilter] = useState<'ALL' | 'PUBLIC' | 'PRIVATE'>('ALL');
@@ -1497,41 +1501,24 @@ function AppContent() {
     }
   };
 
-  const handleAddFriendByUser = async (targetUser: FriendUser) => {
-    setDiscoverUsers((prev) =>
-      prev.filter((u) => u.username.toLowerCase() !== targetUser.username.toLowerCase())
-    );
-    setFriendSearch('');
-    try {
-      await api.sendFriendRequest(targetUser.id);
-    } catch {
-      // Solicitud enviada
-    }
-  };
-
   const handleAddFriendByUsernameQuery = async () => {
-    const cleanUsername = friendSearch.trim().replace(/^@/, '').toLowerCase();
-    if (!cleanUsername) return;
-    const allCandidates = [...discoverUsers, ...EXTRA_DIRECTORY_USERS];
-    const match = allCandidates.find((u) => u.username.toLowerCase().includes(cleanUsername));
-    if (match) {
-      await handleAddFriendByUser(match);
-      return;
+    const rawQuery = friendSearch.trim();
+    if (!rawQuery || sendingFriendReq) return;
+    try {
+      setSendingFriendReq(true);
+      setFriendActionMsg(null);
+      setFriendActionError(null);
+      const res = await api.sendFriendRequest({ identifier: rawQuery });
+      setFriendSearch('');
+      setFriendActionMsg(res?.message || 'Solicitud de amistad enviada');
+      await loadAllData({ silent: true });
+    } catch (e: any) {
+      setFriendActionError(
+        e?.message || 'No se encontró ningún usuario registrado con ese @usuario o correo'
+      );
+    } finally {
+      setSendingFriendReq(false);
     }
-    const displayName = cleanUsername
-      .split(/[._-]/)
-      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-      .join(' ');
-    const customFriend: FriendUser = {
-      id: Date.now(),
-      name: displayName || cleanUsername,
-      username: cleanUsername,
-      profilePhoto: `https://ui-avatars.com/api/?name=${encodeURIComponent(
-        displayName || cleanUsername
-      )}&background=C85A32&color=FFFFFF`,
-      bio: 'Lector en AmigoLector',
-    };
-    await handleAddFriendByUser(customFriend);
   };
 
   const handleRemoveFriend = async (friendId: number) => {
@@ -2522,7 +2509,7 @@ function AppContent() {
                   <Text style={styles.displaySerifTitle}>Amigos</Text>
                   <TouchableOpacity
                     style={styles.iconHitBox}
-                    onPress={() => setFriendTab('DISCOVER')}
+                    onPress={() => friendSearchInputRef.current?.focus()}
                   >
                     <Icon name="plus" size={24} color={colors.primary} />
                   </TouchableOpacity>
@@ -2532,90 +2519,50 @@ function AppContent() {
                   <View style={styles.whiteSearchPill}>
                     <Icon name="search" size={18} color={colors.muted} />
                     <TextInput
+                      ref={friendSearchInputRef}
                       style={styles.searchPillInput}
                       value={friendSearch}
-                      onChangeText={setFriendSearch}
+                      onChangeText={(text) => {
+                        setFriendSearch(text);
+                        if (friendActionError) setFriendActionError(null);
+                        if (friendActionMsg) setFriendActionMsg(null);
+                      }}
                       autoCapitalize="none"
+                      autoCorrect={false}
                       onSubmitEditing={handleAddFriendByUsernameQuery}
-                      placeholder="Buscar por nombre de usuario (@usuario)..."
+                      placeholder="Añadir amigo por @usuario o correo..."
                       placeholderTextColor={colors.placeholder}
                     />
                     {friendSearch.trim().length > 0 && (
                       <TouchableOpacity
-                        style={styles.terracottaPillBtnSm}
+                        style={[styles.terracottaPillBtnSm, sendingFriendReq && { opacity: 0.7 }]}
                         onPress={handleAddFriendByUsernameQuery}
+                        disabled={sendingFriendReq}
                       >
-                        <Text style={styles.terracottaPillBtnText}>+ Agregar</Text>
+                        <Text style={styles.terracottaPillBtnText}>
+                          {sendingFriendReq ? 'Enviando...' : '+ Agregar'}
+                        </Text>
                       </TouchableOpacity>
                     )}
                   </View>
 
-                  {/* Desplegable de sugerencias por @usuario cuando se escribe en el buscador */}
-                  {friendSearch.trim().length > 0 && (
-                    <View
-                      style={{
-                        marginTop: 8,
-                        backgroundColor: colors.surface,
-                        borderWidth: 1,
-                        borderColor: '#D8CFC2',
-                        borderRadius: 14,
-                        overflow: 'hidden',
-                      }}
+                  {friendActionError ? (
+                    <Text style={[styles.errorBanner, { marginTop: 8 }]}>{friendActionError}</Text>
+                  ) : null}
+                  {friendActionMsg ? (
+                    <Text
+                      style={[
+                        styles.errorBanner,
+                        {
+                          marginTop: 8,
+                          backgroundColor: colors.sageSoft,
+                          color: colors.sage,
+                        },
+                      ]}
                     >
-                      <View
-                        style={{
-                          paddingHorizontal: 12,
-                          paddingVertical: 6,
-                          backgroundColor: colors.surfaceSecondary,
-                          borderBottomWidth: 1,
-                          borderBottomColor: colors.border,
-                        }}
-                      >
-                        <Text style={{ fontSize: 11, fontWeight: '700', color: colors.inkSoft }}>
-                          Usuarios encontrados por @{friendSearch.trim().replace(/^@/, '')}
-                        </Text>
-                      </View>
-                      {discoverUsers
-                        .filter((u) =>
-                          u.username
-                            .toLowerCase()
-                            .includes(friendSearch.trim().replace(/^@/, '').toLowerCase())
-                        )
-                        .slice(0, 4)
-                        .map((u) => (
-                          <View
-                            key={u.id}
-                            style={{
-                              flexDirection: 'row',
-                              alignItems: 'center',
-                              paddingHorizontal: 12,
-                              paddingVertical: 10,
-                              borderBottomWidth: 1,
-                              borderBottomColor: colors.border,
-                            }}
-                          >
-                            <Image
-                              source={{ uri: u.profilePhoto }}
-                              style={{ width: 38, height: 38, borderRadius: 19 }}
-                            />
-                            <View style={{ flex: 1, marginLeft: 10 }}>
-                              <Text style={{ fontSize: 14, fontWeight: '700', color: colors.ink }}>
-                                @{u.username}
-                              </Text>
-                              <Text style={{ fontSize: 12, color: colors.muted }}>
-                                {u.name} {u.lastName || ''}
-                              </Text>
-                            </View>
-                            <TouchableOpacity
-                              style={styles.acceptPillBtn}
-                              onPress={() => handleAddFriendByUser(u)}
-                            >
-                              <Text style={styles.acceptPillBtnText}>+ Agregar</Text>
-                            </TouchableOpacity>
-                          </View>
-                        ))}
-                    </View>
-                  )}
+                      {friendActionMsg}
+                    </Text>
+                  ) : null}
 
                   <View style={styles.friendsTabsRow}>
                     <TouchableOpacity
@@ -2650,20 +2597,6 @@ function AppContent() {
                       <View style={styles.smallCountPill}>
                         <Text style={styles.smallCountPillText}>({pendingRequests.length})</Text>
                       </View>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={styles.friendTabPlain}
-                      onPress={() => setFriendTab('DISCOVER')}
-                    >
-                      <Text
-                        style={[
-                          styles.friendTabPlainText,
-                          friendTab === 'DISCOVER' && { fontWeight: '800', color: colors.ink },
-                        ]}
-                      >
-                        Descubrir
-                      </Text>
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -2793,34 +2726,6 @@ function AppContent() {
                               </Text>
                             </TouchableOpacity>
                           </View>
-                        </View>
-                      ))}
-
-                  {friendTab === 'DISCOVER' &&
-                    discoverUsers
-                      .filter((u) => {
-                        const clean = friendSearch.trim().replace(/^@/, '').toLowerCase();
-                        if (!clean) return true;
-                        return u.username.toLowerCase().includes(clean);
-                      })
-                      .map((u) => (
-                        <View key={u.id} style={styles.friendCardBox}>
-                          <Image source={{ uri: u.profilePhoto }} style={styles.avatarLgSm} />
-                          <View style={{ flex: 1, marginLeft: 14 }}>
-                            <Text style={styles.friendNameText}>
-                              {u.name} {u.lastName || ''}
-                            </Text>
-                            <Text style={{ fontSize: 13, color: colors.primary, fontWeight: '700' }}>
-                              @{u.username}
-                            </Text>
-                            {u.bio ? <Text style={styles.friendSubText}>{u.bio}</Text> : null}
-                          </View>
-                          <TouchableOpacity
-                            style={styles.acceptPillBtn}
-                            onPress={() => handleAddFriendByUser(u)}
-                          >
-                            <Text style={styles.acceptPillBtnText}>+ Agregar</Text>
-                          </TouchableOpacity>
                         </View>
                       ))}
                 </ScrollView>

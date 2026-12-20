@@ -193,16 +193,10 @@ function buildRoomSummary(room: {
   };
 }
 
-const LoginSchema = z
-  .object({
-    identifier: z.string().trim().min(1).optional(),
-    username: z.string().trim().min(1).optional(),
-    email: z.string().trim().min(1).optional(),
-    password: z.string().min(1, 'Introduce tu contraseña'),
-  })
-  .refine((data) => Boolean(data.identifier || data.username || data.email), {
-    message: 'Introduce tu usuario o correo electrónico',
-  });
+const LoginSchema = z.object({
+  email: z.string().trim().email('Introduce un correo electrónico válido'),
+  password: z.string().min(1, 'Introduce tu contraseña'),
+});
 
 const RegisterSchema = z.object({
   name: z.string().trim().min(1),
@@ -264,22 +258,16 @@ const UpdateRoomSchema = z.object({
 export const login = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     await ensureUsersSeeded();
-    const { identifier, username, email, password } = LoginSchema.parse(req.body);
-    const rawIdentifier = (identifier || username || email || '').trim().toLowerCase();
-    const cleanUsername = rawIdentifier.replace(/^@/, '');
+    const { email, password } = LoginSchema.parse(req.body);
+    const cleanEmail = email.trim().toLowerCase();
 
-    const user = await prisma.user.findFirst({
-      where: {
-        OR: [
-          { email: rawIdentifier },
-          { username: cleanUsername },
-        ],
-      },
+    const user = await prisma.user.findUnique({
+      where: { email: cleanEmail },
     });
     if (!user) {
       res.status(401).json({
         success: false,
-        error: 'Usuario no registrado o contraseña incorrecta',
+        error: 'Este correo no está registrado o las credenciales son incorrectas',
       });
       return;
     }
@@ -287,7 +275,7 @@ export const login = async (req: Request, res: Response, next: NextFunction): Pr
     if (!valid) {
       res.status(401).json({
         success: false,
-        error: 'Usuario no registrado o contraseña incorrecta',
+        error: 'Este correo no está registrado o las credenciales son incorrectas',
       });
       return;
     }

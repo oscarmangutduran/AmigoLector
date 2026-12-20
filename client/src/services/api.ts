@@ -128,10 +128,10 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  login: (identifier: string, password: string) =>
+  login: (email: string, password: string) =>
     request<{ token: string; user: any }>('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ identifier, email: identifier, password }),
+      body: JSON.stringify({ email, password }),
     }),
   register: (name: string, username: string, email: string, password: string) =>
     request<{ token: string; user: any; emailSent?: boolean }>('/auth/register', {

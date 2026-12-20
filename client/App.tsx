@@ -801,9 +801,9 @@ function AppContent() {
   }, [screen, profile?.id, loadAllData]);
 
   const handleLogin = async () => {
-    const cleanIdentifier = email.trim().toLowerCase();
-    if (!cleanIdentifier) {
-      setErrorMsg('Introduce tu usuario o correo electrónico');
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setErrorMsg('Introduce el correo electrónico con el que te registraste');
       return;
     }
     if (!password) {
@@ -816,11 +816,11 @@ function AppContent() {
       setErrorMsg(null);
       setAuthSuccessMsg(null);
       setLoading(true);
-      const res = await api.login(cleanIdentifier, password);
+      const res = await api.login(cleanEmail, password);
       if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
         window.localStorage.removeItem('amigolector_remember_creds');
         if (rememberMe) {
-          window.localStorage.setItem('amigolector_remember_email', cleanIdentifier);
+          window.localStorage.setItem('amigolector_remember_email', cleanEmail);
         } else {
           window.localStorage.removeItem('amigolector_remember_email');
         }
@@ -829,7 +829,7 @@ function AppContent() {
       await loadAllData({ rethrow: true });
       setScreen('Muro');
     } catch (e: any) {
-      setErrorMsg(e.message || 'Usuario no registrado o contraseña incorrecta');
+      setErrorMsg(e.message || 'Este correo no está registrado o las credenciales son incorrectas');
     } finally {
       setLoading(false);
     }
@@ -1687,7 +1687,7 @@ function AppContent() {
                     </Text>
                   ) : null}
 
-                  <Text style={styles.authFieldLabel}>Usuario o correo electrónico</Text>
+                  <Text style={styles.authFieldLabel}>Correo electrónico</Text>
                   <TextInput
                     style={styles.authInput}
                     value={email}
@@ -1697,8 +1697,8 @@ function AppContent() {
                     }}
                     autoCapitalize="none"
                     autoCorrect={false}
-                    keyboardType="default"
-                    placeholder="@usuario o correo@ejemplo.com"
+                    keyboardType="email-address"
+                    placeholder="correo@ejemplo.com"
                     placeholderTextColor={colors.placeholder}
                     returnKeyType="next"
                   />
@@ -1740,7 +1740,7 @@ function AppContent() {
                       >
                         {rememberMe ? <Icon name="check" size={12} color={colors.white} /> : null}
                       </View>
-                      <Text style={styles.rememberText}>Recordar usuario</Text>
+                      <Text style={styles.rememberText}>Recordar correo</Text>
                     </TouchableOpacity>
 
                     <TouchableOpacity

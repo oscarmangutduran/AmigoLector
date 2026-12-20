@@ -93,9 +93,15 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 
+  const method = (options.method || 'GET').toUpperCase();
+  const fullUrl =
+    method === 'GET'
+      ? `${API_BASE}${path}${path.includes('?') ? '&' : '?'}_ts=${Date.now()}`
+      : `${API_BASE}${path}`;
+
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}${path}`, {
+    res = await fetch(fullUrl, {
       ...options,
       cache: 'no-store',
       headers,

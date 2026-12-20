@@ -861,41 +861,41 @@ export const getFeed = async (req: AuthRequest, res: Response, next: NextFunctio
     const friendIds = Array.from(
       new Set(accepted.map((fr) => (fr.fromUserId === userId ? fr.toUserId : fr.fromUserId)))
     );
+    const feedUserIds = Array.from(new Set([userId, ...friendIds]));
 
-    if (friendIds.length === 0) {
-      res.json({ success: true, data: [] });
-      return;
-    }
-
-    const [friendUsers, rawActivities, friendBooks, allRooms] = await Promise.all([
-      prisma.user.findMany({ where: { id: { in: friendIds } } }),
+    const [feedUsers, rawActivities, friendBooks, allRooms] = await Promise.all([
+      prisma.user.findMany({ where: { id: { in: feedUserIds } } }),
       prisma.activityPost.findMany({
-        where: { userId: { in: friendIds } },
+        where: { userId: { in: feedUserIds } },
         include: {
           book: true,
           room: { include: { book: true } },
         },
         orderBy: { createdAt: 'desc' },
       }),
-      prisma.userBook.findMany({
-        where: {
-          userId: { in: friendIds },
-          status: { not: 'ABANDONED' },
-        },
-        include: { book: true },
-        orderBy: { updatedAt: 'desc' },
-      }),
-      prisma.readingRoom.findMany({
-        include: { book: true },
-        orderBy: { createdAt: 'desc' },
-      }),
+      friendIds.length > 0
+        ? prisma.userBook.findMany({
+            where: {
+              userId: { in: friendIds },
+              status: { not: 'ABANDONED' },
+            },
+            include: { book: true },
+            orderBy: { updatedAt: 'desc' },
+          })
+        : Promise.resolve([]),
+      friendIds.length > 0
+        ? prisma.readingRoom.findMany({
+            include: { book: true },
+            orderBy: { createdAt: 'desc' },
+          })
+        : Promise.resolve([]),
     ]);
 
     const userMap = new Map<
       number,
       { id: number; name: string; username: string; profilePhoto?: string }
     >();
-    for (const u of friendUsers) {
+    for (const u of feedUsers) {
       userMap.set(u.id, {
         id: u.id,
         name: `${u.name} ${u.lastName || ''}`.trim(),

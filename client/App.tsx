@@ -743,10 +743,10 @@ function AppContent() {
 
   useEffect(() => {
     if (!profile) return;
-    // Sincronización periódica completa entre Web y APK (perfil, muro, libros, amigos, salas y chat activo)
+    // Sincronización periódica completa entre Web, PWA y APK (perfil, muro, libros, amigos, salas y chat activo)
     const timer = setInterval(() => {
       loadAllData({ silent: true });
-    }, 5000);
+    }, 3000);
 
     // Sincronización inmediata al volver a primer plano en Android/iOS APK
     const appStateSub = AppState.addEventListener('change', (nextState) => {

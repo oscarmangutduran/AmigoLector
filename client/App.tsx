@@ -23,6 +23,7 @@ import { SplashAnimation } from './src/components/SplashAnimation';
 import { DownloadStoreButton } from './src/components/DownloadStoreButton';
 import { ChatAudioPlayer } from './src/components/ChatAudioPlayer';
 import { ChatAudioPickerModal } from './src/components/ChatAudioPickerModal';
+import { WebCameraModal } from './src/components/WebCameraModal';
 import {
   ChatFilePayload,
   openOrDownloadAttachment,
@@ -256,6 +257,7 @@ function AppContent() {
   const [showAttachTray, setShowAttachTray] = useState(false);
   const [showAudioPickerModal, setShowAudioPickerModal] = useState(false);
   const [showRoomInviteModal, setShowRoomInviteModal] = useState(false);
+  const [webCameraTarget, setWebCameraTarget] = useState<'PUBLISH' | 'CHAT' | null>(null);
   const [chatAttachError, setChatAttachError] = useState<string | null>(null);
   const [sendingAttachment, setSendingAttachment] = useState(false);
   const [localChatsByFriend, setLocalChatsByFriend] = useState<Record<number, DirectMessage[]>>({});
@@ -1166,8 +1168,12 @@ function AppContent() {
   };
 
   const handlePickPublishCamera = async () => {
+    setPublishError(null);
+    if (Platform.OS === 'web') {
+      setWebCameraTarget('PUBLISH');
+      return;
+    }
     try {
-      setPublishError(null);
       const photo = await pickImageFromCamera();
       if (!photo?.dataUrl) return;
       setGalleryList((prev) => [photo.dataUrl, ...prev.filter((u) => u !== photo.dataUrl)]);
@@ -1658,8 +1664,13 @@ function AppContent() {
   };
 
   const handleChatAttachCamera = async () => {
+    setChatAttachError(null);
+    if (Platform.OS === 'web') {
+      setShowAttachTray(false);
+      setWebCameraTarget('CHAT');
+      return;
+    }
     try {
-      setChatAttachError(null);
       const photo = await pickImageFromCamera();
       if (!photo) return;
       setShowAttachTray(false);
@@ -4891,6 +4902,20 @@ function AppContent() {
               onClose={() => setShowAudioPickerModal(false)}
               onSelectAudio={(audioPayload) => {
                 handleSendChat({ fileAttachment: audioPayload });
+              }}
+            />
+
+            {/* MODAL CÁMARA EN VIVO PARA WEB (PUBLICAR Y CHAT) */}
+            <WebCameraModal
+              visible={webCameraTarget !== null}
+              onClose={() => setWebCameraTarget(null)}
+              onCapture={(dataUrl) => {
+                if (webCameraTarget === 'PUBLISH') {
+                  setGalleryList((prev) => [dataUrl, ...prev.filter((u) => u !== dataUrl)]);
+                  setSelectedPostImg(dataUrl);
+                } else if (webCameraTarget === 'CHAT') {
+                  handleSendChat({ imageUrl: dataUrl });
+                }
               }}
             />
 

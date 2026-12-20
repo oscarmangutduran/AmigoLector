@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amigolector-pwa-v2';
+const CACHE_NAME = 'amigolector-pwa-v3';
 const SHELL_URLS = [
   '/',
   '/manifest.webmanifest',

@@ -42,14 +42,52 @@ if (fs.existsSync(indexHtmlPath)) {
         background-color: #F9F9F7;
         -webkit-tap-highlight-color: transparent;
       }
-      @media all and (display-mode: standalone) {
+      html.amigolector-pwa #amigolector-get-app-card {
+        display: none !important;
+      }
+      @media all and (display-mode: standalone),
+             all and (display-mode: fullscreen),
+             all and (display-mode: minimal-ui),
+             all and (display-mode: window-controls-overlay) {
         body {
           box-sizing: border-box;
           padding-top: env(safe-area-inset-top);
           padding-bottom: env(safe-area-inset-bottom);
         }
+        #amigolector-get-app-card {
+          display: none !important;
+        }
       }
     </style>
+    <script id="amigolector-pwa-detect">
+      (function () {
+        try {
+          var nav = window.navigator || {};
+          var ua = nav.userAgent || '';
+          var mm = function (q) {
+            return Boolean(window.matchMedia && window.matchMedia(q).matches);
+          };
+          var params = new URLSearchParams(window.location.search || '');
+          var isIosDevice = /iPhone|iPad|iPod/i.test(ua) || (nav.platform === 'MacIntel' && (nav.maxTouchPoints || 0) > 1);
+          var isIosStandaloneUa = isIosDevice && /AppleWebKit/i.test(ua) && !/Safari|CriOS|FxiOS|EdgiOS|OPiOS|FBAN|FBAV|Instagram|WhatsApp|Line|Twitter/i.test(ua);
+          var isPwa =
+            nav.standalone === true ||
+            mm('(display-mode: standalone)') ||
+            mm('(display-mode: fullscreen)') ||
+            mm('(display-mode: minimal-ui)') ||
+            mm('(display-mode: window-controls-overlay)') ||
+            (document.referrer || '').indexOf('android-app://') === 0 ||
+            params.get('source') === 'pwa' ||
+            window.sessionStorage.getItem('amigolector_pwa_mode') === '1' ||
+            isIosStandaloneUa;
+          if (isPwa) {
+            window.__AMIGOLECTOR_IS_PWA__ = true;
+            window.sessionStorage.setItem('amigolector_pwa_mode', '1');
+            document.documentElement.classList.add('amigolector-pwa');
+          }
+        } catch (e) {}
+      })();
+    </script>
   `;
 
   if (!html.includes('rel="manifest"')) {

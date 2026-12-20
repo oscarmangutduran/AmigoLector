@@ -42,6 +42,48 @@ import {
   setToken,
 } from './src/services/api';
 
+const PWA_SESSION_KEY = 'amigolector_pwa_mode';
+
+function detectStandalonePwa(): boolean {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return false;
+  try {
+    const nav = window.navigator as any;
+    const ua = String(nav?.userAgent || '');
+    const matchesMode = (mode: string) =>
+      Boolean(window.matchMedia && window.matchMedia(`(display-mode: ${mode})`).matches);
+    const params = new URLSearchParams(window.location.search || '');
+    const isIosDevice =
+      /iPhone|iPad|iPod/i.test(ua) || (nav?.platform === 'MacIntel' && Number(nav?.maxTouchPoints || 0) > 1);
+    const isIosStandaloneUa =
+      isIosDevice &&
+      /AppleWebKit/i.test(ua) &&
+      !/Safari|CriOS|FxiOS|EdgiOS|OPiOS|FBAN|FBAV|Instagram|WhatsApp|Line|Twitter/i.test(ua);
+
+    const detected =
+      Boolean((window as any).__AMIGOLECTOR_IS_PWA__) ||
+      nav?.standalone === true ||
+      matchesMode('standalone') ||
+      matchesMode('fullscreen') ||
+      matchesMode('minimal-ui') ||
+      matchesMode('window-controls-overlay') ||
+      (typeof document !== 'undefined' && document.referrer.startsWith('android-app://')) ||
+      params.get('source') === 'pwa' ||
+      window.sessionStorage.getItem(PWA_SESSION_KEY) === '1' ||
+      isIosStandaloneUa;
+
+    if (detected) {
+      (window as any).__AMIGOLECTOR_IS_PWA__ = true;
+      window.sessionStorage.setItem(PWA_SESSION_KEY, '1');
+      if (typeof document !== 'undefined') {
+        document.documentElement.classList.add('amigolector-pwa');
+      }
+    }
+    return detected;
+  } catch {
+    return false;
+  }
+}
+
 const APP_LOGO_IMAGE = require('./assets/logo.png');
 import {
   searchOpenLibrary,
@@ -293,18 +335,7 @@ function AppContent() {
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [deleteAccountError, setDeleteAccountError] = useState<string | null>(null);
   const [showIosDownloadModal, setShowIosDownloadModal] = useState(false);
-  const [isStandalonePwa, setIsStandalonePwa] = useState(() => {
-    if (Platform.OS !== 'web' || typeof window === 'undefined') return false;
-    return (
-      Boolean((window.navigator as any)?.standalone) ||
-      Boolean(
-        window.matchMedia &&
-          (window.matchMedia('(display-mode: standalone)').matches ||
-            window.matchMedia('(display-mode: fullscreen)').matches ||
-            window.matchMedia('(display-mode: minimal-ui)').matches)
-      )
-    );
-  });
+  const [isStandalonePwa, setIsStandalonePwa] = useState<boolean>(() => detectStandalonePwa());
   const [deferredPwaPrompt, setDeferredPwaPrompt] = useState<any>(null);
   const [pwaLinkCopied, setPwaLinkCopied] = useState(false);
   const [showAddBookModal, setShowAddBookModal] = useState(false);
@@ -514,15 +545,19 @@ function AppContent() {
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
 
-    // Detectar si ya corre como PWA instalada (iOS standalone o display-mode: standalone)
-    const standalone =
-      Boolean((window.navigator as any)?.standalone) ||
-      Boolean(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
-    setIsStandalonePwa(standalone);
+    const refreshPwaMode = () => {
+      if (detectStandalonePwa()) {
+        setIsStandalonePwa(true);
+      }
+    };
+    refreshPwaMode();
 
-    // Registrar Service Worker para habilitar experiencia PWA completa en Apple/Web
+    // Registrar y actualizar Service Worker para experiencia PWA completa en Apple/Web
     if ('serviceWorker' in window.navigator) {
-      window.navigator.serviceWorker.register('/sw.js').catch(() => {});
+      window.navigator.serviceWorker
+        .register('/sw.js')
+        .then((reg) => reg.update().catch(() => {}))
+        .catch(() => {});
     }
 
     const onBeforeInstallPrompt = (e: any) => {
@@ -531,14 +566,52 @@ function AppContent() {
     };
     const onAppInstalled = () => {
       setDeferredPwaPrompt(null);
+      try {
+        (window as any).__AMIGOLECTOR_IS_PWA__ = true;
+        window.sessionStorage.setItem(PWA_SESSION_KEY, '1');
+        document.documentElement.classList.add('amigolector-pwa');
+      } catch {}
       setIsStandalonePwa(true);
     };
 
+    const mediaQueries = [
+      '(display-mode: standalone)',
+      '(display-mode: fullscreen)',
+      '(display-mode: minimal-ui)',
+      '(display-mode: window-controls-overlay)',
+    ]
+      .map((q) => (window.matchMedia ? window.matchMedia(q) : null))
+      .filter((mq): mq is MediaQueryList => Boolean(mq));
+
+    mediaQueries.forEach((mq) => {
+      if (typeof mq.addEventListener === 'function') {
+        mq.addEventListener('change', refreshPwaMode);
+      } else if (typeof (mq as any).addListener === 'function') {
+        (mq as any).addListener(refreshPwaMode);
+      }
+    });
+
     window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
     window.addEventListener('appinstalled', onAppInstalled);
+    window.addEventListener('pageshow', refreshPwaMode);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', refreshPwaMode);
+    }
+
     return () => {
+      mediaQueries.forEach((mq) => {
+        if (typeof mq.removeEventListener === 'function') {
+          mq.removeEventListener('change', refreshPwaMode);
+        } else if (typeof (mq as any).removeListener === 'function') {
+          (mq as any).removeListener(refreshPwaMode);
+        }
+      });
       window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt);
       window.removeEventListener('appinstalled', onAppInstalled);
+      window.removeEventListener('pageshow', refreshPwaMode);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', refreshPwaMode);
+      }
     };
   }, []);
 
@@ -4249,7 +4322,7 @@ function AppContent() {
 
                   {/* DESCARGAR LA APP (SOLO EN NAVEGADOR WEB, OCULTO EN APK ANDROID Y PWA APPLE) */}
                   {Platform.OS === 'web' && !isStandalonePwa && (
-                    <View style={styles.getAppCard}>
+                    <View nativeID="amigolector-get-app-card" style={styles.getAppCard}>
                       <Text style={styles.getAppTitle}>
                         Si quieres conseguir la app, haz clic aquí
                       </Text>

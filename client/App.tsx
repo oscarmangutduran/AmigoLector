@@ -29,6 +29,7 @@ import {
   pickDocumentFile,
   pickImageFromCamera,
   pickImageFromGallery,
+  pickMultipleImagesFromGallery,
 } from './src/services/chatMedia';
 import {
   API_ORIGIN,
@@ -119,14 +120,6 @@ const navigationLinking = {
     },
   },
 };
-
-const GALLERY_PRESETS = [
-  'https://images.unsplash.com/photo-1544947950-fa07a98d237f?auto=format&fit=crop&w=800&q=80',
-  'https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&w=800&q=80',
-  'https://images.unsplash.com/photo-1495446815901-a7297e633e8d?auto=format&fit=crop&w=800&q=80',
-  'https://images.unsplash.com/photo-1497633762265-9d179a990aa6?auto=format&fit=crop&w=800&q=80',
-  'https://images.unsplash.com/photo-1524995997946-a1c2e315a42f?auto=format&fit=crop&w=800&q=80',
-];
 
 const MEMBER_AVATARS = [
   'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80',
@@ -272,10 +265,12 @@ function AppContent() {
     Record<number, { content: string; createdAt: string }>
   >({});
 
-  // Create Post states
+  // Create Post states (solo fotos del dispositivo del usuario)
   const [postCaption, setPostCaption] = useState('');
-  const [selectedPostImg, setSelectedPostImg] = useState<string>(GALLERY_PRESETS[2]);
-  const [galleryList, setGalleryList] = useState<string[]>(GALLERY_PRESETS);
+  const [selectedPostImg, setSelectedPostImg] = useState<string | null>(null);
+  const [galleryList, setGalleryList] = useState<string[]>([]);
+  const [publishError, setPublishError] = useState<string | null>(null);
+  const [publishingPost, setPublishingPost] = useState(false);
 
   // Modals
   const [previewModalImage, setPreviewModalImage] = useState<UploadedImage | null>(null);
@@ -1157,18 +1152,52 @@ function AppContent() {
     });
   };
 
-  const handlePublishPost = async () => {
-    if (!postCaption.trim() && !selectedPostImg) return;
+  const handlePickPublishGallery = async () => {
     try {
+      setPublishError(null);
+      const picked = await pickMultipleImagesFromGallery();
+      if (picked.length === 0) return;
+      const uris = picked.map((item) => item.dataUrl);
+      setGalleryList((prev) => [...uris, ...prev.filter((u) => !uris.includes(u))]);
+      setSelectedPostImg(uris[0]);
+    } catch (e: any) {
+      setPublishError(e?.message || 'No se pudo acceder a la galería del dispositivo.');
+    }
+  };
+
+  const handlePickPublishCamera = async () => {
+    try {
+      setPublishError(null);
+      const photo = await pickImageFromCamera();
+      if (!photo?.dataUrl) return;
+      setGalleryList((prev) => [photo.dataUrl, ...prev.filter((u) => u !== photo.dataUrl)]);
+      setSelectedPostImg(photo.dataUrl);
+    } catch (e: any) {
+      setPublishError(e?.message || 'No se pudo abrir la cámara del dispositivo.');
+    }
+  };
+
+  const handlePublishPost = async () => {
+    if (publishingPost) return;
+    if (!postCaption.trim() && !selectedPostImg) {
+      setPublishError('Selecciona una foto de tu dispositivo o escribe un pensamiento para publicar.');
+      return;
+    }
+    try {
+      setPublishError(null);
+      setPublishingPost(true);
       await api.createPost({
         content: postCaption.trim(),
         imageUrl: selectedPostImg,
       });
       setPostCaption('');
+      setSelectedPostImg(null);
       await loadAllData();
       setScreen('Muro');
-    } catch (e) {
-      console.error(e);
+    } catch (e: any) {
+      setPublishError(e?.message || 'No se pudo publicar. Inténtalo de nuevo.');
+    } finally {
+      setPublishingPost(false);
     }
   };
 
@@ -2456,63 +2485,134 @@ function AppContent() {
             {screen === 'Publicar' && (
               <>
                 <View style={styles.subScreenHeader}>
-                  <TouchableOpacity onPress={() => setScreen('Muro')} style={styles.iconHitBox}>
+                  <TouchableOpacity
+                    onPress={() => {
+                      setPublishError(null);
+                      setScreen('Muro');
+                    }}
+                    style={styles.iconHitBox}
+                  >
                     <Icon name="arrow-left" size={22} color={colors.ink} />
                   </TouchableOpacity>
                   <Text style={styles.subScreenSerifTitle}>Nueva Publicación</Text>
-                  <TouchableOpacity style={styles.terracottaPillBtnSm} onPress={handlePublishPost}>
-                    <Text style={styles.terracottaPillBtnText}>Publicar</Text>
+                  <TouchableOpacity
+                    style={[styles.terracottaPillBtnSm, publishingPost && { opacity: 0.7 }]}
+                    onPress={handlePublishPost}
+                    disabled={publishingPost}
+                  >
+                    {publishingPost ? (
+                      <ActivityIndicator size="small" color={colors.white} />
+                    ) : (
+                      <Text style={styles.terracottaPillBtnText}>Publicar</Text>
+                    )}
                   </TouchableOpacity>
                 </View>
 
                 <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
+                  {publishError ? (
+                    <Text style={[styles.errorBanner, { marginBottom: 12 }]}>{publishError}</Text>
+                  ) : null}
+
                   <View style={styles.publishHeroWrap}>
                     <View style={styles.publishHeroBox}>
-                      <Image source={{ uri: selectedPostImg }} style={styles.publishHeroImg} />
-                      <View style={styles.publishOverlayTopRight}>
-                        <View style={styles.frostedPill}>
-                          <Text style={styles.frostedPillText}>Múltiple</Text>
+                      {selectedPostImg ? (
+                        <>
+                          <Image source={{ uri: selectedPostImg }} style={styles.publishHeroImg} />
+                          <View style={styles.publishOverlayTopRight}>
+                            <TouchableOpacity
+                              style={styles.frostedPill}
+                              onPress={handlePickPublishGallery}
+                            >
+                              <Text style={styles.frostedPillText}>Cambiar foto</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={styles.frostedCircle}
+                              onPress={() => setSelectedPostImg(null)}
+                            >
+                              <Icon name="close" size={14} color={colors.ink} />
+                            </TouchableOpacity>
+                          </View>
+                        </>
+                      ) : (
+                        <View
+                          style={{
+                            flex: 1,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            padding: 20,
+                            backgroundColor: colors.surface,
+                          }}
+                        >
+                          <Icon name="camera" size={38} color={colors.primary} />
+                          <Text
+                            style={{
+                              fontSize: 15,
+                              fontWeight: '700',
+                              color: colors.ink,
+                              marginTop: 10,
+                              textAlign: 'center',
+                            }}
+                          >
+                            Elige una foto de tu dispositivo
+                          </Text>
+                          <Text
+                            style={{
+                              fontSize: 12,
+                              color: colors.muted,
+                              marginTop: 4,
+                              marginBottom: 16,
+                              textAlign: 'center',
+                            }}
+                          >
+                            Selecciona imágenes desde tu galería o haz una foto con la cámara.
+                          </Text>
+                          <View style={{ flexDirection: 'row', gap: 10 }}>
+                            <TouchableOpacity
+                              style={styles.terracottaPillBtnSm}
+                              onPress={handlePickPublishGallery}
+                            >
+                              <Text style={styles.terracottaPillBtnText}>🖼️ Galería</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={styles.outlineTerracottaPill}
+                              onPress={handlePickPublishCamera}
+                            >
+                              <Text style={styles.outlineTerracottaPillText}>📷 Cámara</Text>
+                            </TouchableOpacity>
+                          </View>
                         </View>
-                        <View style={styles.frostedCircle}>
-                          <Icon name="layers" size={15} color={colors.ink} />
-                        </View>
-                      </View>
-                      <View style={styles.publishOverlayBottomRight}>
-                        <View style={styles.frostedCircle}>
-                          <Icon name="crop" size={15} color={colors.ink} />
-                        </View>
-                      </View>
+                      )}
                     </View>
                   </View>
 
                   <View style={styles.galleryRowHeader}>
-                    <Text style={styles.gallerySerifHeading}>Galería de Fotos</Text>
+                    <Text style={styles.gallerySerifHeading}>Fotos de tu dispositivo</Text>
                     <TouchableOpacity
                       style={styles.outlineTerracottaPill}
-                      onPress={() =>
-                        pickWebImageFile((uri) => {
-                          setGalleryList((prev) => [uri, ...prev]);
-                          setSelectedPostImg(uri);
-                        })
-                      }
+                      onPress={handlePickPublishGallery}
                     >
-                      <Text style={styles.outlineTerracottaPillText}>Subir archivo</Text>
+                      <Text style={styles.outlineTerracottaPillText}>+ Elegir fotos</Text>
                     </TouchableOpacity>
                   </View>
 
                   <View style={styles.roundedGrid3}>
                     <TouchableOpacity
                       style={styles.roundedGridTile}
-                      onPress={() =>
-                        pickWebImageFile((uri) => {
-                          setGalleryList((prev) => [uri, ...prev]);
-                          setSelectedPostImg(uri);
-                        })
-                      }
+                      onPress={handlePickPublishGallery}
                     >
                       <View style={styles.dashedUploadBox}>
-                        <Icon name="camera" size={26} color={colors.primary} />
-                        <Text style={styles.dashedUploadText}>Subir foto</Text>
+                        <Text style={{ fontSize: 22 }}>🖼️</Text>
+                        <Text style={styles.dashedUploadText}>Galería</Text>
+                      </View>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={styles.roundedGridTile}
+                      onPress={handlePickPublishCamera}
+                    >
+                      <View style={styles.dashedUploadBox}>
+                        <Icon name="camera" size={24} color={colors.primary} />
+                        <Text style={styles.dashedUploadText}>Cámara</Text>
                       </View>
                     </TouchableOpacity>
 
@@ -2520,7 +2620,7 @@ function AppContent() {
                       const selected = selectedPostImg === uri;
                       return (
                         <TouchableOpacity
-                          key={idx}
+                          key={`${idx}-${uri.slice(0, 24)}`}
                           style={styles.roundedGridTile}
                           onPress={() => setSelectedPostImg(uri)}
                         >

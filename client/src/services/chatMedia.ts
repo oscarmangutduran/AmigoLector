@@ -171,6 +171,66 @@ export async function pickImageFromGallery(): Promise<{ dataUrl: string; name: s
   };
 }
 
+export async function pickMultipleImagesFromGallery(): Promise<Array<{ dataUrl: string; name: string }>> {
+  if (Platform.OS === 'web') {
+    if (typeof document === 'undefined') return [];
+    const files = await new Promise<globalThis.File[]>((resolve) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/*';
+      input.multiple = true;
+      let settled = false;
+      const finish = (list: globalThis.File[]) => {
+        if (settled) return;
+        settled = true;
+        resolve(list);
+      };
+      input.onchange = () => finish(Array.from(input.files || []));
+      input.oncancel = () => finish([]);
+      input.click();
+    });
+    if (files.length === 0) return [];
+    const results: Array<{ dataUrl: string; name: string }> = [];
+    for (const file of files.slice(0, 12)) {
+      const dataUrl = await compressWebImage(file);
+      if (dataUrl) {
+        results.push({ dataUrl, name: file.name || 'galeria.jpg' });
+      }
+    }
+    return results;
+  }
+
+  const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+  if (!perm.granted) {
+    throw new Error('Permiso de galería denegado. Actívalo en los ajustes del dispositivo.');
+  }
+
+  const result = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ['images'],
+    quality: 0.65,
+    base64: true,
+    allowsMultipleSelection: true,
+    selectionLimit: 12,
+  });
+
+  if (result.canceled || !result.assets?.length) return [];
+  const picked: Array<{ dataUrl: string; name: string }> = [];
+  for (const asset of result.assets) {
+    const mime = asset.mimeType || 'image/jpeg';
+    let base64 = asset.base64;
+    if (!base64 && asset.uri) {
+      base64 = await new ExpoFile(asset.uri).base64();
+    }
+    if (base64) {
+      picked.push({
+        dataUrl: `data:${mime};base64,${base64}`,
+        name: asset.fileName || `galeria_${Date.now()}.jpg`,
+      });
+    }
+  }
+  return picked;
+}
+
 export async function pickDocumentFile(): Promise<ChatFilePayload | null> {
   if (Platform.OS === 'web') {
     const file = await pickWebInputFile('.pdf,.epub,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,application/*,text/*');

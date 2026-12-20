@@ -11,6 +11,7 @@ import {
   googleAuthToken,
   getProfile,
   updateProfile,
+  deleteAccount,
   getFeed,
   createPost,
   togglePostLike,
@@ -49,6 +50,7 @@ router.post('/auth/google', googleAuthToken);
 // Perfil
 router.get('/users/profile', authenticate, getProfile);
 router.put('/users/profile', authenticate, updateProfile);
+router.delete('/users/profile', authenticate, deleteAccount);
 
 // Muro / Publicaciones
 router.get('/feed', authenticate, getFeed);

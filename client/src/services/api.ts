@@ -163,6 +163,10 @@ export const api = {
   getProfile: () => request<any>('/users/profile'),
   updateProfile: (data: any) =>
     request<any>('/users/profile', { method: 'PUT', body: JSON.stringify(data) }),
+  deleteAccount: () =>
+    request<{ deletedUserId: number; emailSent?: boolean; message: string }>('/users/profile', {
+      method: 'DELETE',
+    }),
   getFeed: () => request<any[]>('/feed'),
   createPost: (data: { content: string; imageUrl?: string | null; bookId?: number; rating?: number }) =>
     request<any>('/feed/post', { method: 'POST', body: JSON.stringify(data) }),

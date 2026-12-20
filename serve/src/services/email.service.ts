@@ -199,3 +199,33 @@ export async function sendPasswordChangedEmail(to: string, name: string): Promis
     `,
   });
 }
+
+export async function sendAccountDeletedEmail(to: string, name: string): Promise<boolean> {
+  const safeName = escapeHtml(name.trim() || 'Lector');
+
+  return sendMailWithFallback({
+    to,
+    subject: 'Tu cuenta de AmigoLector ha sido dada de baja',
+    text: `Hola ${name.trim() || 'Lector'},\n\nTe confirmamos que tu cuenta en AmigoLector y todos los datos asociados se han eliminado correctamente.\n\nSentimos verte marchar. Si algún día quieres volver a nuestra comunidad de lectura, siempre serás bienvenido en ${APP_URL}.\n\nUn abrazo,\nEl equipo de AmigoLector (${DEFAULT_SMTP_USER})`,
+    html: `
+      <div style="font-family: Georgia, serif; background:#FAF7F2; padding:32px 24px; color:#1E293B; max-width:540px; margin:0 auto; border-radius:16px; border:1px solid #E8E0D5;">
+        <div style="text-align:center; margin-bottom:20px;">
+          <span style="display:inline-block; font-size:26px; font-weight:700; color:#1E293B; letter-spacing:-0.4px;">AmigoLector</span>
+          <div style="width:48px; height:3px; background:#C85A32; border-radius:2px; margin:10px auto 0;"></div>
+        </div>
+        <h2 style="color:#C85A32; margin:0 0 14px; font-size:22px;">Hasta pronto, ${safeName}</h2>
+        <p style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size:15px; line-height:1.65; margin:0 0 14px;">
+          Te confirmamos que tu cuenta en <strong>AmigoLector</strong> ha sido dada de baja y todos tus datos han sido eliminados de forma permanente.
+        </p>
+        <p style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size:14px; line-height:1.6; color:#475569; margin:0 0 18px;">
+          Si algún día decides volver a nuestra comunidad de lectura, estaremos encantados de recibirte de nuevo.
+        </p>
+        <p style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size:13px; color:#64748B; margin:24px 0 0; border-top:1px solid #E8E0D5; padding-top:16px;">
+          Un abrazo,<br/>
+          <strong>El equipo de AmigoLector</strong><br/>
+          <span style="color:#94A3B8;">${DEFAULT_SMTP_USER}</span>
+        </p>
+      </div>
+    `,
+  });
+}

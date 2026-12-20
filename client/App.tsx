@@ -302,6 +302,9 @@ function AppContent() {
   // Modals
   const [previewModalImage, setPreviewModalImage] = useState<UploadedImage | null>(null);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [showDeleteAccountConfirm, setShowDeleteAccountConfirm] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteAccountError, setDeleteAccountError] = useState<string | null>(null);
   const [showIosDownloadModal, setShowIosDownloadModal] = useState(false);
   const [isStandalonePwa, setIsStandalonePwa] = useState(false);
   const [deferredPwaPrompt, setDeferredPwaPrompt] = useState<any>(null);
@@ -1121,6 +1124,45 @@ function AppContent() {
     setToken(null);
     setProfile(null);
     setScreen('Login');
+  };
+
+  const handleConfirmDeleteAccount = async () => {
+    if (deletingAccount) return;
+    try {
+      setDeletingAccount(true);
+      setDeleteAccountError(null);
+      await api.deleteAccount();
+      setShowDeleteAccountConfirm(false);
+      setToken(null);
+      if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
+        try {
+          window.localStorage.removeItem('amigolector_remember_email');
+          window.localStorage.removeItem('amigolector_remember_creds');
+        } catch {
+          // ignore
+        }
+      }
+      setProfile(null);
+      setFeed([]);
+      setBooks([]);
+      setFriends([]);
+      setPendingRequests([]);
+      setDiscoverUsers([]);
+      setRooms([]);
+      setActiveRoom(null);
+      setActiveFriend(null);
+      setChatMessages([]);
+      setEmail('');
+      setPassword('');
+      setRememberMe(false);
+      setErrorMsg(null);
+      setAuthSuccessMsg('Tu cuenta ha sido dada de baja correctamente.');
+      setScreen('Login');
+    } catch (e: any) {
+      setDeleteAccountError(e?.message || 'No se pudo dar de baja la cuenta. Inténtalo de nuevo.');
+    } finally {
+      setDeletingAccount(false);
+    }
   };
 
   const handleUploadFromProfile = () => {
@@ -3968,6 +4010,17 @@ function AppContent() {
                   </View>
 
                   <TouchableOpacity
+                    style={styles.deleteAccountBtn}
+                    onPress={() => {
+                      setDeleteAccountError(null);
+                      setShowDeleteAccountConfirm(true);
+                    }}
+                  >
+                    <Icon name="trash" size={16} color={colors.danger} />
+                    <Text style={styles.deleteAccountText}>Darme de baja</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
                     style={styles.dangerLogoutBtn}
                     onPress={() => setShowLogoutConfirm(true)}
                   >
@@ -4936,6 +4989,55 @@ function AppContent() {
                   >
                     <Text style={styles.primaryBtnText}>Cerrar</Text>
                   </TouchableOpacity>
+                </View>
+              </View>
+            </Modal>
+
+            {/* MODAL CONFIRMAR DARSE DE BAJA */}
+            <Modal visible={showDeleteAccountConfirm} transparent animationType="fade">
+              <View style={styles.modalOverlay}>
+                <View style={styles.modalCard}>
+                  <Text style={styles.subScreenSerifTitle}>Darme de baja</Text>
+                  <Text style={[styles.mutedText, { marginVertical: 12, textAlign: 'center', lineHeight: 20 }]}>
+                    ¿Seguro que quieres darte de baja en AmigoLector? Se eliminarán de forma
+                    permanente tu perfil, libros, publicaciones, chats y salas creadas. Esta acción
+                    no se puede deshacer.
+                  </Text>
+                  {deleteAccountError ? (
+                    <Text style={[styles.errorBanner, { marginBottom: 10 }]}>
+                      {deleteAccountError}
+                    </Text>
+                  ) : null}
+                  <View style={styles.modalActionsRow}>
+                    <TouchableOpacity
+                      style={[styles.secondaryBtn, styles.modalHalfBtn]}
+                      onPress={() => {
+                        if (!deletingAccount) {
+                          setShowDeleteAccountConfirm(false);
+                          setDeleteAccountError(null);
+                        }
+                      }}
+                      disabled={deletingAccount}
+                    >
+                      <Text style={styles.secondaryBtnText}>Cancelar</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[
+                        styles.primaryBtn,
+                        styles.modalHalfBtn,
+                        { backgroundColor: colors.danger },
+                        deletingAccount && { opacity: 0.7 },
+                      ]}
+                      onPress={handleConfirmDeleteAccount}
+                      disabled={deletingAccount}
+                    >
+                      {deletingAccount ? (
+                        <ActivityIndicator size="small" color={colors.white} />
+                      ) : (
+                        <Text style={styles.primaryBtnText}>Sí, darme de baja</Text>
+                      )}
+                    </TouchableOpacity>
+                  </View>
                 </View>
               </View>
             </Modal>
@@ -6430,6 +6532,23 @@ const styles = StyleSheet.create({
     color: colors.ink,
     lineHeight: 18,
   },
+  deleteAccountBtn: {
+    flexDirection: 'row',
+    gap: 8,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: '#E5B8B4',
+    borderRadius: radius.lg,
+    height: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 18,
+  },
+  deleteAccountText: {
+    color: colors.danger,
+    fontWeight: '700',
+    fontSize: 14,
+  },
   dangerLogoutBtn: {
     backgroundColor: colors.dangerSoft,
     borderWidth: 1,
@@ -6438,7 +6557,7 @@ const styles = StyleSheet.create({
     height: 44,
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 18,
+    marginTop: 10,
   },
   dangerLogoutText: {
     color: colors.danger,

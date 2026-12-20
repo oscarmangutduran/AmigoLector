@@ -11,6 +11,7 @@ import {
   sendWelcomeEmail,
   sendPasswordResetEmail,
   sendPasswordChangedEmail,
+  sendAccountDeletedEmail,
 } from '../services/email.service';
 import {
   GoogleUserProfile,
@@ -766,6 +767,53 @@ export const updateProfile = async (req: AuthRequest, res: Response, next: NextF
       },
     });
     res.json({ success: true, data: serializeDbUser(updated) });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const deleteAccount = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const userId = req.userId!;
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      res.status(404).json({ success: false, error: 'Usuario no encontrado' });
+      return;
+    }
+
+    // Retirar al usuario de memberIds en salas creadas por otros usuarios
+    const roomsWithMember = await prisma.readingRoom.findMany({
+      where: {
+        memberIds: { has: userId },
+        creatorId: { not: userId },
+      },
+      select: { id: true, memberIds: true },
+    });
+
+    await Promise.all(
+      roomsWithMember.map((room) =>
+        prisma.readingRoom.update({
+          where: { id: room.id },
+          data: {
+            memberIds: room.memberIds.filter((id) => id !== userId),
+          },
+        })
+      )
+    );
+
+    // Eliminar la cuenta (Prisma elimina en cascada libros, amistades, chats, publicaciones y salas creadas)
+    await prisma.user.delete({ where: { id: userId } });
+
+    const emailSent = await sendAccountDeletedEmail(user.email, user.name).catch(() => false);
+
+    res.json({
+      success: true,
+      data: {
+        deletedUserId: userId,
+        emailSent,
+        message: 'Tu cuenta ha sido dada de baja correctamente',
+      },
+    });
   } catch (err) {
     next(err);
   }

@@ -3,14 +3,14 @@
     "name": "AmigoLector",
     "slug": "amigolector",
     "scheme": "amigolector",
-    "version": "1.0.17",
+    "version": "1.0.18",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "splash": {
-      "image": "./assets/splash-icon.png",
+      "image": "./assets/splash-blank.png",
       "resizeMode": "contain",
-      "backgroundColor": "#F9F9F7"
+      "backgroundColor": "#FAF7F2"
     },
     "ios": {
       "supportsTablet": true,
@@ -18,7 +18,7 @@
     },
     "android": {
       "package": "com.oscarmangutdev.amigolector",
-      "versionCode": 17,
+      "versionCode": 18,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#F9F9F7",
@@ -63,7 +63,8 @@
           "microphonePermission": "AmigoLector necesita acceso al micrófono para grabar notas de voz en el chat."
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      "./plugins/withCleanSplash"
     ]
   }
 }

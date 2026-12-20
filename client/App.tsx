@@ -281,7 +281,18 @@ function AppContent() {
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [deleteAccountError, setDeleteAccountError] = useState<string | null>(null);
   const [showIosDownloadModal, setShowIosDownloadModal] = useState(false);
-  const [isStandalonePwa, setIsStandalonePwa] = useState(false);
+  const [isStandalonePwa, setIsStandalonePwa] = useState(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return false;
+    return (
+      Boolean((window.navigator as any)?.standalone) ||
+      Boolean(
+        window.matchMedia &&
+          (window.matchMedia('(display-mode: standalone)').matches ||
+            window.matchMedia('(display-mode: fullscreen)').matches ||
+            window.matchMedia('(display-mode: minimal-ui)').matches)
+      )
+    );
+  });
   const [deferredPwaPrompt, setDeferredPwaPrompt] = useState<any>(null);
   const [pwaLinkCopied, setPwaLinkCopied] = useState(false);
   const [showAddBookModal, setShowAddBookModal] = useState(false);
@@ -4109,63 +4120,65 @@ function AppContent() {
                     </>
                   )}
 
-                  {/* DESCARGAR LA APP (ANDROID / APPLE) */}
-                  <View style={styles.getAppCard}>
-                    <Text style={styles.getAppTitle}>
-                      Si quieres conseguir la app, haz clic aquí
-                    </Text>
-                    <Text style={styles.getAppSubtitle}>
-                      Disponible para tu dispositivo móvil con sincronización en tiempo real.
-                    </Text>
-                    <View style={styles.getAppButtonsRow}>
-                      <DownloadStoreButton
-                        platform="android"
-                        overline="Descargar para"
-                        brand="Android"
-                        loadingLabel="Descargando"
-                        doneLabel="Descargado"
-                        fillColor="#15803D"
-                        onStart={() => {
-                          const downloadUrl = `${API_ORIGIN}/api/download/android`;
-                          if (Platform.OS === 'web' && typeof document !== 'undefined') {
-                            const link = document.createElement('a');
-                            link.href = downloadUrl;
-                            link.setAttribute('download', '');
-                            link.rel = 'noopener noreferrer';
-                            document.body.appendChild(link);
-                            link.click();
-                            document.body.removeChild(link);
-                          } else {
-                            Linking.openURL(downloadUrl).catch(() => {});
-                          }
-                        }}
-                      />
+                  {/* DESCARGAR LA APP (SOLO EN NAVEGADOR WEB, OCULTO EN APK ANDROID Y PWA APPLE) */}
+                  {Platform.OS === 'web' && !isStandalonePwa && (
+                    <View style={styles.getAppCard}>
+                      <Text style={styles.getAppTitle}>
+                        Si quieres conseguir la app, haz clic aquí
+                      </Text>
+                      <Text style={styles.getAppSubtitle}>
+                        Disponible para tu dispositivo móvil con sincronización en tiempo real.
+                      </Text>
+                      <View style={styles.getAppButtonsRow}>
+                        <DownloadStoreButton
+                          platform="android"
+                          overline="Descargar para"
+                          brand="Android"
+                          loadingLabel="Descargando"
+                          doneLabel="Descargado"
+                          fillColor="#15803D"
+                          onStart={() => {
+                            const downloadUrl = `${API_ORIGIN}/api/download/android`;
+                            if (Platform.OS === 'web' && typeof document !== 'undefined') {
+                              const link = document.createElement('a');
+                              link.href = downloadUrl;
+                              link.setAttribute('download', '');
+                              link.rel = 'noopener noreferrer';
+                              document.body.appendChild(link);
+                              link.click();
+                              document.body.removeChild(link);
+                            } else {
+                              Linking.openURL(downloadUrl).catch(() => {});
+                            }
+                          }}
+                        />
 
-                      <DownloadStoreButton
-                        platform="apple"
-                        overline="Instalar PWA"
-                        brand="Apple"
-                        loadingLabel="Preparando"
-                        doneLabel="PWA lista"
-                        fillColor="#0071E3"
-                        onStart={() => {
-                          setPwaLinkCopied(false);
-                          if (deferredPwaPrompt) {
-                            deferredPwaPrompt
-                              .prompt()
-                              .then(() => deferredPwaPrompt.userChoice)
-                              .catch(() => {})
-                              .finally(() => setDeferredPwaPrompt(null));
-                          }
-                        }}
-                        onComplete={() => {
-                          if (!deferredPwaPrompt) {
-                            setShowIosDownloadModal(true);
-                          }
-                        }}
-                      />
+                        <DownloadStoreButton
+                          platform="apple"
+                          overline="Instalar PWA"
+                          brand="Apple"
+                          loadingLabel="Preparando"
+                          doneLabel="PWA lista"
+                          fillColor="#0071E3"
+                          onStart={() => {
+                            setPwaLinkCopied(false);
+                            if (deferredPwaPrompt) {
+                              deferredPwaPrompt
+                                .prompt()
+                                .then(() => deferredPwaPrompt.userChoice)
+                                .catch(() => {})
+                                .finally(() => setDeferredPwaPrompt(null));
+                            }
+                          }}
+                          onComplete={() => {
+                            if (!deferredPwaPrompt) {
+                              setShowIosDownloadModal(true);
+                            }
+                          }}
+                        />
+                      </View>
                     </View>
-                  </View>
+                  )}
 
                   <TouchableOpacity
                     style={styles.deleteAccountBtn}

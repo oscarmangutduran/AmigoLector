@@ -21,6 +21,15 @@ import { colors, fonts, radius } from './src/theme/theme';
 import { Icon } from './src/components/Icon';
 import { SplashAnimation } from './src/components/SplashAnimation';
 import { DownloadStoreButton } from './src/components/DownloadStoreButton';
+import { ChatAudioPlayer } from './src/components/ChatAudioPlayer';
+import { ChatAudioPickerModal } from './src/components/ChatAudioPickerModal';
+import {
+  ChatFilePayload,
+  openOrDownloadAttachment,
+  pickDocumentFile,
+  pickImageFromCamera,
+  pickImageFromGallery,
+} from './src/services/chatMedia';
 import {
   API_ORIGIN,
   api,
@@ -166,56 +175,13 @@ const EXTRA_DIRECTORY_USERS: FriendUser[] = [
 ];
 
 function pickWebImageFile(onResult: (dataUrl: string, fileName?: string) => void) {
-  if (Platform.OS === 'web' && typeof document !== 'undefined') {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/*';
-    input.onchange = () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === 'string') {
-          onResult(reader.result, file.name);
-        }
-      };
-      reader.readAsDataURL(file);
-    };
-    input.click();
-  } else {
-    onResult(GALLERY_PRESETS[Math.floor(Math.random() * GALLERY_PRESETS.length)], 'foto.jpg');
-  }
-}
-
-function pickWebAnyFile(
-  accept: string,
-  onResult: (fileInfo: { name: string; size: string; dataUrl: string; isImage: boolean }) => void
-) {
-  if (Platform.OS === 'web' && typeof document !== 'undefined') {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = accept;
-    input.onchange = () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      const sizeKb = Math.max(1, Math.round(file.size / 1024));
-      const sizeStr = sizeKb > 1024 ? `${(sizeKb / 1024).toFixed(1)} MB` : `${sizeKb} KB`;
-      const isImage = file.type.startsWith('image/');
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === 'string') {
-          onResult({
-            name: file.name,
-            size: sizeStr,
-            dataUrl: reader.result,
-            isImage,
-          });
-        }
-      };
-      reader.readAsDataURL(file);
-    };
-    input.click();
-  }
+  pickImageFromGallery()
+    .then((picked) => {
+      if (picked?.dataUrl) {
+        onResult(picked.dataUrl, picked.name);
+      }
+    })
+    .catch(() => {});
 }
 
 function AppContent() {
@@ -291,6 +257,10 @@ function AppContent() {
   const [chatViewMode, setChatViewMode] = useState<'LIST' | 'CONVERSATION'>('LIST');
   const [chatListSearch, setChatListSearch] = useState('');
   const [showAttachTray, setShowAttachTray] = useState(false);
+  const [showAudioPickerModal, setShowAudioPickerModal] = useState(false);
+  const [showRoomInviteModal, setShowRoomInviteModal] = useState(false);
+  const [chatAttachError, setChatAttachError] = useState<string | null>(null);
+  const [sendingAttachment, setSendingAttachment] = useState(false);
   const [localChatsByFriend, setLocalChatsByFriend] = useState<Record<number, DirectMessage[]>>({});
   const [unreadChatsCount, setUnreadChatsCount] = useState(0);
   const [unreadByFriend, setUnreadByFriend] = useState<Record<number, number>>({});
@@ -1587,20 +1557,29 @@ function AppContent() {
     roomId?: number;
     bookId?: number;
     imageUrl?: string;
-    fileAttachment?: { name: string; size: string; dataUrl?: string };
+    fileAttachment?: ChatFilePayload;
   }) => {
     if (!activeFriend) return;
     if (!chatInput.trim() && !extra) return;
 
+    const isAudio =
+      extra?.fileAttachment?.kind === 'audio' ||
+      Boolean(extra?.fileAttachment?.mimeType?.startsWith('audio/')) ||
+      Boolean(extra?.fileAttachment?.dataUrl?.startsWith('data:audio/'));
+
     const textContent =
       chatInput.trim() ||
       (extra?.imageUrl
-        ? '📷 Imagen adjunta'
+        ? '📷 Foto adjunta'
         : extra?.fileAttachment
-          ? `📎 Archivo: ${extra.fileAttachment.name}`
+          ? isAudio
+            ? `🎧 Audio: ${extra.fileAttachment.name}`
+            : `📄 Documento: ${extra.fileAttachment.name}`
           : '');
 
     try {
+      setChatAttachError(null);
+      setSendingAttachment(true);
       await api.sendChat(activeFriend.id, {
         content: textContent,
         roomId: extra?.roomId,
@@ -1613,18 +1592,81 @@ function AppContent() {
       const msgs = await api.getChat(activeFriend.id);
       const localExtra = localChatsByFriend[activeFriend.id] || [];
       setChatMessages([...msgs, ...localExtra]);
-    } catch {
-      appendMessageToActiveChat({
-        id: Date.now(),
-        senderId: profile?.id || 1,
-        receiverId: activeFriend.id,
-        content: textContent,
-        imageUrl: extra?.imageUrl,
-        fileAttachment: extra?.fileAttachment,
-        createdAt: new Date().toISOString(),
-      });
-      setChatInput('');
+    } catch (e: any) {
+      setChatAttachError(
+        e?.message || 'No se pudo enviar el adjunto. Comprueba tu conexión o el tamaño del archivo.'
+      );
+      if (!extra?.imageUrl && !extra?.fileAttachment) {
+        appendMessageToActiveChat({
+          id: Date.now(),
+          senderId: profile?.id || 1,
+          receiverId: activeFriend.id,
+          content: textContent,
+          createdAt: new Date().toISOString(),
+        });
+        setChatInput('');
+      }
       setShowAttachTray(false);
+    } finally {
+      setSendingAttachment(false);
+    }
+  };
+
+  const handleChatAttachDocument = async () => {
+    try {
+      setChatAttachError(null);
+      const doc = await pickDocumentFile();
+      if (!doc) return;
+      setShowAttachTray(false);
+      await handleSendChat({ fileAttachment: doc });
+    } catch (e: any) {
+      setChatAttachError(e?.message || 'No se pudo adjuntar el documento.');
+    }
+  };
+
+  const handleChatAttachCamera = async () => {
+    try {
+      setChatAttachError(null);
+      const photo = await pickImageFromCamera();
+      if (!photo) return;
+      setShowAttachTray(false);
+      await handleSendChat({ imageUrl: photo.dataUrl });
+    } catch (e: any) {
+      setChatAttachError(e?.message || 'No se pudo abrir la cámara.');
+    }
+  };
+
+  const handleChatAttachGallery = async () => {
+    try {
+      setChatAttachError(null);
+      const photo = await pickImageFromGallery();
+      if (!photo) return;
+      setShowAttachTray(false);
+      await handleSendChat({ imageUrl: photo.dataUrl });
+    } catch (e: any) {
+      setChatAttachError(e?.message || 'No se pudo abrir la galería.');
+    }
+  };
+
+  const handleAddRecommendedBook = async (rec: {
+    bookTitle: string;
+    bookAuthor: string;
+    coverUrl: string;
+  }) => {
+    try {
+      await api.addBook({
+        title: rec.bookTitle,
+        author: rec.bookAuthor,
+        genre: 'Ficción Literaria',
+        pages: 250,
+        coverUrl: rec.coverUrl,
+        status: 'WANT_TO_READ',
+        progress: 0,
+      });
+      await loadAllData({ silent: true });
+      setScreen('Libros');
+    } catch {
+      // ignore
     }
   };
 
@@ -3466,40 +3508,54 @@ function AppContent() {
                               ) : null}
 
                               {msg.fileAttachment ? (
-                                <View
-                                  style={{
-                                    flexDirection: 'row',
-                                    alignItems: 'center',
-                                    backgroundColor: isMine
-                                      ? 'rgba(255,255,255,0.18)'
-                                      : colors.surface,
-                                    padding: 10,
-                                    borderRadius: 10,
-                                    marginBottom: 6,
-                                  }}
-                                >
-                                  <Text style={{ fontSize: 22, marginRight: 8 }}>📄</Text>
-                                  <View style={{ flex: 1 }}>
-                                    <Text
-                                      style={{
-                                        fontSize: 13,
-                                        fontWeight: '700',
-                                        color: isMine ? colors.white : colors.ink,
-                                      }}
-                                      numberOfLines={1}
-                                    >
-                                      {msg.fileAttachment.name}
-                                    </Text>
-                                    <Text
-                                      style={{
-                                        fontSize: 11,
-                                        color: isMine ? 'rgba(255,255,255,0.8)' : colors.muted,
-                                      }}
-                                    >
-                                      {msg.fileAttachment.size} • Documento adjunto
-                                    </Text>
-                                  </View>
-                                </View>
+                                msg.fileAttachment.kind === 'audio' ||
+                                msg.fileAttachment.mimeType?.startsWith('audio/') ||
+                                msg.fileAttachment.dataUrl?.startsWith('data:audio/') ? (
+                                  <ChatAudioPlayer
+                                    name={msg.fileAttachment.name}
+                                    size={msg.fileAttachment.size}
+                                    dataUrl={msg.fileAttachment.dataUrl}
+                                    durationSec={msg.fileAttachment.durationSec}
+                                    isMine={isMine}
+                                  />
+                                ) : (
+                                  <TouchableOpacity
+                                    activeOpacity={0.8}
+                                    onPress={() => openOrDownloadAttachment(msg.fileAttachment!)}
+                                    style={{
+                                      flexDirection: 'row',
+                                      alignItems: 'center',
+                                      backgroundColor: isMine
+                                        ? 'rgba(255,255,255,0.18)'
+                                        : colors.surface,
+                                      padding: 10,
+                                      borderRadius: 10,
+                                      marginBottom: 6,
+                                    }}
+                                  >
+                                    <Text style={{ fontSize: 22, marginRight: 8 }}>📄</Text>
+                                    <View style={{ flex: 1 }}>
+                                      <Text
+                                        style={{
+                                          fontSize: 13,
+                                          fontWeight: '700',
+                                          color: isMine ? colors.white : colors.ink,
+                                        }}
+                                        numberOfLines={1}
+                                      >
+                                        {msg.fileAttachment.name}
+                                      </Text>
+                                      <Text
+                                        style={{
+                                          fontSize: 11,
+                                          color: isMine ? 'rgba(255,255,255,0.8)' : colors.muted,
+                                        }}
+                                      >
+                                        {msg.fileAttachment.size} • Toca para abrir
+                                      </Text>
+                                    </View>
+                                  </TouchableOpacity>
+                                )
                               ) : null}
 
                               <Text
@@ -3552,10 +3608,61 @@ function AppContent() {
                                 </View>
                               </View>
                             ) : null}
+
+                            {msg.bookRecommendation ? (
+                              <View style={styles.chatInviteCard}>
+                                <Image
+                                  source={{ uri: msg.bookRecommendation.coverUrl }}
+                                  style={styles.chatInviteCover}
+                                />
+                                <View style={{ flex: 1, marginLeft: 14 }}>
+                                  <Text style={styles.chatInviteTitle} numberOfLines={2}>
+                                    📚 {msg.bookRecommendation.bookTitle}
+                                  </Text>
+                                  <Text
+                                    style={{ fontSize: 12, color: colors.muted, marginTop: 2, marginBottom: 8 }}
+                                    numberOfLines={1}
+                                  >
+                                    {msg.bookRecommendation.bookAuthor}
+                                  </Text>
+                                  <TouchableOpacity
+                                    style={styles.chatInviteSageBtn}
+                                    onPress={() =>
+                                      handleAddRecommendedBook(msg.bookRecommendation!)
+                                    }
+                                  >
+                                    <Text style={styles.chatInviteSageBtnText}>
+                                      + Añadir a mis libros
+                                    </Text>
+                                  </TouchableOpacity>
+                                </View>
+                              </View>
+                            ) : null}
                           </View>
                         );
                       })}
                     </ScrollView>
+
+                    {chatAttachError ? (
+                      <View style={{ paddingHorizontal: 14, paddingTop: 6 }}>
+                        <Text style={styles.errorBanner}>{chatAttachError}</Text>
+                      </View>
+                    ) : null}
+
+                    {sendingAttachment ? (
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 8,
+                          paddingTop: 6,
+                        }}
+                      >
+                        <ActivityIndicator size="small" color={colors.primary} />
+                        <Text style={{ fontSize: 12, color: colors.muted }}>Enviando adjunto...</Text>
+                      </View>
+                    ) : null}
 
                     {/* Barra de entrada + botón clip para adjuntar archivos/imágenes */}
                     <View
@@ -3638,62 +3745,41 @@ function AppContent() {
                             {
                               label: 'Documento',
                               icon: '📄',
-                              action: () =>
-                                pickWebAnyFile(
-                                  '.pdf,.epub,.doc,.docx,.txt,application/*',
-                                  (file) => {
-                                    handleSendChat({
-                                      fileAttachment: {
-                                        name: file.name,
-                                        size: file.size,
-                                        dataUrl: file.dataUrl,
-                                      },
-                                    });
-                                  }
-                                ),
+                              action: handleChatAttachDocument,
                             },
                             {
                               label: 'Cámara',
                               icon: '📷',
-                              action: () =>
-                                pickWebImageFile((dataUrl) => {
-                                  handleSendChat({ imageUrl: dataUrl });
-                                }),
+                              action: handleChatAttachCamera,
                             },
                             {
                               label: 'Galería',
                               icon: '🖼️',
-                              action: () =>
-                                pickWebImageFile((dataUrl) => {
-                                  handleSendChat({ imageUrl: dataUrl });
-                                }),
+                              action: handleChatAttachGallery,
                             },
                             {
                               label: 'Audio',
                               icon: '🎧',
-                              action: () =>
-                                pickWebAnyFile('audio/*', (file) => {
-                                  handleSendChat({
-                                    fileAttachment: {
-                                      name: file.name,
-                                      size: file.size,
-                                      dataUrl: file.dataUrl,
-                                    },
-                                  });
-                                }),
+                              action: () => {
+                                setChatAttachError(null);
+                                setShowAttachTray(false);
+                                setShowAudioPickerModal(true);
+                              },
                             },
                             {
                               label: 'Sala',
                               icon: '📍',
                               action: () => {
+                                setChatAttachError(null);
                                 setShowAttachTray(false);
-                                handleSendChat({ roomId: rooms[0]?.id || 1 });
+                                setShowRoomInviteModal(true);
                               },
                             },
                             {
                               label: 'Libro',
                               icon: '📚',
                               action: () => {
+                                setChatAttachError(null);
                                 setShowAttachTray(false);
                                 setRecommendTargetFriend(activeFriend);
                               },
@@ -4505,35 +4591,52 @@ function AppContent() {
                     Elige un libro de tu biblioteca para enviárselo por chat:
                   </Text>
                   <ScrollView style={{ maxHeight: 240 }}>
-                    {books.map((ub) => (
-                      <TouchableOpacity
-                        key={ub.id}
-                        style={{
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          paddingVertical: 8,
-                          borderBottomWidth: 1,
-                          borderBottomColor: colors.border,
-                        }}
-                        onPress={() => handleRecommendBookToFriend(ub.book)}
-                      >
-                        <Image
-                          source={{ uri: ub.book.coverUrl }}
-                          style={{ width: 36, height: 52, borderRadius: 4 }}
-                        />
-                        <View style={{ flex: 1, marginLeft: 10 }}>
-                          <Text style={{ fontSize: 13, fontWeight: '700', color: colors.ink }}>
-                            {ub.book.title}
-                          </Text>
-                          <Text style={{ fontSize: 11, color: colors.muted }}>
-                            {ub.book.author}
-                          </Text>
-                        </View>
-                        <View style={styles.acceptPillBtn}>
-                          <Text style={styles.acceptPillBtnText}>Enviar</Text>
-                        </View>
-                      </TouchableOpacity>
-                    ))}
+                    {books.length === 0 ? (
+                      <View style={{ paddingVertical: 20, alignItems: 'center' }}>
+                        <Text style={[styles.mutedText, { textAlign: 'center', marginBottom: 10 }]}>
+                          Aún no tienes libros en tu biblioteca para recomendar.
+                        </Text>
+                        <TouchableOpacity
+                          style={styles.terracottaPillBtnSm}
+                          onPress={() => {
+                            setRecommendTargetFriend(null);
+                            setScreen('Libros');
+                          }}
+                        >
+                          <Text style={styles.terracottaPillBtnText}>Ir a Mis Libros</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ) : (
+                      books.map((ub) => (
+                        <TouchableOpacity
+                          key={ub.id}
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            paddingVertical: 8,
+                            borderBottomWidth: 1,
+                            borderBottomColor: colors.border,
+                          }}
+                          onPress={() => handleRecommendBookToFriend(ub.book)}
+                        >
+                          <Image
+                            source={{ uri: ub.book.coverUrl }}
+                            style={{ width: 36, height: 52, borderRadius: 4 }}
+                          />
+                          <View style={{ flex: 1, marginLeft: 10 }}>
+                            <Text style={{ fontSize: 13, fontWeight: '700', color: colors.ink }}>
+                              {ub.book.title}
+                            </Text>
+                            <Text style={{ fontSize: 11, color: colors.muted }}>
+                              {ub.book.author}
+                            </Text>
+                          </View>
+                          <View style={styles.acceptPillBtn}>
+                            <Text style={styles.acceptPillBtnText}>Enviar</Text>
+                          </View>
+                        </TouchableOpacity>
+                      ))
+                    )}
                   </ScrollView>
                   <TouchableOpacity
                     style={[styles.secondaryBtn, { marginTop: 12 }]}
@@ -4544,6 +4647,92 @@ function AppContent() {
                 </View>
               </View>
             </Modal>
+
+            {/* MODAL INVITAR A SALA DE LECTURA DESDE EL CHAT */}
+            <Modal
+              visible={showRoomInviteModal}
+              transparent
+              animationType="fade"
+              onRequestClose={() => setShowRoomInviteModal(false)}
+            >
+              <View style={styles.modalOverlay}>
+                <View style={styles.modalCard}>
+                  <Text style={styles.subScreenSerifTitle}>Enviar invitación a Sala</Text>
+                  <Text style={[styles.mutedText, { marginTop: 4, marginBottom: 10 }]}>
+                    Elige una sala de lectura para compartir con @{activeFriend?.username}:
+                  </Text>
+                  <ScrollView style={{ maxHeight: 260 }}>
+                    {rooms.length === 0 ? (
+                      <View style={{ paddingVertical: 20, alignItems: 'center' }}>
+                        <Text style={[styles.mutedText, { textAlign: 'center', marginBottom: 10 }]}>
+                          Aún no hay salas de lectura disponibles.
+                        </Text>
+                        <TouchableOpacity
+                          style={styles.terracottaPillBtnSm}
+                          onPress={() => {
+                            setShowRoomInviteModal(false);
+                            setScreen('Salas');
+                          }}
+                        >
+                          <Text style={styles.terracottaPillBtnText}>Ir a Salas</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ) : (
+                      rooms.map((room) => (
+                        <TouchableOpacity
+                          key={room.id}
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            paddingVertical: 8,
+                            borderBottomWidth: 1,
+                            borderBottomColor: colors.border,
+                          }}
+                          onPress={() => {
+                            setShowRoomInviteModal(false);
+                            handleSendChat({ roomId: room.id });
+                          }}
+                        >
+                          <Image
+                            source={{ uri: room.book.coverUrl }}
+                            style={{ width: 38, height: 52, borderRadius: 6 }}
+                          />
+                          <View style={{ flex: 1, marginLeft: 10 }}>
+                            <Text
+                              style={{ fontSize: 13, fontWeight: '700', color: colors.ink }}
+                              numberOfLines={1}
+                            >
+                              {room.name}
+                            </Text>
+                            <Text style={{ fontSize: 11, color: colors.muted }} numberOfLines={1}>
+                              {room.book.title} • {room.isPrivate ? 'Privada' : 'Pública'}
+                            </Text>
+                          </View>
+                          <View style={styles.acceptPillBtn}>
+                            <Text style={styles.acceptPillBtnText}>Enviar</Text>
+                          </View>
+                        </TouchableOpacity>
+                      ))
+                    )}
+                  </ScrollView>
+                  <TouchableOpacity
+                    style={[styles.secondaryBtn, { marginTop: 12 }]}
+                    onPress={() => setShowRoomInviteModal(false)}
+                  >
+                    <Text style={styles.secondaryBtnText}>Cancelar</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </Modal>
+
+            {/* MODAL ENVIAR O GRABAR AUDIO DESDE EL CHAT */}
+            <ChatAudioPickerModal
+              visible={showAudioPickerModal}
+              onClose={() => setShowAudioPickerModal(false)}
+              onSelectAudio={(audioPayload) => {
+                handleSendChat({ fileAttachment: audioPayload });
+              }}
+            />
 
             {/* MODAL RECUPERAR CONTRASEÑA */}
             <Modal

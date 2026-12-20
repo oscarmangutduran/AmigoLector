@@ -1832,7 +1832,14 @@ export const sendChatMessage = async (req: AuthRequest, res: Response, next: Nex
       roomId?: number;
       bookId?: number;
       imageUrl?: string;
-      fileAttachment?: { name: string; size: string; dataUrl?: string };
+      fileAttachment?: {
+        name: string;
+        size: string;
+        dataUrl?: string;
+        mimeType?: string;
+        kind?: 'document' | 'audio';
+        durationSec?: number;
+      };
     };
 
     const [room, book] = await Promise.all([
@@ -1842,6 +1849,11 @@ export const sendChatMessage = async (req: AuthRequest, res: Response, next: Nex
       bookId ? prisma.book.findUnique({ where: { id: bookId } }) : Promise.resolve(null),
     ]);
 
+    const isAudioAttachment =
+      fileAttachment?.kind === 'audio' ||
+      Boolean(fileAttachment?.mimeType?.startsWith('audio/')) ||
+      Boolean(fileAttachment?.dataUrl?.startsWith('data:audio/'));
+
     const resolvedContent =
       content?.trim() ||
       (room
@@ -1849,9 +1861,11 @@ export const sendChatMessage = async (req: AuthRequest, res: Response, next: Nex
         : book
           ? `Te recomiendo leer "${book.title}"`
           : imageUrl
-            ? '📷 Imagen adjunta'
+            ? '📷 Foto adjunta'
             : fileAttachment
-              ? `📎 Archivo: ${fileAttachment.name}`
+              ? isAudioAttachment
+                ? `🎧 Audio: ${fileAttachment.name}`
+                : `📄 Documento: ${fileAttachment.name}`
               : '');
 
     const roomInvite = room

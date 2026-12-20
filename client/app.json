@@ -3,7 +3,7 @@
     "name": "AmigoLector",
     "slug": "amigolector",
     "scheme": "amigolector",
-    "version": "1.0.13",
+    "version": "1.0.14",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -18,7 +18,7 @@
     },
     "android": {
       "package": "com.oscarmangutdev.amigolector",
-      "versionCode": 13,
+      "versionCode": 14,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#F9F9F7",
@@ -49,7 +49,21 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "AmigoLector necesita acceso a tu galería para enviar fotos en el chat y actualizar tu perfil.",
+          "cameraPermission": "AmigoLector necesita acceso a la cámara para hacer fotos y enviarlas en el chat."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "AmigoLector necesita acceso al micrófono para grabar notas de voz en el chat."
+        }
+      ],
+      "expo-sharing"
     ]
   }
 }

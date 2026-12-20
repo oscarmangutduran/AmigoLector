@@ -235,7 +235,14 @@ export const api = {
       roomId?: number;
       bookId?: number;
       imageUrl?: string;
-      fileAttachment?: { name: string; size: string; dataUrl?: string };
+      fileAttachment?: {
+        name: string;
+        size: string;
+        dataUrl?: string;
+        mimeType?: string;
+        kind?: 'document' | 'audio';
+        durationSec?: number;
+      };
     }
   ) =>
     request<any>(`/chat/${friendId}`, {

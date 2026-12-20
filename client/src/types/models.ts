@@ -129,6 +129,9 @@ export interface DirectMessage {
     name: string;
     size: string;
     dataUrl?: string;
+    mimeType?: string;
+    kind?: 'document' | 'audio';
+    durationSec?: number;
   };
   roomInvite?: {
     roomId: number;

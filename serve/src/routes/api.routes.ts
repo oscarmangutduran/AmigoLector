@@ -14,6 +14,8 @@ import {
   deleteAccount,
   getFeed,
   createPost,
+  updatePost,
+  deletePost,
   togglePostLike,
   togglePostSave,
   getBooks,
@@ -55,6 +57,8 @@ router.delete('/users/profile', authenticate, deleteAccount);
 // Muro / Publicaciones
 router.get('/feed', authenticate, getFeed);
 router.post('/feed/post', authenticate, createPost);
+router.put('/feed/post/:postId', authenticate, updatePost);
+router.delete('/feed/post/:postId', authenticate, deletePost);
 router.post('/feed/:postId/like', authenticate, togglePostLike);
 router.post('/feed/:postId/save', authenticate, togglePostSave);
 

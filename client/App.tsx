@@ -257,7 +257,19 @@ function AppContent() {
   const [showAttachTray, setShowAttachTray] = useState(false);
   const [showAudioPickerModal, setShowAudioPickerModal] = useState(false);
   const [showRoomInviteModal, setShowRoomInviteModal] = useState(false);
-  const [webCameraTarget, setWebCameraTarget] = useState<'PUBLISH' | 'CHAT' | null>(null);
+  const [webCameraTarget, setWebCameraTarget] = useState<'PUBLISH' | 'CHAT' | 'EDIT_POST' | null>(null);
+  const [editingPost, setEditingPost] = useState<{
+    id: number;
+    content: string;
+    imageUrl?: string | null;
+  } | null>(null);
+  const [editPostContent, setEditPostContent] = useState('');
+  const [editPostImage, setEditPostImage] = useState<string | null>(null);
+  const [savingPost, setSavingPost] = useState(false);
+  const [editPostError, setEditPostError] = useState<string | null>(null);
+  const [postToDelete, setPostToDelete] = useState<{ id: number; content?: string } | null>(null);
+  const [deletingPost, setDeletingPost] = useState(false);
+  const [deletePostError, setDeletePostError] = useState<string | null>(null);
   const [chatAttachError, setChatAttachError] = useState<string | null>(null);
   const [sendingAttachment, setSendingAttachment] = useState(false);
   const [localChatsByFriend, setLocalChatsByFriend] = useState<Record<number, DirectMessage[]>>({});
@@ -1218,6 +1230,99 @@ function AppContent() {
     }
   };
 
+  const openEditPost = (post: { id: number; content?: string; imageUrl?: string | null }) => {
+    setEditPostError(null);
+    setEditPostContent(post.content || '');
+    setEditPostImage(post.imageUrl || null);
+    setEditingPost({
+      id: post.id,
+      content: post.content || '',
+      imageUrl: post.imageUrl || null,
+    });
+  };
+
+  const handlePickEditPostGallery = async () => {
+    try {
+      setEditPostError(null);
+      const photo = await pickImageFromGallery();
+      if (photo?.dataUrl) {
+        setEditPostImage(photo.dataUrl);
+      }
+    } catch (e: any) {
+      setEditPostError(e?.message || 'No se pudo abrir la galería.');
+    }
+  };
+
+  const handlePickEditPostCamera = async () => {
+    setEditPostError(null);
+    if (Platform.OS === 'web') {
+      setWebCameraTarget('EDIT_POST');
+      return;
+    }
+    try {
+      const photo = await pickImageFromCamera();
+      if (photo?.dataUrl) {
+        setEditPostImage(photo.dataUrl);
+      }
+    } catch (e: any) {
+      setEditPostError(e?.message || 'No se pudo abrir la cámara.');
+    }
+  };
+
+  const handleSaveEditPost = async () => {
+    if (!editingPost || savingPost) return;
+    const cleanContent = editPostContent.trim();
+    if (!cleanContent && !editPostImage) {
+      setEditPostError('La publicación debe tener texto o una imagen.');
+      return;
+    }
+    try {
+      setSavingPost(true);
+      setEditPostError(null);
+      const updated = await api.updatePost(editingPost.id, {
+        content: cleanContent,
+        imageUrl: editPostImage,
+      });
+      setFeed((prev) =>
+        prev.map((p) =>
+          p.id === editingPost.id
+            ? {
+                ...p,
+                content: updated?.content ?? cleanContent,
+                imageUrl: updated?.imageUrl !== undefined ? updated.imageUrl : editPostImage,
+              }
+            : p
+        )
+      );
+      setEditingPost(null);
+      await loadAllData({ silent: true });
+    } catch (e: any) {
+      setEditPostError(e?.message || 'No se pudo guardar la publicación.');
+    } finally {
+      setSavingPost(false);
+    }
+  };
+
+  const handleConfirmDeletePost = async () => {
+    if (!postToDelete || deletingPost) return;
+    try {
+      setDeletingPost(true);
+      setDeletePostError(null);
+      await api.deletePost(postToDelete.id);
+      const deletedId = postToDelete.id;
+      setFeed((prev) => prev.filter((p) => p.id !== deletedId));
+      setPostToDelete(null);
+      if (previewModalImage?.id === deletedId) {
+        setPreviewModalImage(null);
+      }
+      await loadAllData({ silent: true });
+    } catch (e: any) {
+      setDeletePostError(e?.message || 'No se pudo eliminar la publicación.');
+    } finally {
+      setDeletingPost(false);
+    }
+  };
+
   const handleSearchOpenLibrary = async (q?: string) => {
     try {
       setOlLoading(true);
@@ -2133,7 +2238,29 @@ function AppContent() {
                                         : 'Publicó en su muro'}
                             </Text>
                           </View>
-                          <Icon name="dots" size={20} color={colors.muted} />
+                          {profile && post.userId === profile.id && post.id < 1000000 ? (
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                              <TouchableOpacity
+                                style={styles.roomEditIconBtn}
+                                onPress={() => openEditPost(post)}
+                                accessibilityLabel="Editar publicación"
+                              >
+                                <Icon name="edit" size={16} color={colors.primary} />
+                              </TouchableOpacity>
+                              <TouchableOpacity
+                                style={styles.roomDeleteIconBtn}
+                                onPress={() => {
+                                  setDeletePostError(null);
+                                  setPostToDelete({ id: post.id, content: post.content });
+                                }}
+                                accessibilityLabel="Eliminar publicación"
+                              >
+                                <Icon name="trash" size={16} color={colors.danger} />
+                              </TouchableOpacity>
+                            </View>
+                          ) : (
+                            <Icon name="dots" size={20} color={colors.muted} />
+                          )}
                         </View>
 
                         {post.type === 'ROOM_JOINED' && post.room ? (
@@ -4439,6 +4566,35 @@ function AppContent() {
                       ) : null}
                     </>
                   )}
+                  {previewModalImage && screen === 'Perfil' && (
+                    <View style={[styles.modalActionsRow, { marginTop: 10, marginBottom: 10 }]}>
+                      <TouchableOpacity
+                        style={[styles.secondaryBtn, styles.modalHalfBtn]}
+                        onPress={() => {
+                          const target = previewModalImage;
+                          setPreviewModalImage(null);
+                          openEditPost(target);
+                        }}
+                      >
+                        <Text style={styles.secondaryBtnText}>Editar</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[
+                          styles.primaryBtn,
+                          styles.modalHalfBtn,
+                          { backgroundColor: colors.danger },
+                        ]}
+                        onPress={() => {
+                          const target = previewModalImage;
+                          setPreviewModalImage(null);
+                          setDeletePostError(null);
+                          setPostToDelete({ id: target.id, content: target.content });
+                        }}
+                      >
+                        <Text style={styles.primaryBtnText}>Eliminar</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
                   <TouchableOpacity
                     style={styles.primaryBtn}
                     onPress={() => setPreviewModalImage(null)}
@@ -4918,7 +5074,181 @@ function AppContent() {
               }}
             />
 
-            {/* MODAL CÁMARA EN VIVO PARA WEB (PUBLICAR Y CHAT) */}
+            {/* MODAL EDITAR PUBLICACIÓN */}
+            <Modal
+              visible={Boolean(editingPost)}
+              transparent
+              animationType="fade"
+              onRequestClose={() => {
+                if (!savingPost) {
+                  setEditingPost(null);
+                  setEditPostError(null);
+                }
+              }}
+            >
+              <View style={styles.modalOverlay}>
+                <View style={[styles.modalCard, { maxHeight: '88%' }]}>
+                  <Text style={styles.subScreenSerifTitle}>Editar Publicación</Text>
+                  <ScrollView
+                    style={{ marginTop: 10 }}
+                    showsVerticalScrollIndicator={false}
+                  >
+                    {editPostError ? (
+                      <Text style={[styles.errorBanner, { marginBottom: 10 }]}>
+                        {editPostError}
+                      </Text>
+                    ) : null}
+
+                    {editPostImage ? (
+                      <View style={{ position: 'relative', marginBottom: 12 }}>
+                        <Image
+                          source={{ uri: editPostImage }}
+                          style={{ width: '100%', height: 200, borderRadius: 12 }}
+                          resizeMode="cover"
+                        />
+                        <TouchableOpacity
+                          style={{
+                            position: 'absolute',
+                            top: 8,
+                            right: 8,
+                            width: 30,
+                            height: 30,
+                            borderRadius: 15,
+                            backgroundColor: 'rgba(15,23,42,0.72)',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                          onPress={() => setEditPostImage(null)}
+                        >
+                          <Icon name="close" size={14} color={colors.white} />
+                        </TouchableOpacity>
+                      </View>
+                    ) : null}
+
+                    <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+                      <TouchableOpacity
+                        style={[styles.outlineTerracottaPill, { flex: 1, alignItems: 'center' }]}
+                        onPress={handlePickEditPostGallery}
+                        disabled={savingPost}
+                      >
+                        <Text style={styles.outlineTerracottaPillText}>
+                          {editPostImage ? '🖼️ Cambiar foto' : '🖼️ Añadir foto'}
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.outlineTerracottaPill, { flex: 1, alignItems: 'center' }]}
+                        onPress={handlePickEditPostCamera}
+                        disabled={savingPost}
+                      >
+                        <Text style={styles.outlineTerracottaPillText}>📷 Cámara</Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    <Text style={styles.authFieldLabel}>Texto de la publicación</Text>
+                    <TextInput
+                      style={[
+                        styles.authInputWhite,
+                        { minHeight: 92, textAlignVertical: 'top', paddingTop: 10 },
+                      ]}
+                      multiline
+                      value={editPostContent}
+                      onChangeText={setEditPostContent}
+                      placeholder="Escribe tu opinión o comentario..."
+                      placeholderTextColor={colors.placeholder}
+                    />
+                  </ScrollView>
+
+                  <View style={[styles.modalActionsRow, { marginTop: 14 }]}>
+                    <TouchableOpacity
+                      style={[styles.secondaryBtn, styles.modalHalfBtn]}
+                      onPress={() => {
+                        if (!savingPost) {
+                          setEditingPost(null);
+                          setEditPostError(null);
+                        }
+                      }}
+                      disabled={savingPost}
+                    >
+                      <Text style={styles.secondaryBtnText}>Cancelar</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[
+                        styles.primaryBtn,
+                        styles.modalHalfBtn,
+                        savingPost && { opacity: 0.7 },
+                      ]}
+                      onPress={handleSaveEditPost}
+                      disabled={savingPost}
+                    >
+                      {savingPost ? (
+                        <ActivityIndicator size="small" color={colors.white} />
+                      ) : (
+                        <Text style={styles.primaryBtnText}>Guardar</Text>
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </View>
+            </Modal>
+
+            {/* MODAL CONFIRMAR ELIMINAR PUBLICACIÓN */}
+            <Modal
+              visible={Boolean(postToDelete)}
+              transparent
+              animationType="fade"
+              onRequestClose={() => {
+                if (!deletingPost) {
+                  setPostToDelete(null);
+                  setDeletePostError(null);
+                }
+              }}
+            >
+              <View style={styles.modalOverlay}>
+                <View style={styles.modalCard}>
+                  <Text style={styles.subScreenSerifTitle}>Eliminar Publicación</Text>
+                  <Text style={[styles.mutedText, { marginVertical: 12, textAlign: 'center' }]}>
+                    ¿Seguro que quieres eliminar esta publicación? Esta acción no se puede deshacer.
+                  </Text>
+                  {deletePostError ? (
+                    <Text style={[styles.errorBanner, { marginBottom: 10 }]}>
+                      {deletePostError}
+                    </Text>
+                  ) : null}
+                  <View style={styles.modalActionsRow}>
+                    <TouchableOpacity
+                      style={[styles.secondaryBtn, styles.modalHalfBtn]}
+                      onPress={() => {
+                        if (!deletingPost) {
+                          setPostToDelete(null);
+                          setDeletePostError(null);
+                        }
+                      }}
+                      disabled={deletingPost}
+                    >
+                      <Text style={styles.secondaryBtnText}>Cancelar</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[
+                        styles.primaryBtn,
+                        styles.modalHalfBtn,
+                        { backgroundColor: colors.danger },
+                        deletingPost && { opacity: 0.7 },
+                      ]}
+                      onPress={handleConfirmDeletePost}
+                      disabled={deletingPost}
+                    >
+                      {deletingPost ? (
+                        <ActivityIndicator size="small" color={colors.white} />
+                      ) : (
+                        <Text style={styles.primaryBtnText}>Eliminar</Text>
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </View>
+            </Modal>
+
+            {/* MODAL CÁMARA EN VIVO PARA WEB (PUBLICAR, CHAT Y EDITAR PUBLICACIÓN) */}
             <WebCameraModal
               visible={webCameraTarget !== null}
               onClose={() => setWebCameraTarget(null)}
@@ -4928,6 +5258,8 @@ function AppContent() {
                   setSelectedPostImg(dataUrl);
                 } else if (webCameraTarget === 'CHAT') {
                   handleSendChat({ imageUrl: dataUrl });
+                } else if (webCameraTarget === 'EDIT_POST') {
+                  setEditPostImage(dataUrl);
                 }
               }}
             />
@@ -5702,6 +6034,22 @@ const styles = StyleSheet.create({
   feedAuthorRow: {
     flexDirection: 'row',
     alignItems: 'center',
+  },
+  roomEditIconBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  roomDeleteIconBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: colors.dangerSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   avatarMd: {
     width: 44,

@@ -170,6 +170,10 @@ export const api = {
   getFeed: () => request<any[]>('/feed'),
   createPost: (data: { content: string; imageUrl?: string | null; bookId?: number; rating?: number }) =>
     request<any>('/feed/post', { method: 'POST', body: JSON.stringify(data) }),
+  updatePost: (postId: number, data: { content?: string; imageUrl?: string | null }) =>
+    request<any>(`/feed/post/${postId}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deletePost: (postId: number) =>
+    request<{ deletedPostId: number }>(`/feed/post/${postId}`, { method: 'DELETE' }),
   togglePostLike: (postId: number) =>
     request<{ postId: number; likedByMe: boolean; likes: number }>(`/feed/${postId}/like`, {
       method: 'POST',

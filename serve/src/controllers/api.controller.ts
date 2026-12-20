@@ -223,6 +223,11 @@ const CreatePostSchema = z.object({
   rating: z.number().min(1).max(5).optional(),
 });
 
+const UpdatePostSchema = z.object({
+  content: z.string().optional(),
+  imageUrl: z.string().nullable().optional(),
+});
+
 const AddBookSchema = z.object({
   title: z.string().trim().min(1),
   author: z.string().trim().min(1),
@@ -1067,6 +1072,93 @@ export const createPost = async (req: AuthRequest, res: Response, next: NextFunc
         createdAt: newPost.createdAt.toISOString(),
       },
     });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const updatePost = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const userId = req.userId!;
+    const postId = Number(req.params.postId);
+    if (!Number.isInteger(postId) || postId <= 0) {
+      res.status(400).json({ success: false, error: 'Publicación inválida' });
+      return;
+    }
+
+    const payload = UpdatePostSchema.parse(req.body);
+    const existing = await prisma.activityPost.findUnique({ where: { id: postId } });
+    if (!existing) {
+      res.status(404).json({ success: false, error: 'Publicación no encontrada' });
+      return;
+    }
+    if (existing.userId !== userId) {
+      res.status(403).json({ success: false, error: 'Solo el autor puede editar esta publicación' });
+      return;
+    }
+
+    const nextContent = payload.content !== undefined ? payload.content.trim() : existing.content;
+    const nextImageUrl = payload.imageUrl !== undefined ? payload.imageUrl : existing.imageUrl;
+
+    if (!nextContent && !nextImageUrl) {
+      res.status(400).json({
+        success: false,
+        error: 'La publicación debe contener texto o una imagen.',
+      });
+      return;
+    }
+
+    const updated = await prisma.activityPost.update({
+      where: { id: postId },
+      data: {
+        content: nextContent,
+        imageUrl: nextImageUrl,
+      },
+      include: { book: true },
+    });
+
+    res.json({
+      success: true,
+      data: {
+        id: updated.id,
+        userId: updated.userId,
+        type: updated.type,
+        content: updated.content,
+        imageUrl: updated.imageUrl,
+        ...(updated.book && { book: serializeBook(updated.book) }),
+        ...(updated.rating !== null && { rating: updated.rating }),
+        likes: updated.likedByIds.length || updated.likes,
+        likedByMe: updated.likedByIds.includes(userId),
+        savedByMe: updated.savedByIds.includes(userId),
+        createdAt: updated.createdAt.toISOString(),
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const deletePost = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const userId = req.userId!;
+    const postId = Number(req.params.postId);
+    if (!Number.isInteger(postId) || postId <= 0) {
+      res.status(400).json({ success: false, error: 'Publicación inválida' });
+      return;
+    }
+
+    const existing = await prisma.activityPost.findUnique({ where: { id: postId } });
+    if (!existing) {
+      res.status(404).json({ success: false, error: 'Publicación no encontrada' });
+      return;
+    }
+    if (existing.userId !== userId) {
+      res.status(403).json({ success: false, error: 'Solo el autor puede eliminar esta publicación' });
+      return;
+    }
+
+    await prisma.activityPost.delete({ where: { id: postId } });
+    res.json({ success: true, data: { deletedPostId: postId } });
   } catch (err) {
     next(err);
   }

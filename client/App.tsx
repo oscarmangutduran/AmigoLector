@@ -241,8 +241,8 @@ function AppContent() {
   const [showPassword, setShowPassword] = useState(false);
 
   // Auth form states
-  const [email, setEmail] = useState('lector@amigolector.com');
-  const [password, setPassword] = useState('123456');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
   const [regName, setRegName] = useState('');
   const [regUsername, setRegUsername] = useState('');
@@ -801,9 +801,9 @@ function AppContent() {
   }, [screen, profile?.id, loadAllData]);
 
   const handleLogin = async () => {
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes('@')) {
-      setErrorMsg('Introduce un correo electrónico válido');
+    const cleanIdentifier = email.trim().toLowerCase();
+    if (!cleanIdentifier) {
+      setErrorMsg('Introduce tu usuario o correo electrónico');
       return;
     }
     if (!password) {
@@ -816,11 +816,11 @@ function AppContent() {
       setErrorMsg(null);
       setAuthSuccessMsg(null);
       setLoading(true);
-      const res = await api.login(cleanEmail, password);
+      const res = await api.login(cleanIdentifier, password);
       if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
         window.localStorage.removeItem('amigolector_remember_creds');
         if (rememberMe) {
-          window.localStorage.setItem('amigolector_remember_email', cleanEmail);
+          window.localStorage.setItem('amigolector_remember_email', cleanIdentifier);
         } else {
           window.localStorage.removeItem('amigolector_remember_email');
         }
@@ -829,18 +829,37 @@ function AppContent() {
       await loadAllData({ rethrow: true });
       setScreen('Muro');
     } catch (e: any) {
-      setErrorMsg(e.message || 'Credenciales inválidas');
+      setErrorMsg(e.message || 'Usuario no registrado o contraseña incorrecta');
     } finally {
       setLoading(false);
     }
   };
 
   const handleRegister = async () => {
+    const cleanName = regName.trim();
+    const cleanUsername = regUsername.replace(/^@/, '').trim();
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanName) {
+      setErrorMsg('Introduce tu nombre completo');
+      return;
+    }
+    if (cleanUsername.length < 2) {
+      setErrorMsg('El nombre de usuario debe tener al menos 2 caracteres');
+      return;
+    }
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setErrorMsg('Introduce un correo electrónico válido');
+      return;
+    }
+    if (password.length < 4) {
+      setErrorMsg('La contraseña debe tener al menos 4 caracteres');
+      return;
+    }
     try {
       setErrorMsg(null);
       setAuthSuccessMsg(null);
       setLoading(true);
-      const res = await api.register(regName || 'Lector', regUsername || 'lector', email, password);
+      const res = await api.register(cleanName, cleanUsername, cleanEmail, password);
       setToken(res.token);
       await loadAllData({ rethrow: true });
       setScreen('Muro');
@@ -1668,7 +1687,7 @@ function AppContent() {
                     </Text>
                   ) : null}
 
-                  <Text style={styles.authFieldLabel}>Correo electrónico</Text>
+                  <Text style={styles.authFieldLabel}>Usuario o correo electrónico</Text>
                   <TextInput
                     style={styles.authInput}
                     value={email}
@@ -1677,8 +1696,9 @@ function AppContent() {
                       if (errorMsg) setErrorMsg(null);
                     }}
                     autoCapitalize="none"
-                    keyboardType="email-address"
-                    placeholder="usuario@ejemplo.com"
+                    autoCorrect={false}
+                    keyboardType="default"
+                    placeholder="@usuario o correo@ejemplo.com"
                     placeholderTextColor={colors.placeholder}
                     returnKeyType="next"
                   />
@@ -1720,12 +1740,12 @@ function AppContent() {
                       >
                         {rememberMe ? <Icon name="check" size={12} color={colors.white} /> : null}
                       </View>
-                      <Text style={styles.rememberText}>Recordar correo</Text>
+                      <Text style={styles.rememberText}>Recordar usuario</Text>
                     </TouchableOpacity>
 
                     <TouchableOpacity
                       onPress={() => {
-                        setForgotEmail(email);
+                        setForgotEmail(email.includes('@') ? email : '');
                         setForgotStep('EMAIL');
                         setForgotErrorMsg(null);
                         setForgotStatusMsg(null);

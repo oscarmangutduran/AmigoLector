@@ -88,10 +88,11 @@ model ReadingRoom {
   description     String         @default("")
   isPrivate       Boolean        @default(false)
   chapterProgress String         @default("Lectura en curso • Capítulo 1")
-  bookId          Int
-  creatorId       Int
-  memberIds       Int[]          @default([])
-  createdAt       DateTime       @default(now())
+  bookId           Int
+  creatorId        Int
+  memberIds        Int[]          @default([])
+  pendingMemberIds Int[]          @default([])
+  createdAt        DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
   book            Book           @relation(fields: [bookId], references: [id], onDelete: Cascade)

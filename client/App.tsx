@@ -12,6 +12,7 @@ import {
   ActivityIndicator,
   Linking,
   AppState,
+  RefreshControl,
   StatusBar as RNStatusBar,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -98,6 +99,7 @@ import {
   FriendUser,
   PendingFriendRequest,
   ReadingRoom,
+  RoomJoinRequest,
   DirectMessage,
   UploadedImage,
 } from './src/types/models';
@@ -171,44 +173,21 @@ const MEMBER_AVATARS = [
   'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=120&q=80',
 ];
 
-const EXTRA_DIRECTORY_USERS: FriendUser[] = [
-  {
-    id: 101,
-    name: 'Lucía',
-    lastName: 'Gómez',
-    username: 'lucia_gomez',
-    profilePhoto:
-      'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=300&q=80',
-    bio: 'Leyendo: El túnel',
-  },
-  {
-    id: 102,
-    name: 'Carlos',
-    lastName: 'Mendoza',
-    username: 'carlos_mendoza',
-    profilePhoto:
-      'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80',
-    bio: 'Leyendo: Ficciones',
-  },
-  {
-    id: 103,
-    name: 'Ana',
-    lastName: 'Belén',
-    username: 'ana_belen',
-    profilePhoto:
-      'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=300&q=80',
-    bio: 'Leyendo: Pedro Páramo',
-  },
-  {
-    id: 104,
-    name: 'Valentina',
-    lastName: 'Ríos',
-    username: 'valentina_rios',
-    profilePhoto:
-      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
-    bio: 'Leyendo: Rayuela',
-  },
-];
+function notifyCrossTabSync(): void {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      const ch = new BroadcastChannel('amigolector_sync');
+      ch.postMessage({ type: 'SYNC_NOW', ts: Date.now() });
+      ch.close();
+    }
+    if (window.localStorage) {
+      window.localStorage.setItem('amigolector_sync_ping', String(Date.now()));
+    }
+  } catch {
+    // ignore
+  }
+}
 
 function pickWebImageFile(onResult: (dataUrl: string, fileName?: string) => void) {
   pickImageFromGallery()
@@ -283,11 +262,8 @@ function AppContent() {
   const [roomFilter, setRoomFilter] = useState<'ALL' | 'PUBLIC' | 'PRIVATE'>('ALL');
   const [roomSearch, setRoomSearch] = useState('');
   const [appliedRoomSearch, setAppliedRoomSearch] = useState('');
-  const [requestedPrivateRoomIds, setRequestedPrivateRoomIds] = useState<number[]>([]);
-  const [approvedPrivateRoomIds, setApprovedPrivateRoomIds] = useState<number[]>([]);
-  const [adminRoomJoinRequests, setAdminRoomJoinRequests] = useState<
-    Array<{ id: number; roomId: number; roomName: string; userName: string; username: string; avatar: string }>
-  >([]);
+  const [adminRoomJoinRequests, setAdminRoomJoinRequests] = useState<RoomJoinRequest[]>([]);
+  const [roomActionError, setRoomActionError] = useState<string | null>(null);
   const [activeRoom, setActiveRoom] = useState<ReadingRoom | null>(null);
   const [roomInput, setRoomInput] = useState('');
   const [activeFriend, setActiveFriend] = useState<FriendUser | null>(null);
@@ -314,7 +290,8 @@ function AppContent() {
   const [deletePostError, setDeletePostError] = useState<string | null>(null);
   const [chatAttachError, setChatAttachError] = useState<string | null>(null);
   const [sendingAttachment, setSendingAttachment] = useState(false);
-  const [localChatsByFriend, setLocalChatsByFriend] = useState<Record<number, DirectMessage[]>>({});
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [unreadChatsCount, setUnreadChatsCount] = useState(0);
   const [unreadByFriend, setUnreadByFriend] = useState<Record<number, number>>({});
   const [lastMessageByFriend, setLastMessageByFriend] = useState<
@@ -380,17 +357,18 @@ function AppContent() {
   const [showAddGenre, setShowAddGenre] = useState(false);
 
   const syncInFlightRef = useRef(false);
+  const pendingResyncRef = useRef(false);
+  const syncSeqRef = useRef(0);
+  const latestAppliedSyncSeqRef = useRef(0);
   const screenRef = useRef<ScreenName>(screen);
   const activeFriendRef = useRef<FriendUser | null>(activeFriend);
   const activeRoomRef = useRef<ReadingRoom | null>(activeRoom);
   const chatViewModeRef = useRef<'LIST' | 'CONVERSATION'>(chatViewMode);
-  const localChatsRef = useRef<Record<number, DirectMessage[]>>(localChatsByFriend);
 
   screenRef.current = screen;
   activeFriendRef.current = activeFriend;
   activeRoomRef.current = activeRoom;
   chatViewModeRef.current = chatViewMode;
-  localChatsRef.current = localChatsByFriend;
 
   const clearLegacyLocalBookCache = (uid?: number) => {
     if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
@@ -408,7 +386,13 @@ function AppContent() {
   };
 
   const loadAllData = useCallback(async (opts?: { rethrow?: boolean; silent?: boolean }): Promise<boolean> => {
-    if (opts?.silent && syncInFlightRef.current) return true;
+    if (syncInFlightRef.current) {
+      if (opts?.silent) {
+        pendingResyncRef.current = true;
+        return true;
+      }
+    }
+    const seq = ++syncSeqRef.current;
     syncInFlightRef.current = true;
     try {
       const currentFriend = activeFriendRef.current;
@@ -416,9 +400,48 @@ function AppContent() {
         screenRef.current === 'Chat' &&
         chatViewModeRef.current === 'CONVERSATION' &&
         Boolean(currentFriend?.id);
+      const chatFriendId = shouldSyncActiveChat && currentFriend ? currentFriend.id : null;
 
-      const [prof, feedData, booksData, friendsData, roomsData, unreadData, activeChatMsgs] =
-        await Promise.all([
+      let prof: any;
+      let feedData: any[];
+      let booksData: any[];
+      let friendsData: { friends: FriendUser[]; pendingRequests: PendingFriendRequest[]; discover: FriendUser[] };
+      let roomsData: any[];
+      let roomJoinRequestsData: RoomJoinRequest[] = [];
+      let unreadData: {
+        unreadChatsCount: number;
+        unreadByFriend: Record<number, number>;
+        lastMessageByFriend: Record<number, { content: string; createdAt: string }>;
+      };
+      let activeChatMsgs: DirectMessage[] | null = null;
+      let syncedAtIso: string = new Date().toISOString();
+
+      try {
+        // Snapshot atómico único desde PostgreSQL para garantizar contenido idéntico en Web, PWA y APK
+        const snap = await api.getSync(chatFriendId);
+        prof = snap.profile;
+        feedData = snap.feed || [];
+        booksData = snap.books || [];
+        friendsData = {
+          friends: snap.friends || [],
+          pendingRequests: snap.pendingRequests || [],
+          discover: snap.discover || [],
+        };
+        roomsData = snap.rooms || [];
+        roomJoinRequestsData = snap.roomJoinRequests || [];
+        unreadData = {
+          unreadChatsCount: snap.unreadChatsCount || 0,
+          unreadByFriend: snap.unreadByFriend || {},
+          lastMessageByFriend: snap.lastMessageByFriend || {},
+        };
+        activeChatMsgs = snap.activeChatMessages;
+        syncedAtIso = snap.syncedAt || syncedAtIso;
+      } catch (syncErr: any) {
+        if (isAuthError(syncErr) || syncErr?.status !== 404) {
+          throw syncErr;
+        }
+        // Fallback temporal solo si el backend todavía está desplegando /api/sync
+        const [p, f, b, fr, r, u, c] = await Promise.all([
           api.getProfile(),
           api.getFeed(),
           api.getBooks(),
@@ -429,10 +452,22 @@ function AppContent() {
             unreadByFriend: {},
             lastMessageByFriend: {},
           })),
-          shouldSyncActiveChat && currentFriend
-            ? api.getChat(currentFriend.id).catch(() => null)
-            : Promise.resolve(null),
+          chatFriendId ? api.getChat(chatFriendId).catch(() => null) : Promise.resolve(null),
         ]);
+        prof = p;
+        feedData = f || [];
+        booksData = b || [];
+        friendsData = fr || { friends: [], pendingRequests: [], discover: [] };
+        roomsData = r || [];
+        unreadData = u;
+        activeChatMsgs = c;
+      }
+
+      // Descartar respuestas atrasadas si ya se aplicó una sincronización más reciente
+      if (seq < latestAppliedSyncSeqRef.current) {
+        return true;
+      }
+      latestAppliedSyncSeqRef.current = seq;
 
       clearLegacyLocalBookCache(prof?.id);
 
@@ -445,12 +480,19 @@ function AppContent() {
         return { ...ub, book: { ...ub.book, genre: normalizedGenre } };
       });
 
+      const syncedProfile = prof
+        ? {
+            ...prof,
+            userBooks: serverBooks,
+          }
+        : prof;
+
       const syncedFeed = (feedData || []) as ActivityPost[];
       const syncedRooms = (roomsData || []) as ReadingRoom[];
       const serverFriends: FriendUser[] = friendsData.friends || [];
       const serverDiscover: FriendUser[] = friendsData.discover || [];
 
-      setProfile(prof);
+      setProfile(syncedProfile);
       setFeed(syncedFeed);
       setLikedPostIds(syncedFeed.filter((p) => p.likedByMe).map((p) => p.id));
       setSavedPostIds(syncedFeed.filter((p) => p.savedByMe).map((p) => p.id));
@@ -459,9 +501,11 @@ function AppContent() {
       setPendingRequests(friendsData.pendingRequests || []);
       setDiscoverUsers(serverDiscover);
       setRooms(syncedRooms);
+      setAdminRoomJoinRequests(roomJoinRequestsData);
       setUnreadChatsCount(unreadData.unreadChatsCount || 0);
       setUnreadByFriend(unreadData.unreadByFriend || {});
       setLastMessageByFriend(unreadData.lastMessageByFriend || {});
+      setLastSyncedAt(syncedAtIso);
 
       // Mantener sincronizada la sala abierta si hay nuevos mensajes o cambios hechos desde otro dispositivo
       const openRoom = activeRoomRef.current;
@@ -477,10 +521,9 @@ function AppContent() {
         }
       }
 
-      // Mantener sincronizado el chat abierto en tiempo real
+      // Mantener sincronizado el chat abierto en tiempo real (100% desde PostgreSQL)
       if (Array.isArray(activeChatMsgs) && currentFriend) {
-        const localExtra = localChatsRef.current[currentFriend.id] || [];
-        setChatMessages([...activeChatMsgs, ...localExtra]);
+        setChatMessages(activeChatMsgs);
       }
 
       if (serverFriends.length > 0) {
@@ -509,8 +552,23 @@ function AppContent() {
       return false;
     } finally {
       syncInFlightRef.current = false;
+      if (pendingResyncRef.current) {
+        pendingResyncRef.current = false;
+        setTimeout(() => {
+          loadAllData({ silent: true });
+        }, 50);
+      }
     }
   }, []);
+
+  const handleManualRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await loadAllData();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [loadAllData]);
 
   useEffect(() => {
     if (Platform.OS === 'web' && typeof document !== 'undefined') {
@@ -839,6 +897,9 @@ function AppContent() {
       const onFocus = () => {
         loadAllData({ silent: true });
       };
+      const onOnline = () => {
+        loadAllData({ silent: true });
+      };
       const onStorage = (ev: StorageEvent) => {
         if (ev.key === 'userToken') {
           if (!ev.newValue) {
@@ -848,15 +909,35 @@ function AppContent() {
           } else {
             loadAllData({ silent: true });
           }
+        } else if (ev.key === 'amigolector_sync_ping') {
+          loadAllData({ silent: true });
         }
       };
+      let bc: BroadcastChannel | null = null;
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          bc = new BroadcastChannel('amigolector_sync');
+          bc.onmessage = () => {
+            loadAllData({ silent: true });
+          };
+        }
+      } catch {
+        bc = null;
+      }
       document.addEventListener('visibilitychange', onVisibility);
       window.addEventListener('focus', onFocus);
+      window.addEventListener('online', onOnline);
       window.addEventListener('storage', onStorage);
       cleanupWeb = () => {
         document.removeEventListener('visibilitychange', onVisibility);
         window.removeEventListener('focus', onFocus);
+        window.removeEventListener('online', onOnline);
         window.removeEventListener('storage', onStorage);
+        if (bc) {
+          try {
+            bc.close();
+          } catch {}
+        }
       };
     }
 
@@ -1294,6 +1375,7 @@ function AppContent() {
       });
       setPostCaption('');
       setSelectedPostImg(null);
+      notifyCrossTabSync();
       await loadAllData();
       setScreen('Muro');
     } catch (e: any) {
@@ -1368,6 +1450,7 @@ function AppContent() {
         )
       );
       setEditingPost(null);
+      notifyCrossTabSync();
       await loadAllData({ silent: true });
     } catch (e: any) {
       setEditPostError(e?.message || 'No se pudo guardar la publicación.');
@@ -1388,6 +1471,7 @@ function AppContent() {
       if (previewModalImage?.id === deletedId) {
         setPreviewModalImage(null);
       }
+      notifyCrossTabSync();
       await loadAllData({ silent: true });
     } catch (e: any) {
       setDeletePostError(e?.message || 'No se pudo eliminar la publicación.');
@@ -1480,6 +1564,7 @@ function AppContent() {
         status: newBookStatus,
         progress: initialProgress,
       });
+      notifyCrossTabSync();
     } catch (e: any) {
       setErrorMsg(e?.message || 'No se pudo guardar el libro en el servidor');
     }
@@ -1517,6 +1602,7 @@ function AppContent() {
 
     try {
       await api.updateBook(ub.id, { status: nextStatus, progress: nextProgress });
+      notifyCrossTabSync();
       await loadAllData({ silent: true });
     } catch {
       await loadAllData({ silent: true });
@@ -1533,6 +1619,7 @@ function AppContent() {
     setBooks((prev) => prev.filter((item) => item.id !== ub.id));
     try {
       await api.deleteBook(ub.id);
+      notifyCrossTabSync();
       await loadAllData({ silent: true });
     } catch {
       await loadAllData({ silent: true });
@@ -1617,14 +1704,51 @@ function AppContent() {
     setShowCreateRoomModal(false);
 
     try {
+      setRoomActionError(null);
       await api.createRoom({
         name: roomName,
         bookTitle,
         isPrivate: isPriv,
       });
+      notifyCrossTabSync();
       await loadAllData();
-    } catch {
-      // Mantenido en estado local
+    } catch (e: any) {
+      setRooms((prev) => prev.filter((r) => r.id !== optimisticRoom.id));
+      setRoomActionError(e?.message || 'No se pudo crear la sala en el servidor.');
+    }
+  };
+
+  const handleJoinRoom = async (room: ReadingRoom) => {
+    try {
+      setRoomActionError(null);
+      const res = await api.joinRoom(room.id);
+      const updatedRoom: ReadingRoom = res.room || room;
+      setRooms((prev) => prev.map((item) => (item.id === updatedRoom.id ? updatedRoom : item)));
+      notifyCrossTabSync();
+      if (res.status === 'MEMBER') {
+        setActiveRoom(updatedRoom);
+        setScreen('RoomDetail');
+      }
+      await loadAllData({ silent: true });
+    } catch (e: any) {
+      setRoomActionError(e?.message || 'No se pudo completar la acción en la sala.');
+    }
+  };
+
+  const handleRespondRoomJoinRequest = async (req: RoomJoinRequest, accept: boolean) => {
+    try {
+      setRoomActionError(null);
+      const updatedRoom: ReadingRoom = await api.respondRoomJoinRequest(
+        req.roomId,
+        req.userId,
+        accept
+      );
+      setRooms((prev) => prev.map((r) => (r.id === updatedRoom.id ? updatedRoom : r)));
+      setAdminRoomJoinRequests((prev) => prev.filter((item) => item.id !== req.id));
+      notifyCrossTabSync();
+      await loadAllData({ silent: true });
+    } catch (e: any) {
+      setRoomActionError(e?.message || 'No se pudo procesar la solicitud de acceso.');
     }
   };
 
@@ -1728,10 +1852,10 @@ function AppContent() {
     }
     try {
       await api.removeFriend(friendId);
-      const updatedFeed = await api.getFeed();
-      setFeed(updatedFeed || []);
+      notifyCrossTabSync();
+      await loadAllData({ silent: true });
     } catch {
-      // Eliminado en estado local
+      await loadAllData({ silent: true });
     }
   };
 
@@ -1762,23 +1886,13 @@ function AppContent() {
       setUnreadChatsCount(Object.keys(next).length);
       return next;
     });
-    const localExtra = localChatsByFriend[friend.id] || [];
     try {
       const msgs = await api.getChat(friend.id);
-      setChatMessages([...msgs, ...localExtra]);
+      setChatMessages(msgs || []);
     } catch {
-      setChatMessages(localExtra);
+      setChatMessages([]);
     }
     setScreen('Chat');
-  };
-
-  const appendMessageToActiveChat = (newMsg: DirectMessage) => {
-    if (!activeFriend) return;
-    setChatMessages((prev) => [...prev, newMsg]);
-    setLocalChatsByFriend((prev) => ({
-      ...prev,
-      [activeFriend.id]: [...(prev[activeFriend.id] || []), newMsg],
-    }));
   };
 
   const handleSendChat = async (extra?: {
@@ -1818,22 +1932,13 @@ function AppContent() {
       setChatInput('');
       setShowAttachTray(false);
       const msgs = await api.getChat(activeFriend.id);
-      const localExtra = localChatsByFriend[activeFriend.id] || [];
-      setChatMessages([...msgs, ...localExtra]);
+      setChatMessages(msgs || []);
+      notifyCrossTabSync();
+      await loadAllData({ silent: true });
     } catch (e: any) {
       setChatAttachError(
-        e?.message || 'No se pudo enviar el adjunto. Comprueba tu conexión o el tamaño del archivo.'
+        e?.message || 'No se pudo enviar el mensaje. Comprueba tu conexión e inténtalo de nuevo.'
       );
-      if (!extra?.imageUrl && !extra?.fileAttachment) {
-        appendMessageToActiveChat({
-          id: Date.now(),
-          senderId: profile?.id || 1,
-          receiverId: activeFriend.id,
-          content: textContent,
-          createdAt: new Date().toISOString(),
-        });
-        setChatInput('');
-      }
       setShowAttachTray(false);
     } finally {
       setSendingAttachment(false);
@@ -1905,10 +2010,17 @@ function AppContent() {
 
   const handleSendRoomMessage = async () => {
     if (!activeRoom || !roomInput.trim()) return;
-    const updated = await api.postRoomMessage(activeRoom.id, roomInput.trim());
-    setActiveRoom(updated);
-    setRoomInput('');
-    await loadAllData();
+    try {
+      const updated = await api.postRoomMessage(activeRoom.id, roomInput.trim());
+      if (updated) {
+        setActiveRoom(updated);
+      }
+      setRoomInput('');
+      notifyCrossTabSync();
+      await loadAllData({ silent: true });
+    } catch (e: any) {
+      setRoomActionError(e?.message || 'No se pudo enviar el mensaje a la sala.');
+    }
   };
 
   const openEditProfile = () => {
@@ -1934,16 +2046,21 @@ function AppContent() {
   const handleSaveProfile = async () => {
     const cleanName = editName.trim();
     if (!cleanName) return;
-    await api.updateProfile({
-      name: cleanName,
-      lastName: null,
-      location: editLocation.trim(),
-      bio: editBio.trim(),
-      readingChallengeGoal: editGoal,
-      favoriteGenres: editGenreList,
-    });
-    await loadAllData();
-    setScreen('Perfil');
+    try {
+      await api.updateProfile({
+        name: cleanName,
+        lastName: null,
+        location: editLocation.trim(),
+        bio: editBio.trim(),
+        readingChallengeGoal: editGoal,
+        favoriteGenres: editGenreList,
+      });
+      notifyCrossTabSync();
+      await loadAllData();
+      setScreen('Perfil');
+    } catch (e: any) {
+      setErrorMsg(e?.message || 'No se pudo guardar el perfil.');
+    }
   };
 
   if (loading && !showSplash) {
@@ -2273,7 +2390,17 @@ function AppContent() {
                   <Text style={styles.displaySerifTitle}>Muro</Text>
                 </View>
 
-                <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
+                <ScrollView
+                  contentContainerStyle={styles.scrollBody}
+                  showsVerticalScrollIndicator={false}
+                  refreshControl={
+                    <RefreshControl
+                      refreshing={refreshing}
+                      onRefresh={handleManualRefresh}
+                      tintColor={colors.primary}
+                    />
+                  }
+                >
                   {feed.length === 0 && (
                     <View style={{ alignItems: 'center', paddingVertical: 48 }}>
                       <Text style={styles.mutedText}>
@@ -3239,28 +3366,13 @@ function AppContent() {
                           <View style={{ flexDirection: 'row', gap: 6 }}>
                             <TouchableOpacity
                               style={styles.acceptPillBtn}
-                              onPress={() => {
-                                setRooms((prev) =>
-                                  prev.map((r) =>
-                                    r.id === req.roomId
-                                      ? { ...r, memberIds: [...r.memberIds, 999] }
-                                      : r
-                                  )
-                                );
-                                setAdminRoomJoinRequests((prev) =>
-                                  prev.filter((item) => item.id !== req.id)
-                                );
-                              }}
+                              onPress={() => handleRespondRoomJoinRequest(req, true)}
                             >
                               <Text style={styles.acceptPillBtnText}>Aceptar</Text>
                             </TouchableOpacity>
                             <TouchableOpacity
                               style={styles.rejectPillBtn}
-                              onPress={() =>
-                                setAdminRoomJoinRequests((prev) =>
-                                  prev.filter((item) => item.id !== req.id)
-                                )
-                              }
+                              onPress={() => handleRespondRoomJoinRequest(req, false)}
                             >
                               <Text style={styles.rejectPillBtnText}>Rechazar</Text>
                             </TouchableOpacity>
@@ -3269,6 +3381,19 @@ function AppContent() {
                       ))}
                     </View>
                   )}
+
+                  {roomActionError ? (
+                    <Text
+                      style={{
+                        color: colors.danger,
+                        fontSize: 12,
+                        fontWeight: '600',
+                        marginBottom: 10,
+                      }}
+                    >
+                      {roomActionError}
+                    </Text>
+                  ) : null}
 
                   {(() => {
                     const currentUserId = profile?.id || 1;
@@ -3279,8 +3404,7 @@ function AppContent() {
                       .filter((r) => {
                         const isInRoom =
                           r.creatorId === currentUserId ||
-                          r.memberIds.includes(currentUserId) ||
-                          approvedPrivateRoomIds.includes(r.id);
+                          r.memberIds.includes(currentUserId);
 
                         if (isSearching) {
                           return (
@@ -3315,12 +3439,11 @@ function AppContent() {
                       const isApprovedMember =
                         !room.isPrivate ||
                         isAdmin ||
-                        room.memberIds.includes(currentUserId) ||
-                        approvedPrivateRoomIds.includes(room.id);
+                        room.memberIds.includes(currentUserId);
                       const isPendingApproval =
                         room.isPrivate &&
                         !isApprovedMember &&
-                        requestedPrivateRoomIds.includes(room.id);
+                        (room.pendingMemberIds || []).includes(currentUserId);
 
                       return (
                         <View key={room.id} style={styles.roomCardBox}>
@@ -3397,19 +3520,7 @@ function AppContent() {
                             {isApprovedMember ? (
                               <TouchableOpacity
                                 style={styles.joinRoomPillBtn}
-                                onPress={() => {
-                                  if (!room.memberIds.includes(currentUserId)) {
-                                    setRooms((prev) =>
-                                      prev.map((item) =>
-                                        item.id === room.id
-                                          ? { ...item, memberIds: [...item.memberIds, currentUserId] }
-                                          : item
-                                      )
-                                    );
-                                  }
-                                  setActiveRoom(room);
-                                  setScreen('RoomDetail');
-                                }}
+                                onPress={() => handleJoinRoom(room)}
                               >
                                 <Text style={styles.joinRoomPillText}>
                                   {room.isPrivate ? 'Entrar a la sala' : 'Entrar'}
@@ -3427,28 +3538,11 @@ function AppContent() {
                                     ⏳ Pendiente de aceptación
                                   </Text>
                                 </View>
-                                <TouchableOpacity
-                                  onPress={() =>
-                                    setApprovedPrivateRoomIds((prev) => [...prev, room.id])
-                                  }
-                                >
-                                  <Text
-                                    style={{
-                                      fontSize: 11,
-                                      color: colors.sage,
-                                      fontWeight: '700',
-                                    }}
-                                  >
-                                    ✓ Simular aceptación del admin
-                                  </Text>
-                                </TouchableOpacity>
                               </View>
                             ) : (
                               <TouchableOpacity
                                 style={[styles.joinRoomPillBtn, { backgroundColor: '#566F5B' }]}
-                                onPress={() =>
-                                  setRequestedPrivateRoomIds((prev) => [...prev, room.id])
-                                }
+                                onPress={() => handleJoinRoom(room)}
                               >
                                 <Text style={styles.joinRoomPillText}>🔒 Solicitar acceso</Text>
                               </TouchableOpacity>
@@ -3680,11 +3774,9 @@ function AppContent() {
                                 .includes(appliedChatListSearch.toLowerCase()))
                         )
                         .map((contact) => {
-                          const lastLocal = (localChatsByFriend[contact.id] || []).slice(-1)[0];
                           const lastServer = lastMessageByFriend[contact.id];
-                          const previewText = lastLocal
-                            ? lastLocal.content
-                            : lastServer?.content || 'Toca para iniciar conversación';
+                          const previewText =
+                            lastServer?.content || 'Toca para iniciar conversación';
                           const timeLabel = lastServer?.createdAt
                             ? new Date(lastServer.createdAt).toLocaleTimeString('es-ES', {
                                 hour: '2-digit',
@@ -4228,7 +4320,17 @@ function AppContent() {
                   <Text style={styles.displaySerifTitle}>Mi Perfil</Text>
                 </View>
 
-                <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
+                <ScrollView
+                  contentContainerStyle={styles.scrollBody}
+                  showsVerticalScrollIndicator={false}
+                  refreshControl={
+                    <RefreshControl
+                      refreshing={refreshing}
+                      onRefresh={handleManualRefresh}
+                      tintColor={colors.primary}
+                    />
+                  }
+                >
                   {/* Tarjeta con avatar superpuesto */}
                   <View style={styles.profileIdentityCard}>
                     <View style={styles.overlappingAvatarWrap}>
@@ -4238,6 +4340,40 @@ function AppContent() {
                       {profile.name} {profile.lastName || ''}
                     </Text>
                     <Text style={styles.profileSubHandle}>@{profile.username}</Text>
+                    <TouchableOpacity
+                      onPress={handleManualRefresh}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 6,
+                        marginTop: 6,
+                        paddingHorizontal: 10,
+                        paddingVertical: 4,
+                        borderRadius: 999,
+                        backgroundColor: colors.sageSoft,
+                      }}
+                    >
+                      <View
+                        style={{
+                          width: 7,
+                          height: 7,
+                          borderRadius: 4,
+                          backgroundColor: colors.sage,
+                        }}
+                      />
+                      <Text style={{ fontSize: 11, color: colors.sage, fontWeight: '700' }}>
+                        {refreshing
+                          ? 'Sincronizando...'
+                          : `Sincronizado (${profile.email})${
+                              lastSyncedAt
+                                ? ` · ${new Date(lastSyncedAt).toLocaleTimeString('es-ES', {
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  })}`
+                                : ''
+                            }`}
+                      </Text>
+                    </TouchableOpacity>
                     {profile.bio ? (
                       <Text style={styles.profileCleanBio}>{profile.bio} ☕📖</Text>
                     ) : null}

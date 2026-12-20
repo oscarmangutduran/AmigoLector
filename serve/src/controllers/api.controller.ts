@@ -128,6 +128,7 @@ function serializeRoom(room: {
   chapterProgress: string;
   creatorId: number;
   memberIds: number[];
+  pendingMemberIds?: number[];
   book: {
     id: number;
     title: string;
@@ -156,6 +157,7 @@ function serializeRoom(room: {
     book: serializeBook(room.book),
     creatorId: room.creatorId,
     memberIds: room.memberIds,
+    pendingMemberIds: room.pendingMemberIds || [],
     messages: room.messages.map((m) => ({
       id: m.id,
       roomId: m.roomId,
@@ -786,13 +788,13 @@ export const deleteAccount = async (req: AuthRequest, res: Response, next: NextF
       return;
     }
 
-    // Retirar al usuario de memberIds en salas creadas por otros usuarios
+    // Retirar al usuario de memberIds y pendingMemberIds en salas creadas por otros usuarios
     const roomsWithMember = await prisma.readingRoom.findMany({
       where: {
-        memberIds: { has: userId },
+        OR: [{ memberIds: { has: userId } }, { pendingMemberIds: { has: userId } }],
         creatorId: { not: userId },
       },
-      select: { id: true, memberIds: true },
+      select: { id: true, memberIds: true, pendingMemberIds: true },
     });
 
     await Promise.all(
@@ -801,6 +803,7 @@ export const deleteAccount = async (req: AuthRequest, res: Response, next: NextF
           where: { id: room.id },
           data: {
             memberIds: room.memberIds.filter((id) => id !== userId),
+            pendingMemberIds: room.pendingMemberIds.filter((id) => id !== userId),
           },
         })
       )
@@ -1441,7 +1444,22 @@ export const deleteUserBook = async (req: AuthRequest, res: Response, next: Next
   try {
     const userId = req.userId!;
     const id = Number(req.params.id);
-    await prisma.userBook.deleteMany({ where: { id, userId } });
+    const existing = await prisma.userBook.findFirst({
+      where: { id, userId },
+      select: { id: true, bookId: true },
+    });
+    if (existing) {
+      await Promise.all([
+        prisma.userBook.delete({ where: { id: existing.id } }),
+        prisma.activityPost.deleteMany({
+          where: {
+            userId,
+            bookId: existing.bookId,
+            type: { in: ['BOOK_READING', 'BOOK_COMPLETED', 'BOOK_FAVORITE'] },
+          },
+        }),
+      ]);
+    }
     res.json({ success: true });
   } catch (err) {
     next(err);
@@ -1782,6 +1800,132 @@ export const deleteRoom = async (req: AuthRequest, res: Response, next: NextFunc
   }
 };
 
+export const joinRoom = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const userId = req.userId!;
+    const roomId = Number(req.params.roomId);
+    if (!Number.isInteger(roomId) || roomId <= 0) {
+      res.status(400).json({ success: false, error: 'ID de sala inválido' });
+      return;
+    }
+
+    const room = await prisma.readingRoom.findUnique({
+      where: { id: roomId },
+      include: {
+        book: true,
+        messages: { orderBy: { createdAt: 'asc' } },
+      },
+    });
+    if (!room) {
+      res.status(404).json({ success: false, error: 'Sala no encontrada' });
+      return;
+    }
+
+    const alreadyMember = room.creatorId === userId || room.memberIds.includes(userId);
+    if (alreadyMember) {
+      res.json({ success: true, data: { status: 'MEMBER', room: serializeRoom(room) } });
+      return;
+    }
+
+    if (room.isPrivate) {
+      const updated = room.pendingMemberIds.includes(userId)
+        ? room
+        : await prisma.readingRoom.update({
+            where: { id: roomId },
+            data: { pendingMemberIds: { push: userId } },
+            include: {
+              book: true,
+              messages: { orderBy: { createdAt: 'asc' } },
+            },
+          });
+      res.json({ success: true, data: { status: 'PENDING', room: serializeRoom(updated) } });
+      return;
+    }
+
+    const updated = await prisma.readingRoom.update({
+      where: { id: roomId },
+      data: {
+        memberIds: { push: userId },
+        pendingMemberIds: room.pendingMemberIds.filter((id) => id !== userId),
+      },
+      include: {
+        book: true,
+        messages: { orderBy: { createdAt: 'asc' } },
+      },
+    });
+
+    await recordActivity({
+      userId,
+      type: 'ROOM_JOINED',
+      content: `Se unió a la sala de lectura "${room.name}".`,
+      roomId: room.id,
+    });
+
+    res.json({ success: true, data: { status: 'MEMBER', room: serializeRoom(updated) } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const respondRoomJoinRequest = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const adminId = req.userId!;
+    const roomId = Number(req.params.roomId);
+    const targetUserId = Number(req.params.targetUserId);
+    const { accept } = req.body as { accept?: boolean };
+
+    if (!Number.isInteger(roomId) || roomId <= 0 || !Number.isInteger(targetUserId) || targetUserId <= 0) {
+      res.status(400).json({ success: false, error: 'Parámetros de solicitud inválidos' });
+      return;
+    }
+
+    const room = await prisma.readingRoom.findUnique({ where: { id: roomId } });
+    if (!room) {
+      res.status(404).json({ success: false, error: 'Sala no encontrada' });
+      return;
+    }
+    if (room.creatorId !== adminId) {
+      res.status(403).json({ success: false, error: 'Solo el administrador de la sala puede gestionar solicitudes' });
+      return;
+    }
+
+    const nextPending = room.pendingMemberIds.filter((id) => id !== targetUserId);
+    const nextMembers =
+      accept && !room.memberIds.includes(targetUserId)
+        ? [...room.memberIds, targetUserId]
+        : room.memberIds;
+
+    const updated = await prisma.readingRoom.update({
+      where: { id: roomId },
+      data: {
+        memberIds: nextMembers,
+        pendingMemberIds: nextPending,
+      },
+      include: {
+        book: true,
+        messages: { orderBy: { createdAt: 'asc' } },
+      },
+    });
+
+    if (accept && !room.memberIds.includes(targetUserId)) {
+      await recordActivity({
+        userId: targetUserId,
+        type: 'ROOM_JOINED',
+        content: `Se unió a la sala privada "${room.name}".`,
+        roomId: room.id,
+      });
+    }
+
+    res.json({ success: true, data: serializeRoom(updated) });
+  } catch (err) {
+    next(err);
+  }
+};
+
 export const postRoomMessage = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const userId = req.userId!;
@@ -2015,6 +2159,383 @@ export const sendChatMessage = async (req: AuthRequest, res: Response, next: Nex
         ...(newMsg.bookRecommendation && { bookRecommendation: newMsg.bookRecommendation }),
         read: newMsg.read,
         createdAt: newMsg.createdAt.toISOString(),
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getSyncSnapshot = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const userId = req.userId!;
+    const rawChatFriendId = Number(req.query.chatFriendId);
+    const chatFriendId =
+      Number.isInteger(rawChatFriendId) && rawChatFriendId > 0 ? rawChatFriendId : null;
+
+    if (chatFriendId) {
+      await prisma.directMessage.updateMany({
+        where: { senderId: chatFriendId, receiverId: userId, read: false },
+        data: { read: true },
+      });
+    }
+
+    const [
+      user,
+      rawUserBooks,
+      imageActivities,
+      allFriendRequests,
+      allRooms,
+      allDirectMessages,
+    ] = await Promise.all([
+      prisma.user.findUnique({ where: { id: userId } }),
+      prisma.userBook.findMany({
+        where: { userId },
+        include: { book: true },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.activityPost.findMany({
+        where: { userId, imageUrl: { not: null } },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.friendRequest.findMany({
+        where: { OR: [{ fromUserId: userId }, { toUserId: userId }] },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.readingRoom.findMany({
+        include: {
+          book: true,
+          messages: { orderBy: { createdAt: 'asc' } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.directMessage.findMany({
+        where: { OR: [{ senderId: userId }, { receiverId: userId }] },
+        orderBy: { createdAt: 'asc' },
+      }),
+    ]);
+
+    if (!user) {
+      res.status(404).json({ success: false, error: 'Usuario no encontrado' });
+      return;
+    }
+
+    // 1. Perfil y libros del usuario (misma fuente única para Mis Libros y Estantería Personal)
+    const userBooks = rawUserBooks.map((ub) => ({
+      id: ub.id,
+      userId: ub.userId,
+      bookId: ub.bookId,
+      status: ub.status,
+      progress: ub.progress,
+      rating: ub.rating,
+      book: serializeBook(ub.book),
+    }));
+
+    const completedBooks = userBooks.filter((ub) => ub.status === 'COMPLETED');
+    const booksRead = completedBooks.length;
+    const pagesRead = completedBooks.reduce((sum, ub) => sum + (ub.book.pages || 0), 0);
+    const uploadedImages = imageActivities
+      .filter((a) => Boolean(a.imageUrl))
+      .map((a) => ({
+        id: a.id,
+        imageUrl: a.imageUrl!,
+        content: a.content,
+        createdAt: a.createdAt.toISOString(),
+      }));
+
+    const profile = {
+      ...serializeDbUser(user),
+      booksRead,
+      pagesRead,
+      userBooks,
+      uploadedImages,
+    };
+
+    // 2. Amigos y solicitudes pendientes
+    const acceptedRequests = allFriendRequests.filter((fr) => fr.status === 'ACCEPTED');
+    const friendIds = Array.from(
+      new Set(acceptedRequests.map((fr) => (fr.fromUserId === userId ? fr.toUserId : fr.fromUserId)))
+    );
+    const pendingFriendRequests = allFriendRequests.filter(
+      (fr) => fr.toUserId === userId && fr.status === 'PENDING'
+    );
+
+    const pendingRoomRequesterIds = allRooms
+      .filter((r) => r.creatorId === userId && r.pendingMemberIds.length > 0)
+      .flatMap((r) => r.pendingMemberIds);
+
+    const relatedUserIds = Array.from(
+      new Set([
+        userId,
+        ...friendIds,
+        ...pendingFriendRequests.map((fr) => fr.fromUserId),
+        ...pendingRoomRequesterIds,
+      ])
+    );
+
+    const [relatedUsers, rawActivities, friendBooks] = await Promise.all([
+      prisma.user.findMany({ where: { id: { in: relatedUserIds } }, orderBy: { id: 'asc' } }),
+      prisma.activityPost.findMany({
+        where: { userId: { in: Array.from(new Set([userId, ...friendIds])) } },
+        include: {
+          book: true,
+          room: { include: { book: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      friendIds.length > 0
+        ? prisma.userBook.findMany({
+            where: {
+              userId: { in: friendIds },
+              status: { not: 'ABANDONED' },
+            },
+            include: { book: true },
+            orderBy: { updatedAt: 'desc' },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const userById = new Map(relatedUsers.map((u) => [u.id, u]));
+
+    const friends = friendIds
+      .map((fid) => userById.get(fid))
+      .filter((u): u is NonNullable<typeof u> => Boolean(u))
+      .map(serializeDbUser);
+
+    const pendingRequests = pendingFriendRequests
+      .map((fr) => {
+        const fromUser = userById.get(fr.fromUserId);
+        if (!fromUser) return null;
+        return {
+          id: fr.id,
+          fromUser: {
+            id: fromUser.id,
+            name: `${fromUser.name} ${fromUser.lastName || ''}`.trim(),
+            username: fromUser.username,
+            profilePhoto: fromUser.profilePhoto || undefined,
+            bio: fromUser.bio || undefined,
+          },
+          createdAt: fr.createdAt.toISOString(),
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => Boolean(item));
+
+    // 3. Muro unificado (propias + amigos)
+    const resolveFeedUser = (uid: number) => {
+      const u = userById.get(uid);
+      if (!u) {
+        return { id: uid, name: 'Lector', username: `lector_${uid}`, profilePhoto: undefined };
+      }
+      return {
+        id: u.id,
+        name: `${u.name} ${u.lastName || ''}`.trim(),
+        username: u.username,
+        profilePhoto: u.profilePhoto || undefined,
+      };
+    };
+
+    const seenBookKeys = new Set<string>();
+    const seenRoomKeys = new Set<string>();
+    const feedItems: Array<{
+      id: number;
+      userId: number;
+      type: string;
+      content: string;
+      imageUrl: string | null;
+      book?: ReturnType<typeof serializeBook>;
+      room?: ReturnType<typeof buildRoomSummary>;
+      progress?: number;
+      rating?: number;
+      likes: number;
+      likedByMe: boolean;
+      savedByMe: boolean;
+      createdAt: string;
+      user: { id: number; name: string; username: string; profilePhoto?: string };
+    }> = [];
+
+    for (const act of rawActivities) {
+      if (act.type === 'ROOM_JOINED') {
+        if (!act.room) continue;
+        seenRoomKeys.add(`${act.userId}:${act.room.id}`);
+      }
+      if (act.book) {
+        seenBookKeys.add(`${act.userId}:${act.book.id}`);
+      }
+      const likedIds = Array.isArray(act.likedByIds) ? act.likedByIds : [];
+      const savedIds = Array.isArray(act.savedByIds) ? act.savedByIds : [];
+      feedItems.push({
+        id: act.id,
+        userId: act.userId,
+        type: act.type,
+        content: act.content,
+        imageUrl: act.imageUrl,
+        ...(act.book && { book: serializeBook(act.book) }),
+        ...(act.room && { room: buildRoomSummary(act.room) }),
+        ...(act.progress !== null && { progress: act.progress }),
+        ...(act.rating !== null && { rating: act.rating }),
+        likes: likedIds.length || act.likes,
+        likedByMe: likedIds.includes(userId),
+        savedByMe: savedIds.includes(userId),
+        createdAt: act.createdAt.toISOString(),
+        user: resolveFeedUser(act.userId),
+      });
+    }
+
+    for (const ub of friendBooks) {
+      const key = `${ub.userId}:${ub.book.id}`;
+      if (seenBookKeys.has(key)) continue;
+      seenBookKeys.add(key);
+
+      const type: ActivityType =
+        ub.status === 'COMPLETED'
+          ? 'BOOK_COMPLETED'
+          : ub.status === 'READING'
+            ? 'BOOK_READING'
+            : 'BOOK_FAVORITE';
+      const content =
+        ub.status === 'COMPLETED'
+          ? `Ha terminado de leer "${ub.book.title}" de ${ub.book.author}.`
+          : ub.status === 'READING'
+            ? `Está leyendo "${ub.book.title}" de ${ub.book.author}.`
+            : `Quiere leer "${ub.book.title}" de ${ub.book.author}.`;
+
+      feedItems.push({
+        id: 1000000 + ub.id,
+        userId: ub.userId,
+        type,
+        content,
+        imageUrl: null,
+        book: serializeBook(ub.book),
+        progress: ub.progress,
+        rating: ub.rating || (ub.status === 'COMPLETED' ? 5 : undefined),
+        likes: 0,
+        likedByMe: false,
+        savedByMe: false,
+        createdAt: ub.updatedAt.toISOString(),
+        user: resolveFeedUser(ub.userId),
+      });
+    }
+
+    for (const room of allRooms) {
+      const friendParticipants = Array.from(
+        new Set([room.creatorId, ...room.memberIds])
+      ).filter((uid) => friendIds.includes(uid));
+
+      for (const fid of friendParticipants) {
+        const key = `${fid}:${room.id}`;
+        if (seenRoomKeys.has(key)) continue;
+        seenRoomKeys.add(key);
+
+        const isCreator = room.creatorId === fid;
+        feedItems.push({
+          id: 2000000 + room.id * 1000 + fid,
+          userId: fid,
+          type: 'ROOM_JOINED',
+          content: isCreator
+            ? `Creó la sala de lectura "${room.name}" sobre "${room.book.title}".`
+            : `Participa en la sala de lectura "${room.name}".`,
+          imageUrl: null,
+          room: buildRoomSummary(room),
+          likes: 0,
+          likedByMe: false,
+          savedByMe: false,
+          createdAt: room.createdAt.toISOString(),
+          user: resolveFeedUser(fid),
+        });
+      }
+    }
+
+    feedItems.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+    // 4. Salas y solicitudes reales de acceso a salas privadas para el admin
+    const rooms = allRooms.map(serializeRoom);
+    const roomJoinRequests: Array<{
+      id: string;
+      roomId: number;
+      roomName: string;
+      userId: number;
+      userName: string;
+      username: string;
+      avatar: string;
+    }> = [];
+
+    for (const r of allRooms) {
+      if (r.creatorId !== userId || !r.pendingMemberIds.length) continue;
+      for (const requesterId of r.pendingMemberIds) {
+        const reqUser = userById.get(requesterId);
+        if (!reqUser) continue;
+        const fullName = `${reqUser.name} ${reqUser.lastName || ''}`.trim();
+        roomJoinRequests.push({
+          id: `${r.id}:${reqUser.id}`,
+          roomId: r.id,
+          roomName: r.name,
+          userId: reqUser.id,
+          userName: fullName,
+          username: reqUser.username,
+          avatar:
+            reqUser.profilePhoto ||
+            `https://ui-avatars.com/api/?name=${encodeURIComponent(fullName)}`,
+        });
+      }
+    }
+
+    // 5. Resumen de chats no leídos + mensajes del chat activo
+    const unreadByFriend: Record<number, number> = {};
+    const lastMessageByFriend: Record<number, { content: string; createdAt: string }> = {};
+
+    for (const m of allDirectMessages) {
+      const otherId = m.senderId === userId ? m.receiverId : m.senderId;
+      lastMessageByFriend[otherId] = {
+        content: m.content,
+        createdAt: m.createdAt.toISOString(),
+      };
+      if (m.receiverId === userId && !m.read) {
+        unreadByFriend[otherId] = (unreadByFriend[otherId] || 0) + 1;
+      }
+    }
+
+    const activeChatMessages = chatFriendId
+      ? allDirectMessages
+          .filter(
+            (m) =>
+              (m.senderId === userId && m.receiverId === chatFriendId) ||
+              (m.senderId === chatFriendId && m.receiverId === userId)
+          )
+          .map((m) => ({
+            id: m.id,
+            senderId: m.senderId,
+            receiverId: m.receiverId,
+            content: m.content,
+            ...(m.imageUrl && { imageUrl: m.imageUrl }),
+            ...(m.fileAttachment && { fileAttachment: m.fileAttachment }),
+            ...(m.roomInvite && { roomInvite: m.roomInvite }),
+            ...(m.bookRecommendation && { bookRecommendation: m.bookRecommendation }),
+            read: m.read,
+            createdAt: m.createdAt.toISOString(),
+          }))
+      : null;
+
+    res.json({
+      success: true,
+      data: {
+        syncedAt: new Date().toISOString(),
+        profile,
+        feed: feedItems,
+        books: userBooks,
+        friends,
+        pendingRequests,
+        discover: [],
+        rooms,
+        roomJoinRequests,
+        unreadChatsCount: Object.keys(unreadByFriend).length,
+        unreadByFriend,
+        lastMessageByFriend,
+        activeChatFriendId: chatFriendId,
+        activeChatMessages,
       },
     });
   } catch (err) {

@@ -107,6 +107,16 @@ export interface RoomMessage {
   createdAt: string;
 }
 
+export interface RoomJoinRequest {
+  id: string;
+  roomId: number;
+  roomName: string;
+  userId: number;
+  userName: string;
+  username: string;
+  avatar: string;
+}
+
 export interface ReadingRoom {
   id: number;
   name: string;
@@ -116,6 +126,7 @@ export interface ReadingRoom {
   book: Book;
   creatorId: number;
   memberIds: number[];
+  pendingMemberIds?: number[];
   messages: RoomMessage[];
 }
 

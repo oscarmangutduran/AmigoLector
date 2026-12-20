@@ -30,10 +30,13 @@ import {
   createRoom,
   updateRoom,
   deleteRoom,
+  joinRoom,
+  respondRoomJoinRequest,
   postRoomMessage,
   getUnreadChatsSummary,
   getChatMessages,
   sendChatMessage,
+  getSyncSnapshot,
   downloadAndroidApk,
 } from '../controllers/api.controller';
 
@@ -48,6 +51,9 @@ router.get('/auth/google/status', googleAuthStatus);
 router.get('/auth/google/start', googleAuthStart);
 router.get('/auth/google/callback', googleAuthCallback);
 router.post('/auth/google', googleAuthToken);
+
+// Sincronización unificada (Web, PWA y APK)
+router.get('/sync', authenticate, getSyncSnapshot);
 
 // Perfil
 router.get('/users/profile', authenticate, getProfile);
@@ -79,6 +85,8 @@ router.get('/rooms', authenticate, getRooms);
 router.post('/rooms', authenticate, createRoom);
 router.put('/rooms/:roomId', authenticate, updateRoom);
 router.delete('/rooms/:roomId', authenticate, deleteRoom);
+router.post('/rooms/:roomId/join', authenticate, joinRoom);
+router.post('/rooms/:roomId/requests/:targetUserId', authenticate, respondRoomJoinRequest);
 router.post('/rooms/:roomId/messages', authenticate, postRoomMessage);
 
 // Chat e invitaciones internas

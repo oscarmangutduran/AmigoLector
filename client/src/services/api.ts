@@ -166,6 +166,31 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  getSync: (chatFriendId?: number | null) =>
+    request<{
+      syncedAt: string;
+      profile: any;
+      feed: any[];
+      books: any[];
+      friends: any[];
+      pendingRequests: any[];
+      discover: any[];
+      rooms: any[];
+      roomJoinRequests: Array<{
+        id: string;
+        roomId: number;
+        roomName: string;
+        userId: number;
+        userName: string;
+        username: string;
+        avatar: string;
+      }>;
+      unreadChatsCount: number;
+      unreadByFriend: Record<number, number>;
+      lastMessageByFriend: Record<number, { content: string; createdAt: string }>;
+      activeChatFriendId: number | null;
+      activeChatMessages: any[] | null;
+    }>(chatFriendId ? `/sync?chatFriendId=${chatFriendId}` : '/sync'),
   getProfile: () => request<any>('/users/profile'),
   updateProfile: (data: any) =>
     request<any>('/users/profile', { method: 'PUT', body: JSON.stringify(data) }),
@@ -226,6 +251,15 @@ export const api = {
   ) => request<any>(`/rooms/${roomId}`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteRoom: (roomId: number) =>
     request<{ deletedRoomId: number }>(`/rooms/${roomId}`, { method: 'DELETE' }),
+  joinRoom: (roomId: number) =>
+    request<{ status: 'MEMBER' | 'PENDING'; room: any }>(`/rooms/${roomId}/join`, {
+      method: 'POST',
+    }),
+  respondRoomJoinRequest: (roomId: number, targetUserId: number, accept: boolean) =>
+    request<any>(`/rooms/${roomId}/requests/${targetUserId}`, {
+      method: 'POST',
+      body: JSON.stringify({ accept }),
+    }),
   postRoomMessage: (roomId: number, content: string) =>
     request<any>(`/rooms/${roomId}/messages`, {
       method: 'POST',

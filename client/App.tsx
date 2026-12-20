@@ -231,11 +231,13 @@ function AppContent() {
   const [books, setBooks] = useState<UserBook[]>([]);
   const [bookFilter, setBookFilter] = useState<'ALL' | ReadingStatus>('ALL');
   const [bookSearch, setBookSearch] = useState('');
+  const [appliedBookSearch, setAppliedBookSearch] = useState('');
   const [friends, setFriends] = useState<FriendUser[]>([]);
   const [pendingRequests, setPendingRequests] = useState<PendingFriendRequest[]>([]);
   const [, setDiscoverUsers] = useState<FriendUser[]>([]);
   const [friendTab, setFriendTab] = useState<'FRIENDS' | 'REQUESTS'>('FRIENDS');
   const [friendSearch, setFriendSearch] = useState('');
+  const [appliedFriendSearch, setAppliedFriendSearch] = useState('');
   const [friendActionMsg, setFriendActionMsg] = useState<string | null>(null);
   const [friendActionError, setFriendActionError] = useState<string | null>(null);
   const [sendingFriendReq, setSendingFriendReq] = useState(false);
@@ -244,6 +246,7 @@ function AppContent() {
   const [rooms, setRooms] = useState<ReadingRoom[]>([]);
   const [roomFilter, setRoomFilter] = useState<'ALL' | 'PUBLIC' | 'PRIVATE'>('ALL');
   const [roomSearch, setRoomSearch] = useState('');
+  const [appliedRoomSearch, setAppliedRoomSearch] = useState('');
   const [requestedPrivateRoomIds, setRequestedPrivateRoomIds] = useState<number[]>([]);
   const [approvedPrivateRoomIds, setApprovedPrivateRoomIds] = useState<number[]>([]);
   const [adminRoomJoinRequests, setAdminRoomJoinRequests] = useState<
@@ -256,6 +259,7 @@ function AppContent() {
   const [chatInput, setChatInput] = useState('');
   const [chatViewMode, setChatViewMode] = useState<'LIST' | 'CONVERSATION'>('LIST');
   const [chatListSearch, setChatListSearch] = useState('');
+  const [appliedChatListSearch, setAppliedChatListSearch] = useState('');
   const [showAttachTray, setShowAttachTray] = useState(false);
   const [showAudioPickerModal, setShowAudioPickerModal] = useState(false);
   const [showRoomInviteModal, setShowRoomInviteModal] = useState(false);
@@ -2234,14 +2238,25 @@ function AppContent() {
 
                 <View style={{ paddingHorizontal: 18, paddingBottom: 10 }}>
                   <View style={styles.whiteSearchPill}>
-                    <Icon name="search" size={18} color={colors.muted} />
                     <TextInput
                       style={styles.searchPillInput}
                       value={bookSearch}
-                      onChangeText={setBookSearch}
+                      onChangeText={(text) => {
+                        setBookSearch(text);
+                        if (!text.trim()) setAppliedBookSearch('');
+                      }}
+                      onSubmitEditing={() => setAppliedBookSearch(bookSearch.trim())}
+                      returnKeyType="search"
                       placeholder="Buscar por título o autor..."
                       placeholderTextColor={colors.placeholder}
                     />
+                    <TouchableOpacity
+                      style={styles.searchTriggerBtn}
+                      onPress={() => setAppliedBookSearch(bookSearch.trim())}
+                      accessibilityLabel="Buscar libros"
+                    >
+                      <Icon name="search" size={18} color={colors.primary} />
+                    </TouchableOpacity>
                   </View>
 
                   <ScrollView
@@ -2285,12 +2300,15 @@ function AppContent() {
                     .filter((ub) => (bookFilter === 'ALL' ? true : ub.status === bookFilter))
                     .filter(
                       (ub) =>
-                        ub.book.title.toLowerCase().includes(bookSearch.toLowerCase()) ||
-                        ub.book.author.toLowerCase().includes(bookSearch.toLowerCase())
+                        !appliedBookSearch ||
+                        ub.book.title.toLowerCase().includes(appliedBookSearch.toLowerCase()) ||
+                        ub.book.author.toLowerCase().includes(appliedBookSearch.toLowerCase())
                     ).length === 0 && (
                       <View style={{ alignItems: 'center', paddingVertical: 48 }}>
                         <Text style={styles.mutedText}>
-                          No hay libros en esta sección. Pulsa "+ Añadir" para agregar uno.
+                          {appliedBookSearch
+                            ? `No se encontraron libros para "${appliedBookSearch}".`
+                            : 'No hay libros en esta sección. Pulsa "+ Añadir" para agregar uno.'}
                         </Text>
                       </View>
                     )}
@@ -2298,8 +2316,9 @@ function AppContent() {
                     .filter((ub) => (bookFilter === 'ALL' ? true : ub.status === bookFilter))
                     .filter(
                       (ub) =>
-                        ub.book.title.toLowerCase().includes(bookSearch.toLowerCase()) ||
-                        ub.book.author.toLowerCase().includes(bookSearch.toLowerCase())
+                        !appliedBookSearch ||
+                        ub.book.title.toLowerCase().includes(appliedBookSearch.toLowerCase()) ||
+                        ub.book.author.toLowerCase().includes(appliedBookSearch.toLowerCase())
                     )
                     .map((ub) => {
                       const currentPages = Math.round((ub.progress / 100) * ub.book.pages);
@@ -2559,25 +2578,26 @@ function AppContent() {
 
                 <View style={{ paddingHorizontal: 18, paddingBottom: 10 }}>
                   <View style={styles.whiteSearchPill}>
-                    <Icon name="search" size={18} color={colors.muted} />
                     <TextInput
                       ref={friendSearchInputRef}
                       style={styles.searchPillInput}
                       value={friendSearch}
                       onChangeText={(text) => {
                         setFriendSearch(text);
+                        if (!text.trim()) setAppliedFriendSearch('');
                         if (friendActionError) setFriendActionError(null);
                         if (friendActionMsg) setFriendActionMsg(null);
                       }}
                       autoCapitalize="none"
                       autoCorrect={false}
-                      onSubmitEditing={handleAddFriendByUsernameQuery}
-                      placeholder="Añadir amigo por @usuario o correo..."
+                      returnKeyType="search"
+                      onSubmitEditing={() => setAppliedFriendSearch(friendSearch.trim())}
+                      placeholder="Buscar o añadir por @usuario o correo..."
                       placeholderTextColor={colors.placeholder}
                     />
                     {friendSearch.trim().length > 0 && (
                       <TouchableOpacity
-                        style={[styles.terracottaPillBtnSm, sendingFriendReq && { opacity: 0.7 }]}
+                        style={[styles.terracottaPillBtnSm, { marginRight: 6 }, sendingFriendReq && { opacity: 0.7 }]}
                         onPress={handleAddFriendByUsernameQuery}
                         disabled={sendingFriendReq}
                       >
@@ -2586,6 +2606,13 @@ function AppContent() {
                         </Text>
                       </TouchableOpacity>
                     )}
+                    <TouchableOpacity
+                      style={styles.searchTriggerBtn}
+                      onPress={() => setAppliedFriendSearch(friendSearch.trim())}
+                      accessibilityLabel="Buscar amigos"
+                    >
+                      <Icon name="search" size={18} color={colors.primary} />
+                    </TouchableOpacity>
                   </View>
 
                   {friendActionError ? (
@@ -2723,9 +2750,12 @@ function AppContent() {
                   {friendTab === 'FRIENDS' &&
                     friends
                       .filter((f) => {
-                        const clean = friendSearch.trim().replace(/^@/, '').toLowerCase();
+                        const clean = appliedFriendSearch.trim().replace(/^@/, '').toLowerCase();
                         if (!clean) return true;
-                        return f.username.toLowerCase().includes(clean);
+                        return (
+                          f.username.toLowerCase().includes(clean) ||
+                          f.name.toLowerCase().includes(clean)
+                        );
                       })
                       .map((fr, idx) => (
                         <View key={fr.id} style={styles.friendCardBox}>
@@ -2791,14 +2821,25 @@ function AppContent() {
                 <View style={{ paddingHorizontal: 18, paddingBottom: 10 }}>
                   {/* Buscador por nombre de la sala */}
                   <View style={[styles.whiteSearchPill, { marginBottom: 12 }]}>
-                    <Icon name="search" size={18} color={colors.muted} />
                     <TextInput
                       style={styles.searchPillInput}
                       value={roomSearch}
-                      onChangeText={setRoomSearch}
+                      onChangeText={(text) => {
+                        setRoomSearch(text);
+                        if (!text.trim()) setAppliedRoomSearch('');
+                      }}
+                      onSubmitEditing={() => setAppliedRoomSearch(roomSearch.trim())}
+                      returnKeyType="search"
                       placeholder="Buscar por nombre de la sala..."
                       placeholderTextColor={colors.placeholder}
                     />
+                    <TouchableOpacity
+                      style={styles.searchTriggerBtn}
+                      onPress={() => setAppliedRoomSearch(roomSearch.trim())}
+                      accessibilityLabel="Buscar salas"
+                    >
+                      <Icon name="search" size={18} color={colors.primary} />
+                    </TouchableOpacity>
                   </View>
 
                   <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -2909,7 +2950,7 @@ function AppContent() {
 
                   {(() => {
                     const currentUserId = profile?.id || 1;
-                    const cleanQuery = roomSearch.trim().toLowerCase();
+                    const cleanQuery = appliedRoomSearch.trim().toLowerCase();
                     const isSearching = cleanQuery.length > 0;
 
                     const filteredRooms = rooms
@@ -2940,7 +2981,7 @@ function AppContent() {
                         <View style={{ alignItems: 'center', paddingVertical: 48 }}>
                           <Text style={[styles.mutedText, { textAlign: 'center' }]}>
                             {isSearching
-                              ? `No se encontraron salas que coincidan con "${roomSearch.trim()}".`
+                              ? `No se encontraron salas que coincidan con "${appliedRoomSearch.trim()}".`
                               : 'No estás en ninguna sala todavía. Usa el buscador para encontrar salas o pulsa "+ Nueva Sala".'}
                           </Text>
                         </View>
@@ -3274,18 +3315,30 @@ function AppContent() {
                           alignItems: 'center',
                           backgroundColor: '#F5F4F6',
                           borderRadius: 999,
-                          paddingHorizontal: 16,
-                          height: 42,
+                          paddingLeft: 16,
+                          paddingRight: 6,
+                          height: 44,
                         }}
                       >
                         <TextInput
-                          style={{ flex: 1, fontSize: 13, color: colors.ink }}
+                          style={{ flex: 1, fontSize: 13, color: colors.ink, marginRight: 6 }}
                           value={chatListSearch}
-                          onChangeText={setChatListSearch}
+                          onChangeText={(text) => {
+                            setChatListSearch(text);
+                            if (!text.trim()) setAppliedChatListSearch('');
+                          }}
+                          onSubmitEditing={() => setAppliedChatListSearch(chatListSearch.trim())}
+                          returnKeyType="search"
                           placeholder="Buscar conversación..."
                           placeholderTextColor={colors.placeholder}
                         />
-                        <Icon name="search" size={16} color={colors.muted} />
+                        <TouchableOpacity
+                          style={styles.searchTriggerBtn}
+                          onPress={() => setAppliedChatListSearch(chatListSearch.trim())}
+                          accessibilityLabel="Buscar conversaciones"
+                        >
+                          <Icon name="search" size={17} color={colors.primary} />
+                        </TouchableOpacity>
                       </View>
                     </View>
 
@@ -3298,8 +3351,11 @@ function AppContent() {
                         .filter(
                           (u, idx, arr) =>
                             arr.findIndex((item) => item.username === u.username) === idx &&
-                            (u.name.toLowerCase().includes(chatListSearch.toLowerCase()) ||
-                              u.username.toLowerCase().includes(chatListSearch.toLowerCase()))
+                            (!appliedChatListSearch ||
+                              u.name.toLowerCase().includes(appliedChatListSearch.toLowerCase()) ||
+                              u.username
+                                .toLowerCase()
+                                .includes(appliedChatListSearch.toLowerCase()))
                         )
                         .map((contact) => {
                           const lastLocal = (localChatsByFriend[contact.id] || []).slice(-1)[0];
@@ -4276,22 +4332,26 @@ function AppContent() {
                   <Text style={styles.subScreenSerifTitle}>Añadir desde Open Library API</Text>
 
                   <View style={[styles.whiteSearchPill, { marginTop: 10 }]}>
-                    <Icon name="search" size={16} color={colors.muted} />
                     <TextInput
                       style={styles.searchPillInput}
                       value={olSearchQuery}
                       onChangeText={setOlSearchQuery}
                       onSubmitEditing={() => handleSearchOpenLibrary()}
+                      returnKeyType="search"
                       placeholder="Buscar en Open Library (ej. Borges, Dune...)"
                       placeholderTextColor={colors.placeholder}
                     />
                     <TouchableOpacity
-                      style={styles.terracottaPillBtnSm}
+                      style={[styles.searchTriggerBtn, { backgroundColor: colors.primary }]}
                       onPress={() => handleSearchOpenLibrary()}
+                      disabled={olLoading}
+                      accessibilityLabel="Buscar en Open Library"
                     >
-                      <Text style={styles.terracottaPillBtnText}>
-                        {olLoading ? '...' : 'Buscar'}
-                      </Text>
+                      {olLoading ? (
+                        <ActivityIndicator size="small" color={colors.white} />
+                      ) : (
+                        <Icon name="search" size={17} color={colors.white} />
+                      )}
                     </TouchableOpacity>
                   </View>
 
@@ -5578,14 +5638,23 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#D8CFC2',
     borderRadius: 999,
-    paddingHorizontal: 14,
+    paddingLeft: 16,
+    paddingRight: 6,
     height: 44,
   },
   searchPillInput: {
     flex: 1,
-    marginLeft: 10,
+    marginRight: 8,
     fontSize: 14,
     color: colors.ink,
+  },
+  searchTriggerBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   filterTabPill: {
     backgroundColor: '#EBE4D8',
